@@ -168,7 +168,7 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
     val row = JSONObject().put("key", "[\"environment\",\"thread\",\"turn\"]").put("phase", "attention").put("kind", "input")
       .put("title", "Secret task name").put("status", "Secret question").put("url", "t3code-nowbar://threads/environment/thread")
     val payload = update("unused", true) + ("nowbar_rows" to JSONArray().put(row).toString())
-    AgentNotifications.receive(context, payload + ("user_id" to "other-user"))
+    AgentNotifications.receive(context, payload + ("user_hash" to "other-user"))
     assertTrue(manager.activeNotifications.isEmpty())
     AgentNotifications.receive(context, payload)
     val card = manager.activeNotifications.single { it.id == NowBarService.LIVE_ID }.notification
