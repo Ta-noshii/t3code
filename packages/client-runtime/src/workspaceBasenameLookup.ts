@@ -1,6 +1,7 @@
 import { FILESYSTEM_METADATA_BATCH_LIMIT } from "@t3tools/contracts";
 import {
   isAbsolutePath,
+  isHostPath,
   isNetworkPath,
   isWindowsAbsolutePath,
   resolveWorkspaceFilePath,
@@ -229,8 +230,9 @@ function cdOperands(script: string): Array<string> {
 
 function literalDirectory(operand: string): string | null {
   const path = /^["']/.test(operand) ? operand.slice(1, -1) : operand;
-  // The shell would expand these, and only it knows to what.
-  if (!isAbsolutePath(path) || /[$`*?[\]{}"']/.test(path)) return null;
+  // The shell would expand these, and only it knows to what. A leading `~/` is the exception:
+  // agents write `cd ~/Work/repo`, and the server expands a host path's home prefix itself.
+  if (!isHostPath(path) || /[$`*?[\]{}"']/.test(path)) return null;
   // Search roots are local directories; the server stats each one.
   if (isNetworkPath(path)) return null;
   return path.includes("\\") && !isWindowsAbsolutePath(path) ? null : path;

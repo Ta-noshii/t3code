@@ -213,7 +213,7 @@ describe("agentWorkingDirectories", () => {
   it("skips operands only the shell can resolve and words that are not the command", () => {
     expect(
       directories(
-        "cd docs && cd ../other && cd ~/repo && cd $ROOT/x && cd /work/*/src",
+        "cd docs && cd ../other && cd ~ && cd ~other/repo && cd $ROOT/x && cd /work/*/src",
         "abcd /work/a; echo cd /work/b; git -C /work/c status; cd /work/d",
         `echo "cd /work/g"; echo 'x; cd /work/h' && grep -c "cd /work/i" notes`,
         "echo bash -c 'cd /work/j'; cd -",
@@ -222,6 +222,13 @@ describe("agentWorkingDirectories", () => {
         "cd /work/e\\ f && cd `pwd`/x",
       ),
     ).toEqual(["/work/d"]);
+  });
+
+  it("keeps home-relative folders, which the server expands", () => {
+    expect(directories("cd ~/Work/new-backend && git status", "cd ~/Work/game; ls")).toEqual([
+      "~/Work/game",
+      "~/Work/new-backend",
+    ]);
   });
 
   it("reads cd through every sh-family wrapper an agent runs", () => {

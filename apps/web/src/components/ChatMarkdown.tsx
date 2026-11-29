@@ -959,19 +959,23 @@ function useChatMarkdownState(
       });
       if (metadata._tag !== "Success" || metadata.value.entries[0] !== null) return null;
     }
+    // The folders the agent worked in come before other projects. Several projects can hold a
+    // copy of the same repository (worktrees, a parent folder), which leaves a project search
+    // ambiguous or pointed at the main checkout rather than the worktree the agent used.
+    if (agentRoots.length > 0) {
+      const agentPaths = agentRoots.map((root) =>
+        resolveWorkspaceFilePath(workspaceRelativePath, root),
+      );
+      const metadata = await getFilesystemMetadata({ environmentId, input: { paths: agentPaths } });
+      const literal =
+        metadata._tag === "Success"
+          ? agentPaths.find((_, index) => metadata.value.entries[index]?.kind === "file")
+          : undefined;
+      if (literal !== undefined) return literal;
+    }
     const projectSearches = await Promise.all(otherRoots.map(searchRoot));
     const projectMatch = pickProjectLinkMatch(workspaceRelativePath, [own, ...projectSearches]);
-    if (projectMatch !== null || agentRoots.length === 0) return projectMatch;
-    // An unresolved project lookup falls back to the agent's working directories.
-    const agentPaths = agentRoots.map((root) =>
-      resolveWorkspaceFilePath(workspaceRelativePath, root),
-    );
-    const metadata = await getFilesystemMetadata({ environmentId, input: { paths: agentPaths } });
-    if (metadata._tag !== "Success") return null;
-    const literal = agentPaths.find((_, index) => metadata.value.entries[index]?.kind === "file");
-    if (literal !== undefined || !basenameLookup) {
-      return literal ?? null;
-    }
+    if (projectMatch !== null || agentRoots.length === 0 || !basenameLookup) return projectMatch;
     return findAgentDirectoryMatch(workspaceRelativePath, agentRoots, searchRoot);
   };
   const openFileInPanel = (fileLinkMeta: MarkdownFileLinkMeta, panelPath: string) => {
