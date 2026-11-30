@@ -45,7 +45,7 @@ import { ShellCommandBlock } from "./ShellCommandBlock";
 import { useInitialOutputReady, type TurnItemSource } from "./timelineRowContext";
 import { useEnvironmentProviders } from "../../state/environments";
 import { ToolCallDigestView, ToolOutputView, type ToolViewContext } from "./ToolOutputView";
-import { formatFileChangeLine } from "./V2ItemInspector.logic";
+import { fileSearchInspectorShowsPattern, formatFileChangeLine } from "./V2ItemInspector.logic";
 
 interface V2ItemInspectorProps {
   readonly onInitialOutputReady?: (() => void) | undefined;
@@ -439,11 +439,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
         </div>
       ) : null}
 
-      {/* The row label already shows the pattern unless the provider titled the search itself. */}
-      {item.type === "file_search" &&
-      item.pattern?.trim() &&
-      item.title &&
-      !item.title.includes(item.pattern.trim()) ? (
+      {item.type === "file_search" && fileSearchInspectorShowsPattern(item) ? (
         <div className={cn("text-foreground/85", monoClassName)}>{item.pattern}</div>
       ) : null}
 
