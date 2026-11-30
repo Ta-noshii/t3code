@@ -120,6 +120,7 @@ function shouldPublishAgentAwarenessEvent(
     case "thread.tags-updated":
     case "thread.progress-updated":
     case "thread.reply-requested":
+    case "thread.tool-overrides-updated":
     case "thread.visited":
     case "thread.visit-recorded":
     case "thread.marked-unread":
