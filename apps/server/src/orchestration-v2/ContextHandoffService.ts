@@ -318,8 +318,11 @@ function makeLegacyImportSummary(items: ReadonlyArray<OrchestrationV2TurnItem>):
         return [{ label: "User", body: item.text }];
       case "assistant_message":
         return [{ label: "Assistant", body: item.text }];
-      default:
-        return [];
+      default: {
+        // A forked provider subagent brings its tool results; session imports have none.
+        const message = historicalMessage(item);
+        return message === null ? [] : [{ label: "Assistant", body: message.text }];
+      }
     }
   });
   const header =

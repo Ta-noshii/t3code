@@ -1916,9 +1916,14 @@ const make = Effect.gen(function* () {
             ...(input.reason === undefined ? {} : { reason: input.reason }),
           });
         }
-        if (hasAppOwnedChildren) {
-          yield* stopDelegatedTasks({ threadId, commandId: input.commandId, reason: input.reason });
+        if (!hasAppOwnedChildren) return;
+        // A detach between the read above and the Stop's lock makes that Stop a no-op; its
+        // subtree moved with it.
+        if (shouldStop) {
+          const { thread } = yield* orchestrator.getThreadRecords(threadId, []);
+          if (!isSubagentOf(thread, input.threadId)) return;
         }
+        yield* stopDelegatedTasks({ threadId, commandId: input.commandId, reason: input.reason });
       }).pipe(
         Effect.catch((error) =>
           Effect.logWarning("Unable to stop a delegated task", {

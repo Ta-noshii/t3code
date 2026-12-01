@@ -20,6 +20,7 @@ import * as Layer from "effect/Layer";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as DelegatedTaskQuestionReactor from "./DelegatedTaskQuestionReactor.ts";
+import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -49,6 +50,9 @@ const layerTest = Layer.mergeAll(
     { databaseLayer: layerDatabase, runEffectWorker: false },
   ),
 );
+
+const isSubagentOfParent = (lineage: { readonly relationshipToParent: string | null }) =>
+  lineage.relationshipToParent === "subagent";
 
 const createParent = (threadId: ThreadId) =>
   Effect.gen(function* () {
@@ -82,7 +86,11 @@ const createParent = (threadId: ThreadId) =>
     return (yield* projections.getThreadProjection(threadId)).runs[0]!;
   });
 
-const delegate = (parentThreadId: ThreadId, completionWake: "always" | "settled_only" = "always") =>
+const delegate = (
+  parentThreadId: ThreadId,
+  completionWake: "always" | "settled_only" = "always",
+  runtimeMode: "full-access" | "approval-required" = "full-access",
+) =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -96,7 +104,7 @@ const delegate = (parentThreadId: ThreadId, completionWake: "always" | "settled_
       task: "Research the sources",
       completionWake,
       modelSelection,
-      runtimeMode: "full-access",
+      runtimeMode,
       interactionMode: "default",
       createdBy: "agent",
       creationSource: "mcp",
@@ -289,7 +297,33 @@ it.effect("forks a provider's own subagent into a standalone thread from its tra
           },
         },
         messageItem("item:native-prompt", "user", "Find the flaky test", 1),
-        messageItem("item:native-answer", "assistant", "The race is in the cache warmup", 2),
+        {
+          id: EventId.make("event:item:native-command"),
+          type: "turn-item.updated",
+          threadId: childThreadId,
+          occurredAt: now,
+          payload: {
+            id: TurnItemId.make("item:native-command"),
+            threadId: childThreadId,
+            runId: null,
+            nodeId: rootNodeId,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 2,
+            status: "completed",
+            title: null,
+            startedAt: now,
+            completedAt: now,
+            updatedAt: now,
+            type: "command_execution",
+            input: "pnpm test cache",
+            output: "FAIL cache.test.ts: warmup raced the first read",
+            exitCode: 1,
+          },
+        },
+        messageItem("item:native-answer", "assistant", "The race is in the cache warmup", 3),
       ],
     });
 
@@ -348,10 +382,9 @@ it.effect("forks a provider's own subagent into a standalone thread from its tra
       creationSource: "web",
     });
     const started = yield* projections.getThreadProjection(targetThreadId);
-    assert.include(
-      started.contextHandoffs[0]?.summaryText ?? "",
-      "The race is in the cache warmup",
-    );
+    const summary = started.contextHandoffs[0]?.summaryText ?? "";
+    assert.include(summary, "The race is in the cache warmup");
+    assert.include(summary, "warmup raced the first read");
   }).pipe(Effect.provide(layerTest)),
 );
 
@@ -526,6 +559,63 @@ it.effect("disposes a result the child finished before it moved", () =>
     assert.equal(settled.completionDelivery?.state, "disposed");
     assert.equal(settled.result, owed.result);
     assert.isFalse(parent.runs.some((run) => run.status === "queued"));
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("a failed detach leaves a result the parent is still owed", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const parentThreadId = ThreadId.make("thread:failed-detach-parent");
+    const { task, childThreadId, childRun } = yield* delegate(parentThreadId);
+    const now = yield* DateTime.now;
+    yield* eventSink.write({
+      events: [
+        {
+          id: EventId.make("event:failed-detach-child-completed"),
+          type: "run.updated",
+          threadId: childThreadId,
+          runId: childRun.id,
+          occurredAt: now,
+          payload: { ...childRun, status: "completed", completedAt: now },
+        },
+      ],
+    });
+    yield* orchestrator.recoverDelegatedTask(childThreadId, { sourceRunId: childRun.id });
+    const owed = (yield* projections.getThreadProjection(parentThreadId)).subagents.find(
+      (candidate) => candidate.id === task.id,
+    )!;
+    // A command id another thread already used makes the whole command fail.
+    yield* detach(childThreadId, `create:${parentThreadId}`).pipe(Effect.flip);
+    const after = yield* projections.getThreadProjection(parentThreadId);
+    assert.deepEqual(
+      after.subagents.find((candidate) => candidate.id === task.id)?.completionDelivery,
+      owed.completionDelivery,
+    );
+    assert.isTrue(
+      isSubagentOfParent((yield* projections.getThreadProjection(childThreadId)).thread.lineage),
+    );
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("refuses a detach when the parent runs above the caller's mode", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const parentThreadId = ThreadId.make("thread:guarded-parent");
+    const { childThreadId } = yield* delegate(parentThreadId, "always", "approval-required");
+    const refused = yield* detach(childThreadId).pipe(
+      Effect.provideService(DispatchModeLimit, {
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+      }),
+      Effect.flip,
+    );
+    assert.equal(refused._tag, "OrchestratorThreadAboveModeLimitError");
+    assert.equal(
+      (yield* projections.getThreadProjection(childThreadId)).thread.lineage.parentThreadId,
+      parentThreadId,
+    );
   }).pipe(Effect.provide(layerTest)),
 );
 
