@@ -1433,7 +1433,24 @@ export const CloudSpeechCredentials = Schema.Struct({
   openrouter: CloudSpeechCredential,
 });
 
+export const USER_STATUS_MAX_LENGTH = 500;
+export const UserStatus = Schema.Struct({
+  available: Schema.Boolean,
+  message: TrimmedString.check(Schema.isMaxLength(USER_STATUS_MAX_LENGTH)),
+  updatedAt: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8_640_000_000_000_000 })),
+});
+export type UserStatus = typeof UserStatus.Type;
+
+/** Consistent ordering when two clients save different statuses in the same millisecond. */
+export function isNewerUserStatus(candidate: UserStatus, current: UserStatus | undefined): boolean {
+  if (current === undefined) return true;
+  if (candidate.updatedAt !== current.updatedAt) return candidate.updatedAt > current.updatedAt;
+  if (candidate.available !== current.available) return candidate.available;
+  return candidate.message > current.message;
+}
+
 export const ServerSettings = Schema.Struct({
+  userStatus: Schema.optionalKey(UserStatus),
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   providerModelPreferences: Schema.NullOr(ProviderModelPreferences).pipe(
@@ -1901,6 +1918,7 @@ const ModelSelectionPatch = Schema.Struct({
 });
 
 export const ServerSettingsPatch = Schema.Struct({
+  userStatus: Schema.optionalKey(UserStatus),
   setModelFavorites: Schema.optionalKey(
     Schema.Array(Schema.Struct({ ...ModelFavorite.fields, favorite: Schema.Boolean })),
   ),

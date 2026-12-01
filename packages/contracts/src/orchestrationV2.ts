@@ -4167,6 +4167,15 @@ const OrchestrationV2InternalCommand = Schema.Union([
       }),
     ),
   }),
+  // An agent posts a question on its own thread without blocking the provider turn.
+  Schema.Struct({
+    type: Schema.Literal("thread.question.ask"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    providerInstanceId: ProviderInstanceId,
+    requestId: RuntimeRequestId,
+    question: OrchestrationV2UserInputQuestion,
+  }),
   // The server issues this after checking the value against the run's declared schema.
   Schema.Struct({
     type: Schema.Literal("run.output.submit"),

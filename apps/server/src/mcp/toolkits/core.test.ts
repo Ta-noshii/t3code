@@ -458,6 +458,8 @@ it.effect("captures send_to_user results for providers that drop MCP outputs", (
       McpHttpServer.layerMessageToolkit.pipe(
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
         Layer.provideMerge(McpProviderSessions.layer),
+        Layer.provideMerge(ServerSettings.layerTest()),
+        Layer.provideMerge(NodeCrypto.layer),
         Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
       ),
     ),

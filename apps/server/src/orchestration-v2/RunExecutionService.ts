@@ -2288,6 +2288,25 @@ export const layer: Layer.Layer<
           mcpAppModelContext,
           input.run.threadId,
         );
+        const userStatus = yield* serverSettings.getSettings.pipe(
+          Effect.map((settings) => settings.userStatus),
+          Effect.orElseSucceed(() => undefined),
+        );
+        if (userStatus !== undefined) {
+          appContext.push({
+            key: "t3_user_status",
+            updatedAt: DateTime.formatIso(DateTime.makeUnsafe(userStatus.updatedAt)),
+            text: [
+              userStatus.available
+                ? "The user is available for replies."
+                : "The user is unavailable for replies.",
+              userStatus.message,
+              "Use t3_user_question to leave a question open while you continue working. Use t3_user_status for the latest status.",
+            ]
+              .filter(Boolean)
+              .join("\n"),
+          });
+        }
         const turnInput = {
           appThread: input.appThread,
           threadId: input.run.threadId,

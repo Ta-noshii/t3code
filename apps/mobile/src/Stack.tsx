@@ -118,6 +118,7 @@ import {
 import { SettingsEnvironmentsRouteScreen } from "./features/settings/SettingsEnvironmentsRouteScreen";
 import { SettingsFollowUpRouteScreen } from "./features/settings/SettingsFollowUpRouteScreen";
 import { SettingsLanguageRouteScreen } from "./features/settings/SettingsLanguageRouteScreen";
+import { SettingsUserStatusRouteScreen } from "./features/settings/SettingsUserStatusRouteScreen";
 import {
   SettingsEnvironmentMaintenanceRouteScreen,
   SettingsThreadsRouteScreen,
@@ -198,6 +199,7 @@ const ROUTE_TITLES: Readonly<Record<string, string>> = {
   SettingsProjectGrouping: msg("General"),
   SettingsOrganization: msg("General"),
   SettingsLanguage: msg("Language"),
+  SettingsUserStatus: msg("Your status"),
   SettingsProjectOverview: msg("Projects"),
   SettingsKeyboard: msg("Keyboard"),
   SettingsVoice: msg("Voice"),
@@ -356,6 +358,11 @@ const SETTINGS_SCREENS = {
   SettingsLanguage: createNativeStackScreen({
     screen: SettingsLanguageRouteScreen,
     linking: "settings/language",
+    options: settingsPage(),
+  }),
+  SettingsUserStatus: createNativeStackScreen({
+    screen: SettingsUserStatusRouteScreen,
+    linking: "settings/status",
     options: settingsPage(),
   }),
   SettingsProjectOverview: createNativeStackScreen({

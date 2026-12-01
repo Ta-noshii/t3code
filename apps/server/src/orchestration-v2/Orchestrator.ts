@@ -33,7 +33,7 @@ import {
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
   MessageId,
-  type NodeId,
+  NodeId,
   type ModelSelection,
   OrchestrationV2Command,
   type OrchestrationV2InternalCommand,
@@ -694,6 +694,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.tag.set":
     case "thread.progress.clear":
     case "thread.progress.update":
+    case "thread.question.ask":
     case "thread.reply.request":
     case "thread.tool-overrides.set":
     case "thread.visit":
@@ -15768,6 +15769,103 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     });
   });
 
+  const dispatchThreadQuestionAsk = Effect.fn("Orchestrator.dispatchThreadQuestionAsk")(function* (
+    command: Extract<OrchestrationV2ServerCommand, { readonly type: "thread.question.ask" }>,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+  ) {
+    const thread = yield* projectionStore
+      .getThread(command.threadId)
+      .pipe(mapDispatchError(command));
+    yield* refuseMovedThread(command, thread.handoff);
+    const { run } = yield* projectionStore
+      .getRunningTurnContext(command.threadId)
+      .pipe(mapDispatchError(command));
+    if (
+      thread.deletedAt !== null ||
+      run?.rootNodeId == null ||
+      run.providerInstanceId !== command.providerInstanceId
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "Only a running agent can post a question.",
+      });
+    }
+    const now = yield* DateTime.now;
+    const nodeId = NodeId.make(command.requestId);
+    const event = {
+      threadId: command.threadId,
+      runId: run.id,
+      nodeId,
+      providerInstanceId: run.providerInstanceId,
+      occurredAt: now,
+    };
+    const emitEvent = emit(events, command);
+    yield* emitEvent({
+      ...event,
+      type: "node.updated",
+      payload: {
+        id: nodeId,
+        threadId: command.threadId,
+        runId: run.id,
+        parentNodeId: run.rootNodeId,
+        rootNodeId: run.rootNodeId,
+        kind: "user_input_request",
+        status: "waiting",
+        countsForRun: false,
+        providerThreadId: run.providerThreadId,
+        providerTurnId: null,
+        nativeItemRef: null,
+        runtimeRequestId: command.requestId,
+        checkpointScopeId: null,
+        startedAt: now,
+        completedAt: null,
+      },
+    });
+    yield* emitEvent({
+      ...event,
+      type: "runtime-request.updated",
+      payload: {
+        id: command.requestId,
+        nodeId,
+        providerTurnId: null,
+        nativeRequestRef: null,
+        kind: "user_input",
+        status: "pending",
+        responseCapability: { type: "message" },
+        createdAt: now,
+        resolvedAt: null,
+      },
+    });
+    const ordinal = yield* projectionStore
+      .getNextTurnItemOrdinal(command.threadId)
+      .pipe(mapDispatchError(command));
+    yield* emitEvent({
+      ...event,
+      type: "turn-item.updated",
+      payload: {
+        id: TurnItemId.make(command.requestId),
+        threadId: command.threadId,
+        runId: run.id,
+        nodeId,
+        providerThreadId: run.providerThreadId,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal,
+        status: "waiting",
+        title: null,
+        startedAt: now,
+        completedAt: null,
+        updatedAt: now,
+        type: "user_input_request",
+        requestId: command.requestId,
+        questions: [command.question],
+        responseMode: "message",
+      },
+    });
+  });
+
   const dispatchThreadReplyRequest = Effect.fn("Orchestrator.dispatchThreadReplyRequest")(
     function* (
       command: Extract<OrchestrationV2ServerCommand, { readonly type: "thread.reply.request" }>,
@@ -17053,6 +17151,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.progress.clear":
       case "thread.progress.update":
         yield* dispatchThreadProgress(command, events);
+        break;
+      case "thread.question.ask":
+        yield* dispatchThreadQuestionAsk(command, events);
         break;
       case "thread.reply.request":
         yield* dispatchThreadReplyRequest(command, events);

@@ -1,4 +1,5 @@
 import type { ModelPreferences } from "@t3tools/contracts/settings";
+import { isNewerUserStatus } from "@t3tools/contracts";
 import {
   DEFAULT_MODEL_BY_PROVIDER,
   DEFAULT_TEXT_GENERATION_MODEL,
@@ -392,6 +393,7 @@ export function applyServerSettingsPatch(
   const patch = translateLegacyProjectOverridePatch(current, rawPatch);
   const selectionPatch = patch.textGenerationModelSelection;
   const {
+    userStatus,
     migrateModelPreferences,
     setModelFavorites,
     setModelsHidden,
@@ -507,6 +509,9 @@ export function applyServerSettingsPatch(
   const next = deepMerge(current, patchForMerge);
   const nextWithReplacementsBase = {
     ...next,
+    ...(userStatus !== undefined && isNewerUserStatus(userStatus, current.userStatus)
+      ? { userStatus }
+      : {}),
     favorites,
     providerModelPreferences: nextModelPreferences,
     ...(worktreeCleanupPatch === undefined

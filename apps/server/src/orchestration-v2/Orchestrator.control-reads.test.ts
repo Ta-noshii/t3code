@@ -2977,6 +2977,109 @@ it.effect("shows an agent's needs-reply mark on the shell only for the run that 
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("an agent's open question can be retracted or answered without stopping its run", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const threadId = ThreadId.make("thread:open-question");
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-open-question"),
+      threadId,
+      projectId: ProjectId.make("project:open-question"),
+      title: "Keep going",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make("start-open-question"),
+      threadId,
+      messageId: MessageId.make("message:open-question"),
+      text: "Work through the list and ask me if unsure",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const run = (yield* projections.getThreadProjection(threadId)).runs[0]!;
+    yield* (yield* EventSink.EventSinkV2).write({
+      events: [
+        {
+          id: EventId.make("event:open-question-running"),
+          type: "run.updated",
+          threadId,
+          runId: run.id,
+          nodeId: run.rootNodeId!,
+          providerInstanceId: run.providerInstanceId,
+          occurredAt: yield* DateTime.now,
+          payload: { ...run, status: "running" },
+        },
+      ],
+    });
+    const ask = (id: string, question: string) => {
+      const requestId = RuntimeRequestId.make(`agent-question:${id}`);
+      return orchestrator
+        .dispatch({
+          type: "thread.question.ask",
+          commandId: CommandId.make(requestId),
+          threadId,
+          providerInstanceId: modelSelection.instanceId,
+          requestId,
+          question: {
+            id: "answer",
+            header: "Schema",
+            question,
+            options: [],
+            allowCustomAnswer: true,
+            required: true,
+          },
+        })
+        .pipe(Effect.as(requestId));
+    };
+    const retracted = yield* ask("retract", "Which schema?");
+    const answered = yield* ask("answer", "Which name?");
+    const pending = (yield* projections.getThreadProjection(threadId)).runtimeRequests.filter(
+      (request) => request.status === "pending",
+    );
+    assert.sameMembers(
+      pending.map((request) => request.id),
+      [retracted, answered],
+    );
+    assert.isTrue(pending.every((request) => request.responseCapability.type === "message"));
+
+    yield* orchestrator.dispatch({
+      type: "runtime-request.respond",
+      commandId: CommandId.make("retract-open-question"),
+      threadId,
+      requestId: retracted,
+      decision: "cancel",
+    });
+    yield* orchestrator.dispatch({
+      type: "runtime-request.respond",
+      commandId: CommandId.make("answer-open-question"),
+      threadId,
+      requestId: answered,
+      answers: { answer: "orders_v2" },
+    });
+
+    const projection = yield* projections.getThreadProjection(threadId);
+    assert.isTrue(projection.runtimeRequests.every((request) => request.status === "resolved"));
+    assert.include(
+      projection.messages.find((message) => message.id === `async-answer:${answered}`)?.text,
+      "orders_v2",
+    );
+    assert.isUndefined(
+      projection.messages.find((message) => message.id === `async-answer:${retracted}`),
+    );
+  }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("a user message dispatched first stays run 1 when its lineage read is slow", () => {
   const threadId = ThreadId.make("thread:dispatch-order");
   // A file database serves projection reads from a reader worker, so the lineage read a user

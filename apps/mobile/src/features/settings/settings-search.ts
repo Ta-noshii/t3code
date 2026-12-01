@@ -96,6 +96,12 @@ const SETTINGS_SEARCH_TERMS = {
     msg("pin", { $context: "settings search keyword" }),
     msg("pinned projects", { $context: "settings search keyword" }),
   ],
+  SettingsUserStatus: [
+    msg("status", { $context: "settings search keyword" }),
+    msg("away", { $context: "settings search keyword" }),
+    msg("available", { $context: "settings search keyword" }),
+    msg("sleeping", { $context: "settings search keyword" }),
+  ],
   SettingsOrganization: [
     msg("language", { $context: "settings search keyword" }),
     msg("locale", { $context: "settings search keyword" }),
