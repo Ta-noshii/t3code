@@ -3,6 +3,7 @@ import {
   CommandId,
   OrchestrationV2DomainEvent,
   OrchestrationV2StoredEvent,
+  type OrchestrationV2AppThread,
   type OrchestrationV2PlanArtifact,
   type OrchestrationV2Run,
   type OrchestrationV2Subagent,
@@ -463,6 +464,15 @@ export const layer: Layer.Layer<
       }
       return events;
     });
+
+    // A detach rewrites a parent's root under its lock, so a new child reads that root under it.
+    const withSubagentParentLock = <A, E, R>(
+      offered: OrchestrationV2AppThread,
+      effect: Effect.Effect<A, E, R>,
+    ) =>
+      offered.lineage.relationshipToParent === "subagent" && offered.lineage.parentThreadId !== null
+        ? threadCommands.withLock(offered.lineage.parentThreadId, effect)
+        : effect;
 
     const normalize: ProviderEventIngestorV2Shape["normalize"] =
       /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
@@ -940,7 +950,10 @@ export const layer: Layer.Layer<
               ),
               (effect) =>
                 input.event.type === "app_thread.created"
-                  ? threadCommands.withLock(input.event.appThread.id, effect)
+                  ? withSubagentParentLock(
+                      input.event.appThread,
+                      threadCommands.withLock(input.event.appThread.id, effect),
+                    )
                   : input.event.type === "thread_model_selection.updated"
                     ? threadCommands.withLock(input.event.threadId, effect)
                     : effect,
