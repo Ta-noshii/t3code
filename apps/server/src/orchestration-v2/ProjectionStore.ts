@@ -8685,32 +8685,54 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               ${isBackgroundWakeShellRun("presented")} AS latest_run_background_wake,
               active.run_id AS active_run_id,
               active.status AS active_run_status,
-              (
-                SELECT r.status
-                -- Read active runs by status. Walking the ordinal index to skip this sort
-                -- reads every run of a thread with none active.
-                FROM orchestration_v2_projection_runs r
-                  INDEXED BY orchestration_v2_projection_runs_thread_status_idx
-                WHERE r.thread_id = t.thread_id
-                  AND r.status IN ('preparing', 'starting', 'running', 'waiting')
-                  AND NOT ${isSilentShellRun("r")}
-                ORDER BY r.ordinal DESC, r.run_id DESC
-                LIMIT 1
-              ) AS activity_run_status,
-              (
-                -- Mirrors orchestrationV2RunWorkStartedAt.
-                SELECT COALESCE(
-                  json_extract(r.payload_json, '$.workStartedAt'),
-                  json_extract(r.payload_json, '$.startedAt'),
-                  r.requested_at
+              COALESCE(
+                (
+                  SELECT r.status
+                  -- Read active runs by status. Walking the ordinal index to skip this sort
+                  -- reads every run of a thread with none active.
+                  FROM orchestration_v2_projection_runs r
+                    INDEXED BY orchestration_v2_projection_runs_thread_status_idx
+                  WHERE r.thread_id = t.thread_id
+                    AND r.status IN ('preparing', 'starting', 'running', 'waiting')
+                    AND NOT ${isSilentShellRun("r")}
+                  ORDER BY r.ordinal DESC, r.run_id DESC
+                  LIMIT 1
+                ),
+                -- A provider's own subagent (Claude's Agent tool) has no runs; its record in the
+                -- parent says whether it is working.
+                (
+                  SELECT 'running' FROM orchestration_v2_projection_subagents native
+                    INDEXED BY orchestration_v2_projection_subagents_child_thread_idx
+                  WHERE native.child_thread_id = t.thread_id
+                    AND native.origin = 'provider_native'
+                    AND native.status IN ('pending', 'running', 'waiting')
+                  LIMIT 1
                 )
-                FROM orchestration_v2_projection_runs r
-                  INDEXED BY orchestration_v2_projection_runs_thread_status_idx
-                WHERE r.thread_id = t.thread_id
-                  AND r.status IN ('preparing', 'starting', 'running', 'waiting')
-                  AND NOT ${isSilentShellRun("r")}
-                ORDER BY r.ordinal DESC, r.run_id DESC
-                LIMIT 1
+              ) AS activity_run_status,
+              COALESCE(
+                (
+                  -- Mirrors orchestrationV2RunWorkStartedAt.
+                  SELECT COALESCE(
+                    json_extract(r.payload_json, '$.workStartedAt'),
+                    json_extract(r.payload_json, '$.startedAt'),
+                    r.requested_at
+                  )
+                  FROM orchestration_v2_projection_runs r
+                    INDEXED BY orchestration_v2_projection_runs_thread_status_idx
+                  WHERE r.thread_id = t.thread_id
+                    AND r.status IN ('preparing', 'starting', 'running', 'waiting')
+                    AND NOT ${isSilentShellRun("r")}
+                  ORDER BY r.ordinal DESC, r.run_id DESC
+                  LIMIT 1
+                ),
+                (
+                  SELECT native.started_at FROM orchestration_v2_projection_subagents native
+                    INDEXED BY orchestration_v2_projection_subagents_child_thread_idx
+                  WHERE native.child_thread_id = t.thread_id
+                    AND native.origin = 'provider_native'
+                    AND native.status IN ('pending', 'running', 'waiting')
+                  LIMIT 1
+                )
               ) AS activity_run_started_at,
               (
                 SELECT json_extract(session.payload_json, '$.lastError')
@@ -9982,6 +10004,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             OR t.thread_id IN (
               SELECT request.thread_id FROM orchestration_v2_projection_runtime_requests request
               WHERE request.status = 'pending'
+            )
+            -- A provider's own subagent has no runs; the shell reads its record instead.
+            OR t.thread_id IN (
+              SELECT native.child_thread_id FROM orchestration_v2_projection_subagents native
+              WHERE native.origin = 'provider_native'
+                AND native.status IN ('pending', 'running', 'waiting')
+                AND native.child_thread_id IS NOT NULL
             )
             -- Same predicates as the shell's pending item and link reads, for their partial indexes.
             OR t.thread_id IN (
