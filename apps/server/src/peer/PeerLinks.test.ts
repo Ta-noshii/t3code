@@ -888,10 +888,18 @@ it.live("linking an address with nothing listening says so, unlike one that is n
           HttpServerResponse.text("<h1>Not Found</h1>", { status: 404, contentType: "text/html" }),
         ),
       );
+      const tunnelDown = yield* serveRaw(() =>
+        Effect.succeed(
+          HttpServerResponse.text("error code: 1033", { status: 530, contentType: "text/plain" }),
+        ),
+      );
       const a = yield* makeA(laptop);
       const linking = (url: string) =>
         a.links.link({ url, pairingCode: "unused", access: "auto" }).pipe(Effect.flip);
       expect((yield* linking(closed)).message).toBe(`${closed} did not answer (ECONNREFUSED).`);
+      expect((yield* linking(tunnelDown)).message).toBe(
+        `${tunnelDown} answered 530: the machine behind it is offline or not running T3 Code.`,
+      );
       expect((yield* linking(notT3)).message).toBe(
         `${notT3} answered, but not as a T3 Code environment this version understands.`,
       );

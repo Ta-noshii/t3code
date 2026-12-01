@@ -226,6 +226,16 @@ const probeFailure = (
       code === undefined ? `${origin} did not answer.` : `${origin} did not answer (${code}).`,
     );
   }
+  // A relay or proxy whose machine is gone answers 502-530 (Cloudflare tunnels say 530).
+  if (
+    HttpClientError.isHttpClientError(error) &&
+    (error.reason._tag === "StatusCodeError" || error.reason._tag === "DecodeError") &&
+    error.reason.response.status >= 502
+  ) {
+    return unreachable(
+      `${origin} answered ${error.reason.response.status}: the machine behind it is offline or not running T3 Code.`,
+    );
+  }
   return new PeerLinkError({
     reason: "not_a_t3_environment",
     message: `${origin} answered, but not as a T3 Code environment this version understands.`,
