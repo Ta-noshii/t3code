@@ -2402,7 +2402,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       },
     ];
 
-    const capabilitiesWith = (search?: string) =>
+    const capabilitiesWith = (search?: string, providers = catalog) =>
       Effect.gen(function* () {
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
         return yield* service.capabilities(scope, search === undefined ? {} : { search });
@@ -2420,14 +2420,12 @@ describe("OrchestratorMcpService provider resolution", () => {
                     ),
                 }),
                 ServerSettings.layerTest({
-                  // Only codex and claudeAgent are on without configuration, and the
-                  // curated list hides providers the caller's project has turned off.
-                  providerInstances: {
-                    [opencodeInstanceId]: {
-                      driver: ProviderDriverKind.make("opencode"),
-                      enabled: true,
-                    },
-                  },
+                  providerInstances: Object.fromEntries(
+                    providers.map((provider) => [
+                      provider.instanceId,
+                      { driver: provider.driver, enabled: true },
+                    ]),
+                  ),
                   favorites: [
                     { provider: codexInstanceId, model: "gpt-4" },
                     { provider: opencodeInstanceId, model: "oc/m10" },
@@ -2436,8 +2434,8 @@ describe("OrchestratorMcpService provider resolution", () => {
                     [opencodeInstanceId]: { hiddenModels: ["oc/m02"], modelOrder: ["oc/m12"] },
                   },
                 }),
-                providerRegistryLayer(catalog),
-                adapterRegistryLayer([codexInstanceId, opencodeInstanceId]),
+                providerRegistryLayer(providers),
+                adapterRegistryLayer(providers.map((provider) => provider.instanceId)),
                 Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
                 Layer.mock(SecretRequests.SecretRequests)({}),
                 Layer.mock(RemoteDelegation.RemoteDelegation)({}),
@@ -2480,6 +2478,22 @@ describe("OrchestratorMcpService provider resolution", () => {
             },
           ]);
         }),
+    );
+
+    it.effect("lists models for an instance named constructor", () =>
+      Effect.gen(function* () {
+        const named = [
+          {
+            ...catalog[0]!,
+            instanceId: ProviderInstanceId.make("constructor"),
+            models: [model("gpt-6")],
+          },
+        ];
+        assert.deepEqual(
+          listing(yield* capabilitiesWith(undefined, named)).map((entry) => entry.models),
+          [["gpt-6"]],
+        );
+      }),
     );
 
     it.effect("search matches every word and caps each provider's matches", () =>
