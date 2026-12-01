@@ -131,6 +131,11 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+o", command: "editor.openFavorite" },
   { key: "mod+shift+[", command: "thread.previous" },
   { key: "mod+shift+]", command: "thread.next" },
+  // Fork: arrows move through the thread list; the terminal keeps its own word/line arrows.
+  { key: "ctrl+arrowup", command: "thread.previous", when: "!terminalFocus" },
+  { key: "ctrl+arrowdown", command: "thread.next", when: "!terminalFocus" },
+  { key: "alt+arrowup", command: "thread.previous", when: "!terminalFocus" },
+  { key: "alt+arrowdown", command: "thread.next", when: "!terminalFocus" },
   { key: "cmd+shift+[", command: "terminal.previous", when: "terminalFocus && isMac" },
   { key: "cmd+shift+]", command: "terminal.next", when: "terminalFocus && isMac" },
   { key: "mod+shift+c", command: "thread.copyReference", when: "!terminalFocus" },
