@@ -401,6 +401,31 @@ function SidebarUpdateControl() {
     setIsActionPending(false);
   };
 
+  // The app update alone; servers on other machines and provider updates wait for another run.
+  const runLocalOnly = async () => {
+    const bridge = window.desktopBridge;
+    setIsConfirmingEverything(false);
+    if (!bridge || action === "none") return;
+    setIsActionPending(true);
+    try {
+      if (
+        action === "download" &&
+        !(await downloadLocalUpdate(bridge, { notifyDownloaded: false }))
+      ) {
+        return;
+      }
+      await installLocalUpdate(bridge);
+    } finally {
+      setIsActionPending(false);
+    }
+  };
+  const offersLocalOnly =
+    localUpdateVersion !== null &&
+    window.desktopBridge !== undefined &&
+    everything.rows.some(
+      (row) => (row.app !== null && row.app !== "this-app") || row.providers.length > 0,
+    );
+
   const handleCheckAnimationIteration = () => {
     setIsCheckAnimationLatched(
       shouldContinueDesktopUpdateCheckAnimation({
@@ -431,6 +456,7 @@ function SidebarUpdateControl() {
       restarts={everything.restarts}
       checking={providerCheck === "dialog"}
       onConfirm={() => void runEverything()}
+      onConfirmLocalOnly={offersLocalOnly ? () => void runLocalOnly() : undefined}
     />
   );
 

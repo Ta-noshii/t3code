@@ -42,6 +42,7 @@ import {
   usePullRequestList,
   type EnvironmentQueryTarget,
 } from "~/state/pullRequests";
+import { useIssueList, type IssueListTarget } from "~/state/issues";
 import { useEnvironmentQuery } from "~/state/query";
 import { useComposerPathSearch, useDebouncedValue, useThreadSearch } from "~/state/queries";
 import {
@@ -59,6 +60,9 @@ import {
 
 const COMPOSER_PULL_REQUEST_LIST_LIMIT = 99;
 const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
+const COMPOSER_ISSUE_LIST_LIMIT = 50;
+const COMPOSER_ISSUE_RESULT_LIMIT = 8;
+const EMPTY_ISSUE_LIST_TARGETS: ReadonlyArray<IssueListTarget> = [];
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
   [];
 
@@ -169,6 +173,57 @@ export function useComposerMenuItems({
           },
         ];
   const pullRequestLookup = usePullRequestList(pullRequestListTargets);
+  // Issues share the `#` menu; a number or empty query reads the recent ones and filters here.
+  const issueLookup = useIssueList(
+    composerTriggerKind !== "pull-request" ||
+      pullRequestProjectId === null ||
+      (pullRequestTextQuery !== null && settledPullRequestTextQuery === null)
+      ? EMPTY_ISSUE_LIST_TARGETS
+      : [
+          {
+            environmentId,
+            input: {
+              state: "all" as const,
+              projectId: pullRequestProjectId,
+              limit: COMPOSER_ISSUE_LIST_LIMIT,
+              ...(settledPullRequestTextQuery === null
+                ? {}
+                : { query: settledPullRequestTextQuery }),
+            },
+          },
+        ],
+  );
+  const issueItems = ((): ComposerCommandItem[] => {
+    if (composerTrigger?.kind !== "pull-request" || pullRequestProjectId === null) return [];
+    const query = composerTrigger.query.toLowerCase();
+    const numeric = /^\d+$/u.test(query);
+    return issueLookup.answers
+      .flatMap(([, result]) => result.entries)
+      .filter((entry) => entry.projectId === pullRequestProjectId)
+      .filter((entry) => {
+        if (query.length === 0) return true;
+        const key = entry.displayKey.toLowerCase().replace(/^#/u, "");
+        if (numeric) return key === query || key.endsWith(`-${query}`) || key.startsWith(query);
+        return (
+          settledPullRequestTextQuery !== null ||
+          key.includes(query) ||
+          entry.title.toLowerCase().includes(query)
+        );
+      })
+      .slice(0, COMPOSER_ISSUE_RESULT_LIMIT)
+      .map((entry) => ({
+        id: `issue:${entry.projectId}:${entry.url}`,
+        type: "issue" as const,
+        issue: {
+          displayKey: entry.displayKey,
+          title: entry.title,
+          url: entry.url,
+          state: entry.state,
+        },
+        label: entry.displayKey,
+        description: entry.title,
+      }));
+  })();
   const pullRequestTriggerNumber = (() => {
     if (composerTrigger?.kind !== "pull-request" || composerTrigger.query.length === 0) {
       return null;
@@ -344,11 +399,8 @@ export function useComposerMenuItems({
           (skill.scope ? gt("{scope} skill", { scope: skill.scope }) : gt("Run provider skill")),
       }));
     }
-    if (
-      composerTrigger.kind === "pull-request" &&
-      pullRequestProjectId !== null &&
-      pullRequestRepository !== null
-    ) {
+    if (composerTrigger.kind === "pull-request" && pullRequestProjectId !== null) {
+      if (pullRequestRepository === null) return issueItems;
       const exactPullRequest =
         exactPullRequestLookup.data?.number === pullRequestTriggerNumber
           ? [
@@ -394,7 +446,7 @@ export function useComposerMenuItems({
             query: composerTrigger.query,
             limit: COMPOSER_PULL_REQUEST_RESULT_LIMIT,
           });
-      return matches.map((pullRequest) => ({
+      const pullRequestItems = matches.map((pullRequest): ComposerCommandItem => ({
         id: `pull-request:${pullRequest.projectId}:${threadPullRequestKeyOf(pullRequest)}`,
         type: "pull-request",
         pullRequest: {
@@ -412,6 +464,7 @@ export function useComposerMenuItems({
             ? pullRequest.title
             : `${pullRequest.repository} · ${pullRequest.title}`,
       }));
+      return [...pullRequestItems, ...issueItems];
     }
     return [];
   })();
@@ -421,8 +474,8 @@ export function useComposerMenuItems({
       workspaceSkillsScanning) ||
     (composerTriggerKind === "pull-request" &&
       pullRequestProjectId !== null &&
-      pullRequestRepository !== null &&
-      (pullRequestLookup.isPending ||
+      (issueLookup.isPending ||
+        (pullRequestRepository !== null && pullRequestLookup.isPending) ||
         pullRequestTextQuery !== debouncedPullRequestTextQuery ||
         pullRequestTriggerNumber !== debouncedPullRequestNumber ||
         exactPullRequestLookup.isPending));
@@ -431,18 +484,19 @@ export function useComposerMenuItems({
       return gt("No skills found. Try / to browse provider commands.");
     }
     if (composerTriggerKind === "pull-request") {
-      if (pullRequestProjectId === null || pullRequestRepository === null) {
+      if (pullRequestProjectId === null) {
         return gt("Pull requests are not available for this project.");
       }
       if (
-        pullRequestLookup.error !== null ||
-        pullRequestLookup.data?.errors.some((error) => error.projectId === pullRequestProjectId)
+        pullRequestRepository !== null &&
+        (pullRequestLookup.error !== null ||
+          pullRequestLookup.data?.errors.some((error) => error.projectId === pullRequestProjectId))
       ) {
         return gt("Pull requests could not be read for this project.");
       }
       return composerTrigger?.query
-        ? gt("No pull request matches {query}.", { query: composerTrigger.query })
-        : gt("No pull requests found in this repository.");
+        ? gt("No pull request or issue matches {query}.", { query: composerTrigger.query })
+        : gt("No pull requests or issues found in this project.");
     }
     return composerTriggerKind === "path"
       ? gt("No matching files or folders.")

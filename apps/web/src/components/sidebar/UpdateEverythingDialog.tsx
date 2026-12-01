@@ -48,6 +48,8 @@ interface UpdateEverythingDialogProps {
   readonly rows: ReadonlyArray<UpdateEverythingRow>;
   readonly restarts: ReadonlyArray<RestartingMachine>;
   readonly onConfirm: () => void;
+  /** Updates only this app and leaves other machines and providers alone. */
+  readonly onConfirmLocalOnly?: (() => void) | undefined;
   /** Overrides the "Update N machines?" title, for an update-track switch. */
   readonly title?: string;
   readonly confirmLabel?: string;
@@ -99,6 +101,7 @@ function UpdateEverythingDialogContent({
   rows,
   restarts,
   onConfirm,
+  onConfirmLocalOnly,
   cancelRef,
   title,
   confirmLabel,
@@ -274,6 +277,11 @@ function UpdateEverythingDialogContent({
         <AlertDialogClose ref={cancelRef} render={<Button variant="outline" disabled={busy} />}>
           <T>Cancel</T>
         </AlertDialogClose>
+        {onConfirmLocalOnly ? (
+          <Button variant="outline" disabled={busy} onClick={onConfirmLocalOnly}>
+            <T>Only this machine</T>
+          </Button>
+        ) : null}
         <Button disabled={disabledReason !== null || busy} onClick={onConfirm}>
           {confirmLabel ?? gt("Update", { $context: "verb, confirms the update" })}
         </Button>
