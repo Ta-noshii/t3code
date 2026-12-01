@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useDiffPanelStore } from "../diffPanelStore";
 import {
   selectActiveRightPanelSurface,
+  selectThreadRightPanelState,
   pullRequestSurface,
   useRightPanelStore,
 } from "../rightPanelStore";
@@ -82,11 +83,11 @@ export function useProactivePanels(input: {
       userActionRevision: panels.getUserActionRevision(threadRef),
     });
     proactivePanelObservationRef.current = observation;
-    const {
-      runningTurnId: previousRunningTurnId,
-      targetKey: previousTargetKey,
-      userActionRevision,
-    } = observation;
+    const { runningTurnId: previousRunningTurnId, userActionRevision } = observation;
+    // The observation forgets on a thread switch or reload; the store remembers the last offer.
+    const previousTargetKey =
+      observation.targetKey ??
+      selectThreadRightPanelState(panels.byThreadKey, threadRef).proactivePullRequestsKey;
     const openSurface = selectActiveRightPanelSurface(panels.byThreadKey, threadRef);
     const previousPullRequest = observedThreadPullRequests.get(threadKey) ?? null;
     // A missing link during loading must not erase the last observed one.
@@ -120,6 +121,9 @@ export function useProactivePanels(input: {
       targetKey: shouldDeferLink ? (previousTargetKey ?? null) : proactivePullRequestsKey,
     };
     if (eligibleLink && pullRequestsCapabilityKnown) {
+      if (proactivePullRequestsKey !== null) {
+        panels.recordProactivePullRequests(threadRef, proactivePullRequestsKey);
+      }
       if (
         !followSelectedPullRequest &&
         pullRequestsSurfaceAvailable &&
