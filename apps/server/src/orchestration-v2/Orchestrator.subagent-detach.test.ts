@@ -8,8 +8,10 @@ import {
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  RuntimeRequestId,
   ThreadId,
   TurnItemId,
+  type OrchestrationV2DomainEvent,
 } from "@t3tools/contracts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
@@ -17,6 +19,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import * as DelegatedTaskQuestionReactor from "./DelegatedTaskQuestionReactor.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -78,6 +81,40 @@ const createParent = (threadId: ThreadId) =>
     });
     return (yield* projections.getThreadProjection(threadId)).runs[0]!;
   });
+
+const delegate = (parentThreadId: ThreadId, completionWake: "always" | "settled_only" = "always") =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const parentRun = yield* createParent(parentThreadId);
+    yield* orchestrator.dispatch({
+      type: "delegated_task.request",
+      commandId: CommandId.make(`delegate:${parentThreadId}`),
+      parentThreadId,
+      parentRunId: parentRun.id,
+      parentNodeId: parentRun.rootNodeId!,
+      task: "Research the sources",
+      completionWake,
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      createdBy: "agent",
+      creationSource: "mcp",
+    });
+    const task = (yield* projections.getThreadProjection(parentThreadId)).subagents[0]!;
+    const childThreadId = task.childThreadId!;
+    const childRun = (yield* projections.getThreadRecords(childThreadId, ["runs"])).runs[0]!;
+    return { parentRun, task, childThreadId, childRun };
+  });
+
+const detach = (threadId: ThreadId, commandId = `detach:${threadId}`) =>
+  Effect.flatMap(Orchestrator.OrchestratorV2, (orchestrator) =>
+    orchestrator.dispatch({
+      type: "thread.subagent.detach",
+      commandId: CommandId.make(commandId),
+      threadId,
+    }),
+  );
 
 it.effect("moves a delegated child out from under its parent while its turn runs", () =>
   Effect.gen(function* () {
@@ -284,7 +321,21 @@ it.effect("forks a provider's own subagent into a standalone thread from its tra
       rootThreadId: targetThreadId,
     });
     assert.equal(fork.thread.creationSource, "web");
+    assert.deepEqual(
+      fork.messages.map((message) => [message.role, message.text]),
+      [
+        ["user", "Find the flaky test"],
+        ["assistant", "The race is in the cache warmup"],
+      ],
+    );
 
+    // The fork owns its copy, so deleting the source before the first message loses nothing.
+    yield* orchestrator.dispatch({
+      type: "thread.delete",
+      commandId: CommandId.make("delete-native-parent"),
+      threadId: parentThreadId,
+    });
+    assert.isNotNull((yield* projections.getThreadProjection(childThreadId)).thread.deletedAt);
     yield* orchestrator.dispatch({
       type: "message.dispatch",
       commandId: CommandId.make("continue-native"),
@@ -298,14 +349,237 @@ it.effect("forks a provider's own subagent into a standalone thread from its tra
     });
     const started = yield* projections.getThreadProjection(targetThreadId);
     assert.include(
-      ["resolved_portable", "consumed"],
-      started.contextTransfers.find((transfer) => transfer.type === "fork")?.status,
-    );
-    assert.include(
       started.contextHandoffs[0]?.summaryText ?? "",
       "The race is in the cache warmup",
     );
   }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("keeps run-less forks to a provider's own subagent", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const sourceThreadId = ThreadId.make("thread:empty-source");
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-empty-source"),
+      threadId: sourceThreadId,
+      projectId: ProjectId.make("project:detach"),
+      title: "Empty",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const failure = yield* orchestrator
+      .dispatch({
+        type: "thread.fork",
+        commandId: CommandId.make("fork-empty-source"),
+        sourceThreadId,
+        targetThreadId: ThreadId.make("thread:empty-fork"),
+        sourcePoint: { type: "latest_stable" },
+        standalone: true,
+        createdBy: "user",
+        creationSource: "web",
+      })
+      .pipe(Effect.flip);
+    assert.include(String((failure as { cause?: unknown }).cause), "No stable source run");
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("takes the moved thread's own subagents along and out of the old family", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const parentThreadId = ThreadId.make("thread:family-parent");
+    const { childThreadId } = yield* delegate(parentThreadId);
+    const child = yield* projections.getThreadProjection(childThreadId);
+    const grandchildId = ThreadId.make("thread:family-grandchild");
+    const now = yield* DateTime.now;
+    yield* eventSink.write({
+      events: [
+        {
+          id: EventId.make("event:family-grandchild"),
+          type: "thread.created",
+          threadId: grandchildId,
+          occurredAt: now,
+          payload: {
+            ...child.thread,
+            id: grandchildId,
+            creationSource: "provider",
+            lineage: {
+              parentThreadId: childThreadId,
+              relationshipToParent: "subagent",
+              rootThreadId: child.thread.lineage.rootThreadId,
+            },
+            forkedFrom: { type: "node", nodeId: NodeId.make("node:family-task") },
+          },
+        },
+      ],
+    });
+
+    yield* detach(childThreadId);
+    assert.equal(
+      (yield* projections.getThreadProjection(grandchildId)).thread.lineage.rootThreadId,
+      childThreadId,
+    );
+
+    // The old parent's delete leaves the moved family alone; the moved thread's takes its own.
+    yield* orchestrator.dispatch({
+      type: "thread.delete",
+      commandId: CommandId.make("delete-family-parent"),
+      threadId: parentThreadId,
+    });
+    assert.isNull((yield* projections.getThreadProjection(childThreadId)).thread.deletedAt);
+    assert.isNull((yield* projections.getThreadProjection(grandchildId)).thread.deletedAt);
+    yield* orchestrator.dispatch({
+      type: "thread.delete",
+      commandId: CommandId.make("delete-family-child"),
+      threadId: childThreadId,
+    });
+    assert.isNotNull((yield* projections.getThreadProjection(grandchildId)).thread.deletedAt);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("a Stop meant for the old parent's subagent leaves the moved thread running", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const parentThreadId = ThreadId.make("thread:stop-parent");
+    const { childThreadId, childRun } = yield* delegate(parentThreadId);
+    yield* detach(childThreadId);
+    yield* orchestrator.dispatch({
+      type: "thread.stop",
+      commandId: CommandId.make("stop-moved-child"),
+      threadId: childThreadId,
+      stopDelegatedTasks: false,
+      onlyIfSubagentOf: parentThreadId,
+    });
+    const child = yield* projections.getThreadRecords(childThreadId, ["runs"]);
+    assert.equal(child.runs.find((run) => run.id === childRun.id)?.status, childRun.status);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("leaves the notice on the running turn behind three queued messages", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const parentThreadId = ThreadId.make("thread:queued-parent");
+    const { childThreadId, childRun } = yield* delegate(parentThreadId);
+    for (const index of [1, 2, 3]) {
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`queue-child-${index}`),
+        threadId: childThreadId,
+        messageId: MessageId.make(`message:queue-child-${index}`),
+        text: `Also check source ${index}`,
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+    }
+    const queued = (yield* projections.getThreadRecords(childThreadId, ["runs"])).runs.filter(
+      (run) => run.status === "queued",
+    );
+    assert.lengthOf(queued, 3);
+    yield* detach(childThreadId);
+    const notice = (yield* projections.getThreadProjection(childThreadId)).turnItems.find(
+      (item) => item.type === "system_notice",
+    );
+    assert.equal(notice?.runId, childRun.id);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("disposes a result the child finished before it moved", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const parentThreadId = ThreadId.make("thread:owed-parent");
+    const { task, childThreadId, childRun } = yield* delegate(parentThreadId);
+    const now = yield* DateTime.now;
+    yield* eventSink.write({
+      events: [
+        {
+          id: EventId.make("event:owed-child-completed"),
+          type: "run.updated",
+          threadId: childThreadId,
+          runId: childRun.id,
+          occurredAt: now,
+          payload: { ...childRun, status: "completed", completedAt: now },
+        },
+      ],
+    });
+    yield* orchestrator.recoverDelegatedTask(childThreadId, { sourceRunId: childRun.id });
+    const owed = (yield* projections.getThreadProjection(parentThreadId)).subagents.find(
+      (candidate) => candidate.id === task.id,
+    )!;
+    assert.include(["pending", "claimed"], owed.completionDelivery?.state);
+
+    yield* detach(childThreadId);
+    const parent = yield* projections.getThreadProjection(parentThreadId);
+    const settled = parent.subagents.find((candidate) => candidate.id === task.id)!;
+    assert.equal(settled.completionDelivery?.state, "disposed");
+    assert.equal(settled.result, owed.result);
+    assert.isFalse(parent.runs.some((run) => run.status === "queued"));
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("cancels a question wake the parent still holds for the moved thread", () =>
+  Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const reactor = yield* DelegatedTaskQuestionReactor.DelegatedTaskQuestionReactor;
+    const parentThreadId = ThreadId.make("thread:question-parent");
+    const { task, childThreadId, childRun } = yield* delegate(parentThreadId);
+    const now = yield* DateTime.now;
+    const question = {
+      id: EventId.make("event:moved-question"),
+      type: "runtime-request.updated",
+      threadId: childThreadId,
+      runId: childRun.id,
+      occurredAt: now,
+      payload: {
+        id: RuntimeRequestId.make("request:moved-question"),
+        nodeId: childRun.rootNodeId!,
+        providerTurnId: null,
+        nativeRequestRef: null,
+        kind: "user_input",
+        status: "pending",
+        responseCapability: { type: "message" },
+        createdAt: now,
+        resolvedAt: null,
+      },
+    } satisfies OrchestrationV2DomainEvent;
+    yield* eventSink.write({ events: [question] });
+    yield* reactor.handle(question);
+    const wake = (yield* projections.getThreadRecords(parentThreadId, ["runs"])).runs.find(
+      (run) => run.status === "queued",
+    );
+    assert.isDefined(wake);
+
+    yield* detach(childThreadId);
+    const settled = (yield* projections.getThreadProjection(parentThreadId)).subagents.find(
+      (candidate) => candidate.id === task.id,
+    )!;
+    yield* reactor.handle({
+      id: EventId.make("event:moved-task-settled"),
+      type: "subagent.updated",
+      threadId: parentThreadId,
+      occurredAt: now,
+      payload: settled,
+    });
+    assert.equal(
+      (yield* projections.getThreadRecords(parentThreadId, ["runs"])).runs.find(
+        (run) => run.id === wake!.id,
+      )?.status,
+      "cancelled",
+    );
+  }).pipe(Effect.provide(DelegatedTaskQuestionReactor.layer.pipe(Layer.provideMerge(layerTest)))),
 );
 
 it.effect("refuses to detach a top-level thread", () =>

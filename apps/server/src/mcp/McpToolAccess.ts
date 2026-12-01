@@ -221,6 +221,25 @@ export const writesWithCapability = <P, A, E, R>(handle: (params: P) => Effect.E
     () => writingCaller,
   );
 
+const assertWritable = Effect.fn("McpToolAccess.assertWritable")(function* (
+  caller: Caller,
+  threadId: ThreadId | undefined,
+) {
+  if (threadId === undefined || threadId === caller.scope.thread?.threadId) return;
+  const target = yield* caller.threads.getThreadShell(threadId).pipe(Effect.mapError(unavailable));
+  if (target !== null && target.deletedAt === null) {
+    yield* assertTargetWithinLimits(caller.limits, target);
+    yield* assertSameLink(caller, target);
+  }
+});
+
+/**
+ * The `writesThreads` check for a thread the handler finds only after reading its input, such as
+ * the parent a detach also changes.
+ */
+export const assertWritesThread = (threadId: ThreadId) =>
+  writingCaller.pipe(Effect.flatMap((caller) => assertWritable(caller, threadId)));
+
 export const writesThreads = <P, A, E, R>(
   threads: (params: P) => ReadonlyArray<ThreadId | undefined>,
   handle: (params: P) => Effect.Effect<A, E, R>,
@@ -229,16 +248,7 @@ export const writesThreads = <P, A, E, R>(
     (params: P) =>
       Effect.gen(function* () {
         const caller = yield* writingCaller;
-        for (const threadId of threads(params)) {
-          if (threadId === undefined || threadId === caller.scope.thread?.threadId) continue;
-          const target = yield* caller.threads
-            .getThreadShell(threadId)
-            .pipe(Effect.mapError(unavailable));
-          if (target !== null && target.deletedAt === null) {
-            yield* assertTargetWithinLimits(caller.limits, target);
-            yield* assertSameLink(caller, target);
-          }
-        }
+        for (const threadId of threads(params)) yield* assertWritable(caller, threadId);
         // Modes can rise after this check; the orchestrator rechecks under lock and records refusal before handlers wrap errors.
         const refused = yield* Ref.make<DispatchModeRefusal | undefined>(undefined);
         return yield* handle(params).pipe(

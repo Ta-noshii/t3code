@@ -803,6 +803,17 @@ export function subagentDetachMode(
   return thread.creationSource === "provider" ? "fork" : "move";
 }
 
+/** Whether `thread` still works for `parentThreadId`; a detach ends that. */
+export function isSubagentOf(
+  thread: Pick<OrchestrationV2AppThread, "lineage">,
+  parentThreadId: ThreadId,
+): boolean {
+  return (
+    thread.lineage.relationshipToParent === "subagent" &&
+    thread.lineage.parentThreadId === parentThreadId
+  );
+}
+
 export const IDLE_COMPACTION_TEXT = "/compact";
 
 /**
@@ -3630,6 +3641,8 @@ export const OrchestrationV2Command = Schema.Union([
      * do under their caller's dispatch limit. Otherwise Stop also stops every task under the thread.
      */
     stopDelegatedTasks: Schema.optional(Schema.Boolean),
+    /** Stop only while the thread is still this parent's subagent; a detach may have moved it. */
+    onlyIfSubagentOf: Schema.optional(ThreadId),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.create"),

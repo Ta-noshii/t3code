@@ -17,6 +17,7 @@ import {
 import { threadIssueKeysEqual } from "@t3tools/contracts";
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
+import { type ImportedHistoryMessage, importedMessageEvents } from "./importedHistory.ts";
 import { applyAgentProgressUpdate } from "@t3tools/shared/agentProgress";
 import {
   normalizeThreadPullRequestKey,
@@ -33,6 +34,7 @@ import {
   isDeliveredProviderTurn,
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
+  isSubagentOf,
   subagentDetachMode,
   MessageId,
   NodeId,
@@ -6384,14 +6386,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
     const sourceRun = runForSourcePoint(sourceProjection, command.sourcePoint);
 
-    // A side chat may open during the parent's first turn; it starts from a digest instead. A
-    // provider's own subagent never has runs, so a standalone fork of it carries its transcript.
+    // A provider's own subagent never has runs; a standalone fork copies its transcript instead.
+    const transcriptFork =
+      command.standalone === true &&
+      sourceProjection.runs.length === 0 &&
+      isProviderNativeSubagentThread(sourceProjection.thread);
+    // A side chat may open during the parent's first turn; it starts from a digest instead.
     if (
       sourceRun === null &&
       !(
         command.sourcePoint.type === "latest_stable" &&
-        (command.sideChat === true ||
-          (command.standalone === true && sourceProjection.runs.length === 0))
+        (command.sideChat === true || transcriptFork)
       )
     ) {
       return yield* new OrchestratorDispatchError({
@@ -6442,6 +6447,41 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       })
       .pipe(mapDispatchError(command));
 
+    if (sourceRun === null && transcriptFork) {
+      // The copy is the fork's own run-less history, which its first run reads as context, so it
+      // survives the source's deletion.
+      const transcript = (yield* readHandoffItems(sourceProjection.thread.id, [null]))
+        .toSorted((a, b) => a.ordinal - b.ordinal)
+        .flatMap((item): Array<ImportedHistoryMessage> =>
+          (item.type === "user_message" || item.type === "assistant_message") &&
+          item.text.trim() !== ""
+            ? [
+                {
+                  role: item.type === "user_message" ? "user" : "assistant",
+                  text: item.text,
+                  createdAt: DateTime.formatIso(item.startedAt ?? item.updatedAt),
+                },
+              ]
+            : [],
+        );
+      yield* emitEvent({
+        type: "thread.created",
+        threadId: command.targetThreadId,
+        providerInstanceId: targetThread.providerInstanceId,
+        occurredAt: now,
+        payload: { ...targetThread, historyOrigin: "v1_import" },
+      });
+      const history = transcript.flatMap((message, index) =>
+        importedMessageEvents({
+          prefix: "fork-transcript",
+          threadId: command.targetThreadId,
+          index,
+          message,
+        }),
+      );
+      yield* Ref.update(events, (existing) => [...existing, ...history]);
+      return;
+    }
     yield* emitEvent({
       type: "thread.created",
       threadId: command.targetThreadId,
@@ -9315,20 +9355,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // Opened during the parent's first turn: the digest is the whole context.
     const sideChatWithoutSource =
       sideChatFork && pendingForkTransfer.sourcePoint.runId === undefined;
-    // A standalone fork of a provider's own subagent, which has no runs: its transcript is the
-    // whole context.
-    const transcriptFork =
-      pendingForkTransfer !== undefined &&
-      !sideChatFork &&
-      pendingForkTransfer.sourcePoint.runId === undefined &&
-      sourceProjection !== null &&
-      sourceProjection.runs.length === 0;
     if (pendingForkTransfer !== undefined) {
-      if (
-        !sideChatWithoutSource &&
-        !transcriptFork &&
-        (sourceRun === null || sourceProviderThread === undefined)
-      ) {
+      if (!sideChatWithoutSource && (sourceRun === null || sourceProviderThread === undefined)) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
@@ -9471,26 +9499,24 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: now,
           };
     const portableForkItems =
-      transcriptFork && sourceProjection !== null
-        ? yield* readHandoffItems(sourceProjection.thread.id, [null])
-        : !requiresPortableFork || sourceProjection === null || sourceRun === null
-          ? []
-          : yield* readForkHistoryItems(
-              projectionStore,
-              sourceProjection,
-              sourceRun,
-              projection.thread,
-            ).pipe(
-              Effect.mapError(
-                (cause) =>
-                  new OrchestratorProjectionError({ threadId: sourceProjection.thread.id, cause }),
-              ),
-            );
+      !requiresPortableFork || sourceProjection === null || sourceRun === null
+        ? []
+        : yield* readForkHistoryItems(
+            projectionStore,
+            sourceProjection,
+            sourceRun,
+            projection.thread,
+          ).pipe(
+            Effect.mapError(
+              (cause) =>
+                new OrchestratorProjectionError({ threadId: sourceProjection.thread.id, cause }),
+            ),
+          );
     const portableForkHandoff =
-      !(requiresPortableFork || transcriptFork) ||
+      !requiresPortableFork ||
       pendingForkTransfer === undefined ||
       sourceProjection === null ||
-      (sourceRun === null && !transcriptFork)
+      sourceRun === null
         ? null
         : yield* contextHandoffService
             .prepareProviderHandoff({
@@ -9501,8 +9527,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               fromProviderThreadIds:
                 sourceProviderThread === undefined ? [] : [sourceProviderThread.id],
               toProviderThreadId: ensuredProviderThread.id,
-              fromProviderInstanceId:
-                sourceRun?.providerInstanceId ?? sourceProjection.thread.providerInstanceId,
+              fromProviderInstanceId: sourceRun.providerInstanceId,
               toProviderInstanceId: modelSelection.instanceId,
               coveredRunOrdinals: visibleDeltaRunOrdinals(sourceProjection, portableForkItems),
               strategy: "full_thread_summary",
@@ -10914,8 +10939,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           commandType: command.type,
           cause,
         });
-      // A few of the newest runs hold the latest started one, which carries the notice.
-      const runFilter = { latestRunLimit: 3 } as const;
+      // Live runs and the one that ended last hold the latest started one, which carries the
+      // notice; queued messages never count.
+      const runFilter = {
+        runStatuses: ["preparing", "starting", "running", "waiting"],
+        includeLatestExecutedRun: true,
+      } as const;
       const child = yield* projectionStore
         .getThreadRecords(command.threadId, ["runs"], runFilter)
         .pipe(
@@ -10956,6 +10985,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           turnItemTypes: ["subagent"],
         })
         .pipe(Effect.mapError(parentError));
+      const descendantIds = yield* liveDeletionCascadeIds(thread.id);
       const title = command.title ?? thread.title;
       const now = yield* DateTime.now;
       const emitEvent = emit(events, command);
@@ -11022,6 +11052,28 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           updatedAt: now,
         },
       });
+      // Families are read by root, so the moved thread's own subagents and side chats follow it.
+      for (const descendantId of descendantIds) {
+        const descendant = yield* projectionStore
+          .findThread(descendantId)
+          .pipe(
+            Effect.mapError(
+              (cause) => new OrchestratorProjectionError({ threadId: descendantId, cause }),
+            ),
+          );
+        if (descendant === null || descendant.lineage.rootThreadId === thread.id) continue;
+        yield* emitEvent({
+          type: "thread.metadata-updated",
+          threadId: descendant.id,
+          providerInstanceId: descendant.providerInstanceId,
+          occurredAt: now,
+          payload: {
+            ...descendant,
+            lineage: { ...descendant.lineage, rootThreadId: thread.id },
+            updatedAt: now,
+          },
+        });
+      }
       const notices = [
         {
           threadId: thread.id,
@@ -15565,6 +15617,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
       );
     if (projection.thread.deletedAt !== null) return undefined;
+    if (
+      command.onlyIfSubagentOf !== undefined &&
+      !isSubagentOf(projection.thread, command.onlyIfSubagentOf)
+    ) {
+      return undefined;
+    }
     // Queued after the interrupt, since a thread's effects run in order.
     const stopDelegatedTasks =
       command.stopDelegatedTasks === false ||
@@ -18038,6 +18096,49 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
     );
 
+  /**
+   * A result the child finished before it moved may still be owed to the parent. Each dispose
+   * commits on its own, so a wake shared by several of them sees the earlier ones.
+   */
+  const disposeDetachedResults = Effect.fn("Orchestrator.disposeDetachedResults")(function* (
+    command: Extract<OrchestrationV2Command, { readonly type: "thread.subagent.detach" }>,
+  ) {
+    const child = yield* findThread(command.threadId);
+    const parentThreadId = child?.lineage.parentThreadId ?? null;
+    if (
+      child === null ||
+      child.deletedAt !== null ||
+      parentThreadId === null ||
+      subagentDetachMode(child) !== "move"
+    ) {
+      return;
+    }
+    const { subagents } = yield* projectionStore
+      .getThreadRecords(parentThreadId, ["subagents"], { subagentChildThreadIds: [child.id] })
+      .pipe(
+        Effect.mapError(
+          (cause) => new OrchestratorProjectionError({ threadId: parentThreadId, cause }),
+        ),
+      );
+    for (const task of subagents) {
+      const state = task.completionDelivery?.state;
+      if (
+        task.origin !== "app_owned" ||
+        task.childThreadId !== child.id ||
+        !isTerminalDelegatedTaskStatus(task.status) ||
+        (state !== "pending" && state !== "claimed")
+      ) {
+        continue;
+      }
+      yield* dispatchWithReceiptEffect({
+        type: "delegated_task.completion-delivery.dispose",
+        commandId: CommandId.make(`${command.commandId}:dispose:${task.id}`),
+        parentThreadId,
+        taskId: task.id,
+      });
+    }
+  });
+
   // dispatchCommandWithReceipt owns the dispatch span; this wrapper selects the thread locks.
   const dispatchWithReceipt = Effect.fnUntraced(function* (command: OrchestrationV2ServerCommand) {
     // The latest stable run is the one with a checkpoint. Wait for a just-completed run's capture,
@@ -18098,7 +18199,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             // reduceRight takes the first id's lock first, so ancestors lock before descendants.
             cascadeIds.reduceRight(
               (locked, cascadeId) => threadDispatch.withLock(cascadeId, locked),
-              dispatchWithReceiptEffect(command, cascadeIds),
+              // A detach that won a lock before us moved its thread out of the family; keep it.
+              (command.type === "thread.delete"
+                ? liveDeletionCascadeIds(command.threadId).pipe(
+                    Effect.map((current) => cascadeIds.filter((id) => current.includes(id))),
+                  )
+                : Effect.succeed(cascadeIds)
+              ).pipe(Effect.flatMap((locked) => dispatchWithReceiptEffect(command, locked))),
             ),
           ),
         ),
@@ -18118,10 +18225,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ? withSubagentParentLock(message.threadId, dispatch)
           : dispatch,
       );
-    // Answering a message-mode question can also start a follow-up. Detaching rewrites the
-    // parent's task as well as the child.
-    return yield* command.type === "runtime-request.respond" ||
-    command.type === "thread.subagent.detach"
+    // Detaching rewrites the parent's task as well as the child.
+    if (command.type === "thread.subagent.detach") {
+      return yield* withSubagentParentLock(
+        command.threadId,
+        threadDispatch.withLock(
+          command.threadId,
+          disposeDetachedResults(command).pipe(Effect.andThen(dispatchWithReceiptEffect(command))),
+        ),
+      );
+    }
+    // Answering a message-mode question can also start a follow-up.
+    return yield* command.type === "runtime-request.respond"
       ? withSubagentParentLock(command.threadId, dispatch)
       : dispatch;
   });
@@ -18656,6 +18771,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             { messageRoles: ["user"] },
           )
           .pipe(mapDispatchError(command));
+        // Detach takes this parent lock too, so a moved thread is seen here.
+        if (!isSubagentOf(child.thread, input.parentThreadId)) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: `Thread ${command.threadId} moved to its own thread and no longer works for ${input.parentThreadId}.`,
+          });
+        }
         const followUpRun = child.runs
           .filter((run) => run.delegatedTaskId === input.taskId)
           .toSorted((a, b) => b.ordinal - a.ordinal)[0];
