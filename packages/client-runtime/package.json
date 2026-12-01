@@ -387,6 +387,10 @@
       "types": "./src/state/usageProgress.ts",
       "default": "./src/state/usageProgress.ts"
     },
+    "./state/user-status": {
+      "types": "./src/state/userStatus.ts",
+      "default": "./src/state/userStatus.ts"
+    },
     "./state/server": {
       "types": "./src/state/server.ts",
       "default": "./src/state/server.ts"

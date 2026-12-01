@@ -13259,5 +13259,14 @@
   "38785e57e9d383b9": "プロジェクトを追加して移動",
   "47d674b1232b75b5": "{count, plural, =1 {プルリクエストを検索しました} other {プルリクエストを{count}回検索しました}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {プルリクエストの検索を試みました} other {プルリクエストの検索を{count}回試みました}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {プルリクエストを検索中} completed {プルリクエストを検索しました} failed {プルリクエストの検索に失敗しました} declined {プルリクエストの検索が拒否されました} stopped {プルリクエストの検索を停止しました} other {プルリクエストを検索中}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {プルリクエストを検索中} completed {プルリクエストを検索しました} failed {プルリクエストの検索に失敗しました} declined {プルリクエストの検索が拒否されました} stopped {プルリクエストの検索を停止しました} other {プルリクエストを検索中}}",
+  "ec66a982d0b28481": "Status: unavailable",
+  "d9fda3e1adb9972e": "Status: available",
+  "70f309cffb451507": "Set your status",
+  "3446666985815897": "Status saved on {saved} of {total} servers",
+  "019b2deaba339b94": "The others get it when they reconnect.",
+  "0f6a5e4db9c5ec64": "Status note for agents",
+  "3a0163587d113e0b": "I'm asleep. Keep working as far as you can.",
+  "08af6576b7636f2a": "Available for replies",
+  "f9723feb03f0b456": "Agents see this note on every turn and when they ask you something. It syncs to all your connected servers."
 }

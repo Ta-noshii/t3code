@@ -13323,5 +13323,14 @@
   "38785e57e9d383b9": "Projekt hinzufügen und verschieben",
   "47d674b1232b75b5": "{count, plural, =1 {Pull Requests gesucht} other {{count}-mal nach Pull Requests gesucht}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {Versucht, nach Pull Requests zu suchen} other {{count}-mal versucht, nach Pull Requests zu suchen}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Pull Requests werden gesucht} completed {Pull Requests gesucht} failed {Suche nach Pull Requests fehlgeschlagen} declined {Suche nach Pull Requests abgelehnt} stopped {Suche nach Pull Requests beendet} other {Pull Requests werden gesucht}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Pull Requests werden gesucht} completed {Pull Requests gesucht} failed {Suche nach Pull Requests fehlgeschlagen} declined {Suche nach Pull Requests abgelehnt} stopped {Suche nach Pull Requests beendet} other {Pull Requests werden gesucht}}",
+  "ec66a982d0b28481": "Status: unavailable",
+  "d9fda3e1adb9972e": "Status: available",
+  "70f309cffb451507": "Set your status",
+  "3446666985815897": "Status saved on {saved} of {total} servers",
+  "019b2deaba339b94": "The others get it when they reconnect.",
+  "0f6a5e4db9c5ec64": "Status note for agents",
+  "3a0163587d113e0b": "I'm asleep. Keep working as far as you can.",
+  "08af6576b7636f2a": "Available for replies",
+  "f9723feb03f0b456": "Agents see this note on every turn and when they ask you something. It syncs to all your connected servers."
 }

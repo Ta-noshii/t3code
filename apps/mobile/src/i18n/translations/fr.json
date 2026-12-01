@@ -5894,5 +5894,20 @@
   "f8cfb0a4af931a49": "Favoris",
   "47d674b1232b75b5": "{count, plural, =1 {Pull requests recherchées} other {Recherche de pull requests effectuée {count} fois}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {Tentative de recherche de pull requests} other {{count} tentatives de recherche de pull requests}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Recherche de pull requests} completed {Pull requests recherchées} failed {Échec de la recherche de pull requests} declined {Recherche de pull requests refusée} stopped {Recherche de pull requests arrêtée} other {Recherche de pull requests}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Recherche de pull requests} completed {Pull requests recherchées} failed {Échec de la recherche de pull requests} declined {Recherche de pull requests refusée} stopped {Recherche de pull requests arrêtée} other {Recherche de pull requests}}",
+  "3c1cc6e0ace02dd6": "Your status",
+  "7371e41e0852885f": "Available",
+  "42a02a4b27828027": "Unavailable",
+  "0fa0fe8fa1f78f34": "Saved on {saved} of {total} servers. The others get it when they reconnect.",
+  "c744547628176ae2": "Saved.",
+  "22e5a33979fd5b0d": "Available for replies",
+  "01bb51729e3ececd": "Note for agents",
+  "3a0163587d113e0b": "I'm asleep. Keep working as far as you can.",
+  "454ec1d8b49f7076": "Note for agents",
+  "f9723feb03f0b456": "Agents see this note on every turn and when they ask you something. It syncs to all your connected servers.",
+  "5c451c1d5fb49699": "Connect to a server that supports status to set it.",
+  "cf885a0b0a84ecfd": "status",
+  "4558befd459c3e03": "away",
+  "c2a209f4d179c2ef": "available",
+  "d45162f73a5fa62a": "sleeping"
 }

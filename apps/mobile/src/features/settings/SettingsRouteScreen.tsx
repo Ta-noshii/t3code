@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { userStatus } from "../../state/userStatus";
 import {
   navigationCustomizationAvailable,
   overflowNavigationTabs,
@@ -232,6 +234,7 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
 
 function useSettingsIndexSections(): SettingsListSection[] {
   const gt = useGT();
+  const currentUserStatus = useAtomValue(userStatus.status);
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const noServerTargets = selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
@@ -255,12 +258,21 @@ function useSettingsIndexSections(): SettingsListSection[] {
     label: string,
     extra?: Pick<SettingsListRow, "disabled" | "value">,
   ): SettingsListRow => ({ id: target, icon, label, target, ...extra });
+  const userStatusLabel =
+    currentUserStatus === undefined
+      ? undefined
+      : currentUserStatus.available
+        ? gt("Available")
+        : gt("Unavailable");
   const serverPage = (target: SettingsPageTarget, icon: SettingsListRow["icon"], label: string) =>
     page(target, icon, label, { disabled: noServerTargets });
   // The same pages and groups as Settings on web, minus what mobile has no setting for.
   return [
     {
       rows: [
+        page("SettingsUserStatus", "person.crop.circle", gt("Your status"), {
+          value: userStatusLabel,
+        }),
         page("SettingsOrganization", "gearshape", gt("General")),
         page("SettingsAppearance", "paintbrush", gt("Appearance")),
         page("SettingsThreadRows", "text.alignleft", gt("Thread rows")),
