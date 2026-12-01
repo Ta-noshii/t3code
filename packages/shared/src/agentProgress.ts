@@ -19,7 +19,21 @@ export type AgentProgressUpdateResult =
   | { readonly _tag: "rejected"; readonly message: string };
 
 function itemsEqual(left: AgentProgressItem, right: AgentProgressItem): boolean {
-  return left.id === right.id && left.label === right.label && left.status === right.status;
+  return (
+    left.id === right.id &&
+    left.label === right.label &&
+    left.status === right.status &&
+    left.completed === right.completed &&
+    left.total === right.total &&
+    left.detail === right.detail
+  );
+}
+
+/** A field a call left out keeps its value; null (or "" for text) clears it. */
+function mergeField<A>(change: A | null | undefined, existing: A | undefined): A | undefined {
+  if (change === undefined) return existing;
+  if (change === null || change === "") return undefined;
+  return change;
 }
 
 /**
@@ -45,11 +59,17 @@ export function applyAgentProgressUpdate(
   for (const change of update.items ?? []) {
     const index = indexById.get(change.id);
     const existing = index === undefined ? undefined : items[index];
-    const label = change.label === undefined ? existing?.label : change.label || undefined;
+    const label = mergeField(change.label, existing?.label);
+    const completed = mergeField(change.completed, existing?.completed);
+    const total = mergeField(change.total, existing?.total);
+    const detail = mergeField(change.detail, existing?.detail);
     const next: AgentProgressItem = {
       id: change.id,
       ...(label === undefined ? {} : { label }),
       status: change.status ?? existing?.status ?? "pending",
+      ...(completed === undefined ? {} : { completed }),
+      ...(total === undefined ? {} : { total }),
+      ...(detail === undefined ? {} : { detail }),
     };
     if (index === undefined) {
       indexById.set(change.id, items.length);
@@ -105,10 +125,14 @@ export function summarizeAgentProgress(
   if (progress == null) return null;
   const counts = { pending: 0, running: 0, done: 0, failed: 0, skipped: 0 };
   let segments = "";
+  let partial = 0;
   for (const item of progress.items) {
     counts[item.status] += 1;
     segments += SEGMENT_BY_STATUS[item.status];
+    if (item.status === "running") partial += agentProgressItemFraction(item) ?? 0;
   }
+  // Three decimals is finer than any bar draws and keeps equal summaries equal.
+  partial = Math.round(partial * 1000) / 1000;
   return {
     title: progress.title,
     total: progress.items.length,
@@ -117,8 +141,31 @@ export function summarizeAgentProgress(
     skipped: counts.skipped,
     running: counts.running,
     segments,
+    ...(partial > 0 ? { partial } : {}),
     updatedAt: progress.updatedAt,
   };
+}
+
+/** How far an item's own counts are, 0 to 1, or null when it has none. */
+export function agentProgressItemFraction(
+  item: Pick<AgentProgressItem, "completed" | "total">,
+): number | null {
+  if (item.completed === undefined || item.total === undefined || item.total <= 0) return null;
+  return Math.min(1, Math.max(0, item.completed / item.total));
+}
+
+/** The note shown beside an item: its detail, else its counts as `312/900`. */
+export function agentProgressItemText(
+  item: Pick<AgentProgressItem, "completed" | "total" | "detail">,
+): string | null {
+  if (item.detail !== undefined) return item.detail;
+  if (item.completed === undefined) return null;
+  return item.total === undefined ? String(item.completed) : `${item.completed}/${item.total}`;
+}
+
+/** Finished items plus the running items' partial share, for a bar's fill. */
+export function agentProgressFilled(summary: OrchestrationV2AgentProgressSummary): number {
+  return agentProgressFinished(summary) + (summary.partial ?? 0);
 }
 
 export function agentProgressPending(summary: OrchestrationV2AgentProgressSummary): number {

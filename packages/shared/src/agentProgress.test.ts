@@ -5,6 +5,8 @@ import type {
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  agentProgressFilled,
+  agentProgressItemText,
   agentProgressListOrder,
   applyAgentProgressUpdate,
   isAgentProgressComplete,
@@ -119,6 +121,49 @@ describe("applyAgentProgressUpdate", () => {
       at,
     );
     expect(swapped._tag === "applied" && swapped.progress?.items.length).toBe(200);
+  });
+});
+
+describe("item counts", () => {
+  it("keeps counts and detail a later call leaves out, and clears them on null or empty", () => {
+    const counted = apply(declared, {
+      items: [{ id: "a", status: "running", completed: 312, total: 900, detail: "files" }],
+    });
+    expect(counted?.items[0]).toEqual({
+      id: "a",
+      label: "Bug A",
+      status: "running",
+      completed: 312,
+      total: 900,
+      detail: "files",
+    });
+    const advanced = apply(counted, { items: [{ id: "a", completed: 450 }] });
+    expect(advanced?.items[0]).toMatchObject({ completed: 450, total: 900, detail: "files" });
+    const cleared = apply(advanced, {
+      items: [{ id: "a", completed: null, total: null, detail: "" }],
+    });
+    expect(cleared?.items[0]).toEqual({ id: "a", label: "Bug A", status: "running" });
+  });
+
+  it("counts running items' share in the summary and nothing for finished ones", () => {
+    const summary = summarizeAgentProgress(
+      apply(declared, {
+        items: [
+          { id: "a", status: "running", completed: 1, total: 4 },
+          { id: "b", status: "running", completed: 9, total: 3 },
+          { id: "c", status: "done", completed: 1, total: 4 },
+        ],
+      }),
+    )!;
+    expect(summary.partial).toBe(1.25);
+    expect(agentProgressFilled(summary)).toBe(2.25);
+    expect(summarizeAgentProgress(declared)).not.toHaveProperty("partial");
+  });
+
+  it("shows the detail over the counts", () => {
+    expect(agentProgressItemText({ completed: 3, total: 9 })).toBe("3/9");
+    expect(agentProgressItemText({ completed: 45, total: 100, detail: "45%" })).toBe("45%");
+    expect(agentProgressItemText({})).toBeNull();
   });
 });
 

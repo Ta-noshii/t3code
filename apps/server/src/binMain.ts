@@ -41,6 +41,9 @@ export async function runCliCommand() {
   } else if (command === "bar-bridge") {
     const { runBarBridge } = await import("./barBridge/bridge.ts");
     await runBarBridge();
+  } else if (command === "progress") {
+    const { runProgressCliFastPath } = await import("./progress/progressCli.ts");
+    await runProgressCliFastPath(process.argv.slice(3));
   } else if (command === "__cursor-sdk-worker") {
     const [NodeServices, { runCursorSdkWorker }] = await Promise.all([
       import("@effect/platform-node/NodeServices"),
