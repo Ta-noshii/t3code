@@ -37,6 +37,7 @@ import {
   cancelQueuedRun,
   createThread,
   deleteThread,
+  detachSubagentThread,
   editQueuedRun,
   interruptThreadTurn,
   forkSideChat,
@@ -498,6 +499,12 @@ export function createThreadEnvironmentAtoms<R, E>(
         mode: "serial",
         key: ({ environmentId, input }) => JSON.stringify([environmentId, input.sourceThreadId]),
       },
+    }),
+    detachSubagent: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:detach-subagent",
+      execute: detachSubagentThread,
+      scheduler,
+      concurrency,
     }),
     mergeBack: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:merge-back",

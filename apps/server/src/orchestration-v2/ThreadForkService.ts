@@ -60,6 +60,8 @@ export interface ThreadForkServiceV2Shape {
     readonly targetThreadId: ThreadId;
     readonly title?: string;
     readonly sideChat?: boolean;
+    /** A top-level thread of its own; the fork keeps no lineage to its source. */
+    readonly standalone?: boolean;
     readonly createdBy: OrchestrationV2Actor;
     readonly creationSource: OrchestrationV2CreationSource;
     readonly createdAt: DateTime.Utc;
@@ -120,12 +122,14 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         titleRegeneration: null,
         titleRenamed: false,
         activeProviderThreadId: null,
-        lineage: {
-          parentThreadId: input.sourceProjection.thread.id,
-          relationshipToParent: "fork",
-          rootThreadId: input.sourceProjection.thread.lineage.rootThreadId,
-          ...(input.sideChat ? { sideChat: true } : {}),
-        },
+        lineage: input.standalone
+          ? { parentThreadId: null, relationshipToParent: null, rootThreadId: input.targetThreadId }
+          : {
+              parentThreadId: input.sourceProjection.thread.id,
+              relationshipToParent: "fork",
+              rootThreadId: input.sourceProjection.thread.lineage.rootThreadId,
+              ...(input.sideChat ? { sideChat: true } : {}),
+            },
         forkedFrom:
           sourceRun === null
             ? null

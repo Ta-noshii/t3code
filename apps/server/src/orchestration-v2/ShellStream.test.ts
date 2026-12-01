@@ -89,6 +89,22 @@ describe("subagent shell events", () => {
     ).toBe(true);
     expect(subagents.has("new-child")).toBe(true);
   });
+
+  it("publishes a detached subagent's transcript updates as a top-level thread's", () => {
+    const subagents = new Set(["child"]);
+    const detached = {
+      event: {
+        threadId: "child",
+        type: "thread.metadata-updated",
+        payload: { lineage: { relationshipToParent: null } },
+      },
+    } as ApplicationStoredEvent;
+    expect(shouldPublishShellApplicationEvent(detached, subagents)).toBe(true);
+    expect(subagents.has("child")).toBe(false);
+    expect(
+      shouldPublishShellApplicationEvent(stored("child", "turn-item.updated"), subagents),
+    ).toBe(true);
+  });
 });
 
 it.effect("coalesces a slow shell subscriber by identity and location in sequence order", () =>

@@ -267,6 +267,14 @@ export interface ForkSideChatInput extends CommandMetadata {
   readonly title?: string;
 }
 
+export interface DetachSubagentThreadInput extends ThreadCommandInput {
+  /** From `subagentDetachMode`: a delegated child moves, a provider's own subagent is forked. */
+  readonly mode: "move" | "fork";
+  /** The forked thread's id; a moved thread keeps its own. */
+  readonly targetThreadId: ThreadId;
+  readonly title?: string;
+}
+
 export interface MergeThreadBackInput extends CommandMetadata {
   readonly sourceThreadId: ThreadId;
   readonly targetThreadId: ThreadId;
@@ -1207,6 +1215,27 @@ export const forkSideChat = Effect.fn("EnvironmentCommands.forkSideChat")(functi
     ...(input.title === undefined ? {} : { title: input.title }),
   });
 });
+
+/** Makes a subagent thread a standalone thread the user can message. */
+export const detachSubagentThread = Effect.fn("EnvironmentCommands.detachSubagentThread")(
+  function* (input: DetachSubagentThreadInput) {
+    const commandId = yield* allocateCommandId(input);
+    const title = input.title === undefined ? {} : { title: input.title };
+    return yield* input.mode === "move"
+      ? dispatch({ type: "thread.subagent.detach", commandId, threadId: input.threadId, ...title })
+      : dispatch({
+          type: "thread.fork",
+          commandId,
+          createdBy: "user",
+          creationSource: input.creationSource ?? "web",
+          sourceThreadId: input.threadId,
+          targetThreadId: input.targetThreadId,
+          sourcePoint: { type: "latest_stable" },
+          standalone: true,
+          ...title,
+        });
+  },
+);
 
 export const mergeThreadBack = Effect.fn("EnvironmentCommands.mergeThreadBack")(function* (
   input: MergeThreadBackInput,

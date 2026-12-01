@@ -564,6 +564,14 @@ export function shouldPublishShellApplicationEvent(
     }
     return true;
   }
+  // A detached subagent is a top-level thread from then on, with its own shell updates.
+  if (
+    event.type === "thread.metadata-updated" &&
+    event.payload.lineage.relationshipToParent !== "subagent"
+  ) {
+    subagentThreadIds.delete(event.threadId);
+    return true;
+  }
   if (event.type === "thread.deleted") {
     // Replay and the live tail overlap; keep known IDs so late events stay filtered.
     return true;

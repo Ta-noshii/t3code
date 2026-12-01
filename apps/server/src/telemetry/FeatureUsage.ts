@@ -30,6 +30,7 @@ const COMMAND_FEATURES: {
   }),
   "thread.fork": () => ({ feature: "thread.fork" }),
   "thread.merge_back": () => ({ feature: "thread.merge_back" }),
+  "thread.subagent.detach": () => ({ feature: "thread.subagent.detach" }),
   "provider.switch": () => ({ feature: "provider.switch" }),
   "thread.archive": () => ({ feature: "thread.archive" }),
   "thread.snooze": () => ({ feature: "thread.snooze" }),
