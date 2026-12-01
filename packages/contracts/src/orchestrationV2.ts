@@ -541,6 +541,8 @@ export const AGENT_PROGRESS_MAX_ITEMS = 200;
 export const AGENT_PROGRESS_MAX_TITLE_LENGTH = 80;
 export const AGENT_PROGRESS_MAX_ID_LENGTH = 64;
 export const AGENT_PROGRESS_MAX_LABEL_LENGTH = 120;
+export const AGENT_PROGRESS_MAX_DETAIL_LENGTH = 80;
+export const AGENT_PROGRESS_MAX_COUNT = 1_000_000_000;
 
 export const OrchestrationV2AgentProgressItemStatus = Schema.Literals([
   "pending",
@@ -560,13 +562,24 @@ export const OrchestrationV2AgentProgress = Schema.Struct({
       id: Schema.String,
       label: Schema.optional(Schema.String),
       status: OrchestrationV2AgentProgressItemStatus,
+      completed: Schema.optional(Schema.Number),
+      total: Schema.optional(Schema.Number),
+      detail: Schema.optional(Schema.String),
     }),
   ),
   updatedAt: IsoDateTime,
 });
 export type OrchestrationV2AgentProgress = typeof OrchestrationV2AgentProgress.Type;
 
-/** The ops of one agent call, applied in field order: clear, title, items, remove. */
+export const AgentProgressCount = NonNegativeInt.check(
+  Schema.isLessThanOrEqualTo(AGENT_PROGRESS_MAX_COUNT),
+);
+
+/**
+ * The ops of one agent call, applied in field order: clear, title, items, remove.
+ * An item's `completed`/`total` fill its own bar; null clears one, and an empty
+ * `detail` clears the note.
+ */
 export const OrchestrationV2AgentProgressUpdate = Schema.Struct({
   clear: Schema.optional(Schema.Boolean),
   title: Schema.optional(
@@ -580,6 +593,11 @@ export const OrchestrationV2AgentProgressUpdate = Schema.Struct({
           TrimmedString.check(Schema.isMaxLength(AGENT_PROGRESS_MAX_LABEL_LENGTH)),
         ),
         status: Schema.optional(OrchestrationV2AgentProgressItemStatus),
+        completed: Schema.optional(Schema.NullOr(AgentProgressCount)),
+        total: Schema.optional(Schema.NullOr(AgentProgressCount)),
+        detail: Schema.optional(
+          TrimmedString.check(Schema.isMaxLength(AGENT_PROGRESS_MAX_DETAIL_LENGTH)),
+        ),
       }),
     ).check(Schema.isMaxLength(AGENT_PROGRESS_MAX_ITEMS)),
   ),
@@ -603,6 +621,8 @@ export const OrchestrationV2AgentProgressSummary = Schema.Struct({
   skipped: NonNegativeInt,
   running: NonNegativeInt,
   segments: Schema.String,
+  /** How much of the running items is done, from their counts: 0 to `running`. Absent when 0. */
+  partial: Schema.optional(Schema.Number),
   updatedAt: IsoDateTime,
 });
 export type OrchestrationV2AgentProgressSummary = typeof OrchestrationV2AgentProgressSummary.Type;

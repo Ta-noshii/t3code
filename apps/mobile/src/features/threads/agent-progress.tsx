@@ -9,6 +9,7 @@ import type {
 } from "@t3tools/contracts";
 import {
   agentProgressFinished,
+  agentProgressItemText,
   agentProgressListOrder,
   agentProgressSegmentStatus,
   isAgentProgressComplete,
@@ -181,6 +182,8 @@ export function ThreadProgressSheet({ route }: StaticScreenProps<ProgressTarget>
               ) : (
                 items.map((item) => {
                   const settled = item.status === "done" || item.status === "skipped";
+                  const note = agentProgressItemText(item);
+                  const showStatus = item.status === "running" || item.status === "failed";
                   return (
                     <View
                       key={item.id}
@@ -201,11 +204,13 @@ export function ThreadProgressSheet({ route }: StaticScreenProps<ProgressTarget>
                       >
                         {item.label ?? item.id}
                       </Text>
-                      {item.status === "running" || item.status === "failed" ? (
+                      {showStatus || note !== null ? (
                         <Text
-                          className={`pt-0.5 text-xs ${item.status === "failed" ? "text-danger-foreground" : "text-adaptive-sky-600-400"}`}
+                          className={`pt-0.5 text-xs tabular-nums ${item.status === "failed" ? "text-danger-foreground" : showStatus ? "text-adaptive-sky-600-400" : "text-foreground-muted"}`}
                         >
-                          {STATUS_LABEL[item.status]}
+                          {[showStatus ? STATUS_LABEL[item.status] : null, note]
+                            .filter((part) => part !== null)
+                            .join(" · ")}
                         </Text>
                       ) : null}
                     </View>

@@ -1,5 +1,5 @@
 import type { OrchestrationV2AgentProgressSummary } from "@t3tools/contracts";
-import { agentProgressFinished } from "@t3tools/shared/agentProgress";
+import { agentProgressFilled, agentProgressFinished } from "@t3tools/shared/agentProgress";
 
 import { cn } from "~/lib/utils";
 
@@ -19,7 +19,8 @@ export function SidebarProgressRing(props: {
   const { summary } = props;
   const finished = agentProgressFinished(summary);
   const total = Math.max(summary.total, 1);
-  const okLength = ((finished - summary.failed) / total) * CIRCUMFERENCE;
+  // Running items' counts fill the ring between whole items.
+  const okLength = ((agentProgressFilled(summary) - summary.failed) / total) * CIRCUMFERENCE;
   const failedLength = (summary.failed / total) * CIRCUMFERENCE;
   return (
     <svg

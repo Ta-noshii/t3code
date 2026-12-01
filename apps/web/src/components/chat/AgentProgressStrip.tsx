@@ -5,6 +5,8 @@ import type {
 import {
   type AgentProgressItem,
   agentProgressFinished,
+  agentProgressItemFraction,
+  agentProgressItemText,
   agentProgressListOrder,
   agentProgressSegmentStatus,
   isAgentProgressComplete,
@@ -60,40 +62,76 @@ const statusIconColor: Record<OrchestrationV2AgentProgressItemStatus, string> = 
   pending: "text-muted-foreground/40",
 };
 
-function ProgressBar({ summary }: { readonly summary: OrchestrationV2AgentProgressSummary }) {
+/**
+ * How full each running segment is: its own counts when the items are loaded,
+ * else the summary's partial share spread evenly. null draws a solid segment.
+ */
+function runningFill(
+  summary: OrchestrationV2AgentProgressSummary,
+  items: ReadonlyArray<AgentProgressItem> | null,
+  index: number,
+): number | null {
+  if (items !== null && items.length === summary.total) {
+    return agentProgressItemFraction(items[index]!);
+  }
+  return summary.partial === undefined || summary.running === 0
+    ? null
+    : summary.partial / summary.running;
+}
+
+function ProgressBar({
+  summary,
+  items,
+}: {
+  readonly summary: OrchestrationV2AgentProgressSummary;
+  readonly items: ReadonlyArray<AgentProgressItem> | null;
+}) {
   if (summary.total === 0) {
     return <span className="block h-1 rounded-full bg-muted-foreground/15" />;
   }
   if (summary.total <= MAX_ITEM_SEGMENTS) {
     return (
       <span className="flex h-1 gap-px">
-        {Array.from(summary.segments, (segment, index) => (
-          <span
-            // The tracker keeps item order, so a position is a stable key.
-            key={index}
-            className={cn(
-              "min-w-0 flex-1 rounded-full transition-colors duration-200",
-              segmentColor[agentProgressSegmentStatus(segment)],
-            )}
-          />
-        ))}
+        {Array.from(summary.segments, (segment, index) => {
+          const status = agentProgressSegmentStatus(segment);
+          const fill = status === "running" ? runningFill(summary, items, index) : null;
+          return fill === null ? (
+            <span
+              // The tracker keeps item order, so a position is a stable key.
+              key={index}
+              className={cn(
+                "min-w-0 flex-1 rounded-full transition-colors duration-200",
+                segmentColor[status],
+              )}
+            />
+          ) : (
+            <span key={index} className="min-w-0 flex-1 overflow-hidden rounded-full bg-info/25">
+              <span
+                className="block h-full bg-info transition-[width] duration-300 ease-out"
+                style={{ width: `${fill * 100}%` }}
+              />
+            </span>
+          );
+        })}
       </span>
     );
   }
   const pending = summary.total - agentProgressFinished(summary) - summary.running;
+  const runningDone = summary.partial ?? summary.running;
   const parts = [
-    ["done", summary.done],
-    ["failed", summary.failed],
-    ["skipped", summary.skipped],
-    ["running", summary.running],
-    ["pending", pending],
+    ["done", summary.done, segmentColor.done],
+    ["failed", summary.failed, segmentColor.failed],
+    ["skipped", summary.skipped, segmentColor.skipped],
+    ["running", runningDone, segmentColor.running],
+    ["running-rest", summary.running - runningDone, "bg-info/25"],
+    ["pending", pending, segmentColor.pending],
   ] as const;
   return (
     <span className="flex h-1 overflow-hidden rounded-full">
-      {parts.map(([status, count]) => (
+      {parts.map(([key, count, color]) => (
         <span
-          key={status}
-          className={cn("h-full transition-[width] duration-300 ease-out", segmentColor[status])}
+          key={key}
+          className={cn("h-full transition-[width] duration-300 ease-out", color)}
           style={{ width: `${(count / summary.total) * 100}%` }}
         />
       ))}
@@ -162,7 +200,7 @@ export const AgentProgressStrip = memo(function AgentProgressStrip({
             {canExpand ? <ComposerBanner.ToggleIcon expanded={showList} /> : null}
           </ComposerBanner.Actions>
           <span aria-hidden className="col-start-2 col-end-4 row-start-2 block pe-1">
-            <ProgressBar summary={summary} />
+            <ProgressBar summary={summary} items={items} />
           </span>
         </ComposerBanner.Row>
         <ComposerBanner.Dismiss
@@ -176,6 +214,8 @@ export const AgentProgressStrip = memo(function AgentProgressStrip({
           <ComposerBanner.Children render={<ul role="list" />} id={listId}>
             {agentProgressListOrder(items).map((item) => {
               const Icon = statusIcon[item.status];
+              const note = agentProgressItemText(item);
+              const fraction = item.status === "running" ? agentProgressItemFraction(item) : null;
               return (
                 <ComposerBanner.Row
                   key={item.id}
@@ -195,6 +235,20 @@ export const AgentProgressStrip = memo(function AgentProgressStrip({
                   >
                     <span className="sr-only">{statusLabel[item.status]}: </span>
                     {item.label ?? item.id}
+                    {note === null ? null : (
+                      <span className="ms-2 text-muted-foreground tabular-nums">{note}</span>
+                    )}
+                    {fraction === null ? null : (
+                      <span
+                        aria-hidden
+                        className="mt-1 block h-0.5 overflow-hidden rounded-full bg-info/20"
+                      >
+                        <span
+                          className="block h-full bg-info transition-[width] duration-300 ease-out"
+                          style={{ width: `${fraction * 100}%` }}
+                        />
+                      </span>
+                    )}
                   </ComposerBanner.Content>
                 </ComposerBanner.Row>
               );

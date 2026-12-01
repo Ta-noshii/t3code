@@ -1,9 +1,9 @@
 import { enableCliCompileCache } from "./cliCompileCache.ts";
 
 // Packaged builds load this graph with require(esm): top-level await anywhere in it breaks them.
-// ACP agents spawn `acp-mcp-bridge` per session and `acp-mcp-call` per tool call, and
-// `t3 secret prompt` must report quickly when it cannot show a card, so those fast paths
-// dispatch before the full CLI module graph (seconds of evaluation) loads.
+// ACP agents spawn `acp-mcp-bridge` and `acp-mcp-call` per call, `t3 secret prompt` must fail
+// fast, and `t3 progress` wraps agent commands, so those fast paths dispatch before the full
+// CLI module graph (seconds of evaluation) loads.
 export async function runCliCommand() {
   const command = process.argv[2];
   // Install the socket guards before importing code that can open outbound connections.
@@ -37,6 +37,9 @@ export async function runCliCommand() {
   } else if (command === "secret") {
     const { runSecretCliFastPath } = await import("./secrets/secretPromptCli.ts");
     await runSecretCliFastPath(process.argv.slice(3));
+  } else if (command === "progress") {
+    const { runProgressCliFastPath } = await import("./progress/progressCli.ts");
+    await runProgressCliFastPath(process.argv.slice(3));
   } else if (command === "__cursor-sdk-worker") {
     const [NodeServices, { runCursorSdkWorker }] = await Promise.all([
       import("@effect/platform-node/NodeServices"),

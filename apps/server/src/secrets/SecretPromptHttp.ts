@@ -1,14 +1,6 @@
 /**
- * SecretPromptHttp - the local route behind `t3 secret prompt`.
- *
- * A process in an agent's shell presents the shell credential its provider
- * session carries (`T3CODE_AGENT_SHELL_AUTHORIZATION`); the credential names
- * the thread, so a caller cannot pick one. The response is NDJSON: a `shown`
- * line once the card is in the thread, then one line with the outcome. The
- * value travels only in that last line. Closing the connection withdraws the
- * card.
- *
- * @module SecretPromptHttp
+ * The route behind `t3 secret prompt`. NDJSON: a `shown` line once the card is in the
+ * thread, then the outcome, the only line that carries the value. Hanging up withdraws it.
  */
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -16,8 +8,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { deriveAuthClientMetadata } from "../auth/utils.ts";
-import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
+import { authorizeAgentShellRequest } from "../mcp/agentShellAuth.ts";
 import * as SecretRequests from "./SecretRequests.ts";
 
 export const SECRET_PROMPT_ROUTE = "/api/agent-shell/secret-prompt";
@@ -33,9 +24,6 @@ const encodeLine = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
 const MAX_BODY_BYTES = 16 * 1024;
 
-const isLoopbackAddress = (address: string | undefined) =>
-  address !== undefined && (address === "::1" || address.startsWith("127."));
-
 const jsonError = (status: number, error: string) =>
   HttpServerResponse.text(`${encodeLine({ status: "error", error })}\n`, {
     status,
@@ -45,23 +33,10 @@ const jsonError = (status: number, error: string) =>
 
 const handler = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
-  const registry = yield* McpSessionRegistry.McpSessionRegistry;
   const secretRequests = yield* SecretRequests.SecretRequests;
-
-  // Agent shells run on this host. A proxy that forwards from loopback still
-  // has to present the credential.
-  if (!isLoopbackAddress(deriveAuthClientMetadata({ request }).ipAddress)) {
-    return jsonError(403, "Secret prompts are only accepted from this machine.");
-  }
-  const authorization = request.headers.authorization;
-  const token =
-    authorization?.startsWith("Bearer ") === true
-      ? authorization.slice("Bearer ".length).trim()
-      : "";
-  const scope = yield* registry.resolveShell(token);
-  if (scope === undefined) {
-    return jsonError(401, "This shell's T3 credential is missing or no longer valid.");
-  }
+  const caller = yield* authorizeAgentShellRequest(request);
+  if (caller._tag === "refused") return jsonError(caller.status, caller.error);
+  const { scope } = caller;
   const text = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
   if (text.length > MAX_BODY_BYTES) return jsonError(413, "The prompt is too long.");
   const body = yield* decodeBody(text).pipe(Effect.option);
