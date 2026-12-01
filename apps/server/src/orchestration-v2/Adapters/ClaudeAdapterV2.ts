@@ -5,6 +5,7 @@ import {
   toolOutputImages,
 } from "@t3tools/shared/toolOutput";
 import { makeProviderTextDeltaCoalescer } from "./ProviderTextDeltaCoalescer.ts";
+import { repeatsAttachmentPrompt } from "./promptSuggestion.ts";
 import { claudeTaskOutputRoot, tailClaudeTaskOutput } from "./ClaudeTaskOutputTail.ts";
 import {
   dynamicToolTitle,
@@ -1138,6 +1139,8 @@ async function sendClaudeControlRequest(
   const reply: unknown = await Reflect.apply(send, queryRuntime, [request]);
   return Predicate.isObject(reply) ? reply.response : undefined;
 }
+
+const decodeClaudeSessionExport = Schema.decodeUnknownEffect(ClaudeSessionExport);
 
 const decodeClaudeMcpAuthenticateReply = Schema.decodeUnknownEffect(
   Schema.Struct({
@@ -2556,8 +2559,10 @@ function parseClaudeInteger(text: string): number {
 
 const CLAUDE_SLEEP_LITERAL = String.raw`\.?\d[\w.]*`;
 const CLAUDE_SLEEP_DURATION = String.raw`(?:${CLAUDE_SLEEP_LITERAL}|\$\(\([\d\s+*/%-]+\)\)|\$\{\w+(?::?[-=]\d[\w.]*)?\}|\$\w+)`;
+const CLAUDE_SLEEP_OPERAND = String.raw`(?:${CLAUDE_SLEEP_DURATION}|"${CLAUDE_SLEEP_DURATION}"|'${CLAUDE_SLEEP_LITERAL}')`;
+// GNU sleep sums several durations (`sleep 1m 30s`).
 const CLAUDE_SLEEP_TIMER_START = new RegExp(
-  String.raw`^[ \t\n]*sleep[ \t]+(?:${CLAUDE_SLEEP_DURATION}|"${CLAUDE_SLEEP_DURATION}"|'${CLAUDE_SLEEP_LITERAL}')[ \t]*(?:$|;|&&|\n)`,
+  String.raw`^[ \t\n]*sleep(?:[ \t]+${CLAUDE_SLEEP_OPERAND})+[ \t]*(?:$|;|&&|\n)`,
 );
 // Bash separates words only with spaces and tabs, so `\s` would read `true\rnpm` as `true`.
 const CLAUDE_SLEEP_TIMER_REPORT = /^[ \t]*(?:$|(?:date|echo|printf|true|:)(?:[ \t]|$))/;
@@ -2957,6 +2962,7 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__t3-code__t3_thread_search",
   "mcp__t3-code__t3_preview_list",
   "mcp__t3-code__t3_environment_read",
+  "mcp__t3-code__t3_user_status",
   "mcp__t3-code__t3_environment_links",
   "mcp__t3-code__t3_mcp_servers_read",
   "mcp__t3-code__t3_theme_read",
@@ -3039,13 +3045,35 @@ function claudeUserMcpServers(
             args: [...server.transport.args],
             env: mcpServerVariableRecord(server.transport.env),
           }
-        : {
-            type: "http" as const,
-            url: server.transport.url,
-            headers: mcpServerVariableRecord(server.transport.headers),
-          },
+        : claudeHttpMcpServer(server.transport),
     ]),
   );
+}
+
+type ClaudeHttpMcpServer = Extract<
+  NonNullable<ClaudeQueryOptions["mcpServers"]>[string],
+  { type: "http" }
+>;
+
+/**
+ * The CLI reads a pre-registered OAuth client from `oauth` (`claude mcp add --client-id` writes
+ * the same shape), though the SDK's config type does not list it yet.
+ */
+function claudeHttpMcpServer(transport: Extract<ResolvedMcpServer["transport"], { type: "http" }>) {
+  const { oauth } = transport;
+  return {
+    type: "http" as const,
+    url: transport.url,
+    headers: mcpServerVariableRecord(transport.headers),
+    ...(oauth === undefined
+      ? {}
+      : {
+          oauth: {
+            clientId: oauth.clientId,
+            ...(oauth.clientSecret?.value ? { clientSecret: oauth.clientSecret.value } : {}),
+          },
+        }),
+  } as ClaudeHttpMcpServer;
 }
 
 function providerSession(input: {
@@ -6661,7 +6689,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
       if (input.format !== CLAUDE_SESSION_EXPORT_FORMAT) {
         return yield* transferError(`Unsupported Claude session format '${input.format}'.`);
       }
-      const exported = yield* Schema.decodeUnknownEffect(ClaudeSessionExport)(input.data).pipe(
+      const exported = yield* decodeClaudeSessionExport(input.data).pipe(
         Effect.mapError(transferError),
       );
       const imported = yield* Effect.tryPromise({
@@ -11877,6 +11905,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               settled !== undefined &&
               !isClaudeProviderContinuationTurn(settled.input) &&
               text.length > 0 &&
+              !repeatsAttachmentPrompt(settled.input, text) &&
               (yield* Ref.get(activeTurn)) === null
             ) {
               yield* emitProviderEvent({

@@ -166,6 +166,8 @@ export async function reopenClosedView(
     case "canvas":
       panels.openCanvas(ref, surface.path);
       break;
+    case "workflow-run":
+      return false;
     default:
       panels.open(ref, surface.kind);
   }
