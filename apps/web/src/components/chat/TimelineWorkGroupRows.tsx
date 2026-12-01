@@ -201,6 +201,9 @@ function ExpandedWorkGroupEntries({
   const listRef = useRef<LegendListRef>(null);
   const [expandedContentHeight, setExpandedContentHeight] = useState(0);
   const [fitsWithAllowance, setFitsWithAllowance] = useState(true);
+  // The cap changes which rows LegendList measures, and so the overflow, so the
+  // hysteresis alone can flip forever. Allow two flips per entries.
+  const fitFlipsRef = useRef({ entries, flips: 0 });
   const [fades, setFades] = useState({ top: false, bottom: false, viewportHeight: 0 });
   const [appendState, setAppendState] = useState({ entries, follow: false });
   // Capture the pre-change edge once per incoming array, before new layout
@@ -271,13 +274,19 @@ function ExpandedWorkGroupEntries({
     if (!element) return;
     const updateLayout = () => {
       const overflow = element.scrollHeight - element.clientHeight;
-      setFitsWithAllowance(overflow <= (fitsWithAllowance ? 0 : workGroupOverflowAllowance));
+      const fits = overflow <= (fitsWithAllowance ? 0 : workGroupOverflowAllowance);
+      const flips = fitFlipsRef.current;
+      if (flips.entries !== entries) fitFlipsRef.current = { entries, flips: 0 };
+      if (fits !== fitsWithAllowance && fitFlipsRef.current.flips < 2) {
+        fitFlipsRef.current.flips += 1;
+        setFitsWithAllowance(fits);
+      }
       updateScrollFades();
     };
     updateLayout();
     const content = element.firstElementChild;
     return observeResize(content ? [element, content] : element, updateLayout);
-  }, [fitsWithAllowance, updateScrollFades]);
+  }, [entries, fitsWithAllowance, updateScrollFades]);
 
   const renderEntry = ({ item }: { item: TimelineWorkEntry }) => (
     <SimpleWorkEntryRow key={item.id} workEntry={item} workspaceRoot={workspaceRoot} />
