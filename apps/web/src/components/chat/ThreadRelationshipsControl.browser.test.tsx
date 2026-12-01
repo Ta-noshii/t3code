@@ -28,6 +28,8 @@ const state = vi.hoisted(() => ({
   providers: new Map<EnvironmentId, ReadonlyArray<ServerProvider>>(),
   threadTitles: {} as Record<string, string>,
   archivedThreads: [] as unknown[],
+  canOperate: false,
+  commands: [] as unknown[],
 }));
 
 vi.mock(import("../../state/query"), async (original) => ({
@@ -71,6 +73,11 @@ vi.mock(import("../../state/entities"), () => ({
   useProjects: (() => []) as never,
   useHiddenThreadKeys: (() => new Set()) as never,
   useAnyEnvironmentHiding: (() => false) as never,
+  waitForThreadShell: (async () => true) as never,
+}));
+vi.mock(import("../../state/session"), async (original) => ({
+  ...(await original()),
+  useEnvironmentScope: (() => state.canOperate) as never,
 }));
 vi.mock(import("../../state/environments"), () => ({
   // The click rule reads the client setting, whose module asks for these.
@@ -92,10 +99,12 @@ vi.mock(import("../../lib/archivedThreadsState"), () => ({
   })) as never,
 }));
 vi.mock(import("../../state/use-atom-command"), () => ({
-  useAtomCommand: (() => async () =>
-    state.commandSucceeds
+  useAtomCommand: (() => async (command: unknown) => {
+    state.commands.push(command);
+    return state.commandSucceeds
       ? AsyncResult.success(undefined)
-      : AsyncResult.failure(Cause.fail(new Error("Connection lost")))) as never,
+      : AsyncResult.failure(Cause.fail(new Error("Connection lost")));
+  }) as never,
 }));
 
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -121,6 +130,8 @@ function setup() {
   state.providers = new Map();
   state.threadTitles = { source: "Source" };
   state.archivedThreads = [];
+  state.canOperate = false;
+  state.commands = [];
   state.projection = {
     thread: {
       id: threadId,
@@ -839,4 +850,52 @@ it.each([1, 18])("continues scrolling the panel past a list of %i subagents", as
   viewport.scrollTop = 0;
   await userEvent.wheel(list, { delta: { y: 300 } });
   await vi.waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(0));
+});
+
+it("moves a delegated subagent to its own thread from the thread actions menu", async () => {
+  setup();
+  state.canOperate = true;
+  const subagentId = ThreadId.make("delegate-child");
+  state.projection = {
+    ...(state.projection as object),
+    thread: {
+      id: subagentId,
+      title: "Research",
+      activeProviderThreadId: null,
+      creationSource: "mcp",
+      lineage: { parentThreadId: ThreadId.make("source"), relationshipToParent: "subagent" },
+      forkedFrom: null,
+    },
+    providerSessions: [],
+  };
+  await using screen = await render(
+    <ToastProvider timeout={0}>
+      <ThreadRelationshipsPanel
+        environmentId={environmentId}
+        threadId={subagentId}
+        showLineage
+        showSideChats
+      />
+    </ToastProvider>,
+    { router: "/environment/source" },
+  );
+
+  const moveOut = async () => {
+    await screen.getByRole("button", { name: "More thread actions" }).click();
+    await page.getByRole("menuitem", { name: "Move to its own thread" }).click();
+  };
+  await moveOut();
+  await expect
+    .element(page.getByText("Could not move to its own thread", { exact: true }))
+    .toBeVisible();
+  expect(state.commands.at(-1)).toMatchObject({
+    environmentId,
+    input: { threadId: subagentId, mode: "move", targetThreadId: subagentId },
+  });
+
+  state.commandSucceeds = true;
+  await moveOut();
+  await vi.waitFor(() => {
+    expect(screen.router?.state.location.pathname).toBe("/environment/delegate-child");
+  });
 });

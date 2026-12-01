@@ -169,9 +169,9 @@ const ThreadConfigureTool = Tool.make("t3_thread_configure", {
 const ThreadTransferTool = Tool.make("t3_thread_transfer", {
   ...commandTool,
   description:
-    "Move context between threads. Omit `threadId` for this thread. fork: copy it from `sourcePoint` (default latest stable run) into a new thread with the same setup; no turn runs yet. merge_back: merge it from `sourcePoint` into a related `targetThreadId` in the same project. status: its context transfers.",
+    "Move context between threads. Omit `threadId` for this thread. fork: copy it from `sourcePoint` (default latest stable run) into a new thread with the same setup; no turn runs yet. merge_back: merge it from `sourcePoint` into a related `targetThreadId` in the same project. detach: make subagent `threadId` a standalone thread (`moved`, or `forked` for a provider's own subagent). status: its context transfers.",
   parameters: Schema.Struct({
-    action: Schema.Literals(["fork", "merge_back", "status"]),
+    action: Schema.Literals(["fork", "merge_back", "detach", "status"]),
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),
     sourcePoint: Schema.optional(OrchestrationV2ThreadForkSourcePoint),
@@ -179,7 +179,11 @@ const ThreadTransferTool = Tool.make("t3_thread_transfer", {
     title: Schema.optional(TrimmedNonEmptyString),
   }),
   success: Schema.Union([
-    Schema.Struct({ sequence: NonNegativeInt, targetThreadId: ThreadId }),
+    Schema.Struct({
+      sequence: NonNegativeInt,
+      targetThreadId: ThreadId,
+      detached: Schema.optional(Schema.Literals(["moved", "forked"])),
+    }),
     Schema.Struct({
       transfers: Schema.Array(
         Schema.Struct({

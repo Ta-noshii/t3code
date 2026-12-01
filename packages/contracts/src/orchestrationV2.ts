@@ -789,6 +789,20 @@ export function isProviderNativeSubagentThread(
   return thread.lineage.relationshipToParent === "subagent" && thread.creationSource === "provider";
 }
 
+/**
+ * How a subagent thread becomes a thread of its own: a delegated child moves in place, while a
+ * provider's own subagent, which cannot take messages, is forked. Null for any other thread,
+ * including a task a linked environment delegated here.
+ */
+export function subagentDetachMode(
+  thread: Pick<OrchestrationV2AppThread, "lineage" | "creationSource" | "delegatedFrom">,
+): "move" | "fork" | null {
+  if (thread.lineage.relationshipToParent !== "subagent" || thread.delegatedFrom != null) {
+    return null;
+  }
+  return thread.creationSource === "provider" ? "fork" : "move";
+}
+
 export const IDLE_COMPACTION_TEXT = "/compact";
 
 /**
@@ -4097,7 +4111,22 @@ export const OrchestrationV2Command = Schema.Union([
     sourcePoint: OrchestrationV2ThreadForkSourcePoint,
     title: Schema.optional(TrimmedNonEmptyString),
     sideChat: Schema.optional(Schema.Boolean),
+    /**
+     * A top-level thread of its own instead of a fork nested under its source. A source with no
+     * runs, a provider's own subagent, is forked from its whole transcript.
+     */
+    standalone: Schema.optional(Schema.Boolean),
     createdAt: Schema.optional(Schema.DateTimeUtc),
+  }),
+  /**
+   * Moves a delegated subagent out from under its parent into a top-level thread. The parent's
+   * open task for it ends with a note and no wake; a running turn of the child keeps running.
+   */
+  Schema.Struct({
+    type: Schema.Literal("thread.subagent.detach"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    title: Schema.optional(TrimmedNonEmptyString),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.merge_back"),

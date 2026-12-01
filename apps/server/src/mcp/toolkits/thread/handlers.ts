@@ -6,6 +6,7 @@ import {
   type RunId,
   OrchestratorMcpFailure,
   type OrchestrationV2Command,
+  subagentDetachMode,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { modelSelectionCommandType } from "@t3tools/shared/model";
@@ -107,6 +108,59 @@ const required = <A>(value: A | undefined, name: string) =>
         }),
       )
     : Effect.succeed(value);
+/**
+ * Makes a subagent a standalone thread: a delegated child moves in place, while a provider's own
+ * subagent, which cannot take messages, is forked from its transcript.
+ */
+const detachSubagent = Effect.fn("mcp.detachSubagent")(function* (
+  threadId: ThreadId | undefined,
+  title: string | undefined,
+) {
+  const childId = yield* required(threadId, "threadId");
+  const { scope, threads, projection } = yield* readThread(childId);
+  const refuse = (message: string) =>
+    Effect.fail(new OrchestratorMcpFailure({ code: "invalid_request", message }));
+  // Its parent or the user decides whether it leaves.
+  if (scope.thread?.threadId === childId) {
+    return yield* refuse("A subagent cannot move itself out of its parent.");
+  }
+  const mode = subagentDetachMode(projection.thread);
+  if (mode === null) {
+    return yield* refuse(
+      projection.thread.delegatedFrom != null
+        ? "A task a linked environment delegated here stays with its thread there."
+        : "This thread is not a subagent.",
+    );
+  }
+  const commandId = yield* newCommandId();
+  const newTitle = firstLineTitle(title);
+  if (mode === "move") {
+    const result = yield* threads
+      .dispatch({
+        type: "thread.subagent.detach",
+        commandId,
+        threadId: childId,
+        ...(newTitle === undefined ? {} : { title: newTitle }),
+      })
+      .pipe(Effect.mapError(dispatchFailure));
+    return { sequence: result.sequence, targetThreadId: childId, detached: "moved" as const };
+  }
+  const targetThreadId = ThreadId.make(`${commandId}:fork`);
+  const result = yield* threads
+    .dispatch({
+      type: "thread.fork",
+      commandId,
+      sourceThreadId: childId,
+      targetThreadId,
+      sourcePoint: { type: "latest_stable" },
+      standalone: true,
+      title: newTitle ?? projection.thread.title,
+      createdBy: "agent",
+      creationSource: "mcp",
+    })
+    .pipe(Effect.mapError(dispatchFailure));
+  return { sequence: result.sequence, targetThreadId, detached: "forked" as const };
+});
 const writesThread = <P extends { readonly threadId?: ThreadId | undefined }, A, E, R>(
   handle: (params: P) => Effect.Effect<A, E, R>,
 ) => McpToolAccess.writesThreads((params: P) => [params.threadId], handle);
@@ -183,6 +237,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
       (input) => [input.threadId, input.targetThreadId],
       (input) =>
         Effect.gen(function* () {
+          if (input.action === "detach") return yield* detachSubagent(input.threadId, input.title);
           const sourcePoint = input.sourcePoint ?? { type: "latest_stable" as const };
           const { threads, projection } = yield* readThread(input.threadId);
           const commandId = yield* newCommandId();

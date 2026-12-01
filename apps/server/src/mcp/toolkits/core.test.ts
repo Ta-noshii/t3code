@@ -1813,3 +1813,103 @@ it.effect(
     );
   },
 );
+
+it.effect("detach moves a delegated child, forks a provider's own, and refuses the rest", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const subagent = (
+    id: string,
+    creationSource: OrchestrationV2ThreadShell["creationSource"],
+  ): OrchestrationV2ThreadShell => ({
+    ...McpToolAccessTestkit.liveThreadShell(ThreadId.make(id)),
+    creationSource,
+    lineage: { rootThreadId: threadId, parentThreadId: threadId, relationshipToParent: "subagent" },
+  });
+  const shells: Record<string, OrchestrationV2ThreadShell> = {
+    "delegate-child": subagent("delegate-child", "mcp"),
+    "native-child": { ...subagent("native-child", "provider"), title: "Native research" },
+    "linked-task": {
+      ...subagent("linked-task", "mcp"),
+      delegatedFrom: {
+        environmentId: EnvironmentId.make("other-environment"),
+        threadId: ThreadId.make("remote-parent"),
+        title: "Remote parent",
+      },
+    },
+  };
+  const shellFor = (id: ThreadId) =>
+    shells[id] ?? McpToolAccessTestkit.liveThreadShell(id, { runtimeMode: "full-access" });
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const detach = (args: Record<string, unknown>, invocation = scope) =>
+      server
+        .callTool({ name: "t3_thread_transfer", arguments: { action: "detach", ...args } })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+
+    const moved = yield* detach({ threadId: "delegate-child", title: "Research" });
+    expect(moved.isError).toBe(false);
+    expect(moved.structuredContent).toMatchObject({
+      targetThreadId: "delegate-child",
+      detached: "moved",
+    });
+    expect(dispatched[0]).toMatchObject({
+      type: "thread.subagent.detach",
+      threadId: "delegate-child",
+      title: "Research",
+    });
+
+    const forked = yield* detach({ threadId: "native-child" });
+    expect(forked.isError).toBe(false);
+    expect(forked.structuredContent).toMatchObject({ detached: "forked" });
+    expect(dispatched[1]).toMatchObject({
+      type: "thread.fork",
+      sourceThreadId: "native-child",
+      sourcePoint: { type: "latest_stable" },
+      standalone: true,
+      title: "Native research",
+      createdBy: "agent",
+      creationSource: "mcp",
+    });
+    expect((forked.structuredContent as { targetThreadId: string }).targetThreadId).toBe(
+      (dispatched[1] as { targetThreadId: string }).targetThreadId,
+    );
+
+    expect(declaredFailure(yield* detach({ threadId: "linked-task" }))).toMatchObject({
+      code: "invalid_request",
+      message: expect.stringContaining("linked environment"),
+    });
+    expect(declaredFailure(yield* detach({ threadId: "top-level" }))).toMatchObject({
+      code: "invalid_request",
+      message: "This thread is not a subagent.",
+    });
+    expect(declaredFailure(yield* detach({}))).toMatchObject({ code: "invalid_request" });
+    const fromChild = {
+      ...scope,
+      thread: { ...scope.thread!, threadId: ThreadId.make("delegate-child") },
+    };
+    expect(declaredFailure(yield* detach({ threadId: "delegate-child" }, fromChild))).toMatchObject(
+      { message: "A subagent cannot move itself out of its parent." },
+    );
+    expect(dispatched).toHaveLength(2);
+  }).pipe(
+    Effect.provide(
+      layerThreadToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provide(NodeCrypto.layer),
+        Layer.provide(
+          Layer.mock(ThreadManagement.ThreadManagementService)({
+            getThreadShell: (id) => Effect.succeed(shellFor(id)),
+            getProjectThreadRecords: ({ threadId: id }) =>
+              Effect.succeed(McpToolAccessTestkit.idleThreadProjection(shellFor(id))),
+            dispatch: (command) => {
+              dispatched.push(command);
+              return Effect.succeed({ sequence: dispatched.length, storedEvents: [] });
+            },
+          }),
+        ),
+      ),
+    ),
+  );
+});

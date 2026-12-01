@@ -29,9 +29,12 @@ import {
   resolveLatestMergeBackRun,
 } from "@t3tools/client-runtime/state/thread-workflows";
 import {
+  AuthOrchestrationOperateScope,
+  isListedThreadLineage,
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
   NodeId,
+  subagentDetachMode,
   type EnvironmentId,
   type OrchestrationV2DelegatedFrom,
   type OrchestrationV2RemoteTaskChild,
@@ -54,6 +57,7 @@ import {
   MessagesSquareIcon,
   MoreHorizontalIcon,
   PlusIcon,
+  SquareArrowOutUpRightIcon,
   SquareIcon,
   UnplugIcon,
 } from "lucide-react";
@@ -62,6 +66,7 @@ import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { MessageResolver } from "~/i18n/messages";
 
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
+import { waitForThreadShell } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
@@ -96,7 +101,8 @@ import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/to
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { toastManager } from "../ui/toast";
 import { Spinner } from "../ui/spinner";
-import { cn } from "~/lib/utils";
+import { cn, newThreadId } from "~/lib/utils";
+import { useEnvironmentScope } from "~/state/session";
 import {
   THREAD_DETAILS_PANEL_CHEVRON_CLASS,
   THREAD_DETAILS_PANEL_ICON_CLASS,
@@ -614,12 +620,14 @@ export function ThreadRelationshipsPanel(props: {
   const trigger = useSideThreadTrigger();
   const mergeBack = useAtomCommand(threadEnvironment.mergeBack);
   const stopSession = useAtomCommand(threadEnvironment.stopSession);
+  const detachSubagent = useAtomCommand(threadEnvironment.detachSubagent);
+  const canOperateThread = useEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope);
   const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn);
   const stopWorkflowCommand = useAtomCommand(orchestrationEnvironment.stopWorkflow);
   const canOperateWorkflow = useAtomValue(
     orchestrationEnvironment.stopWorkflow.permissionAtom(props.environmentId),
   );
-  const [busyAction, setBusyAction] = useState<"merge" | "detach" | null>(null);
+  const [busyAction, setBusyAction] = useState<"merge" | "detach" | "move-out" | null>(null);
   const mergeErrorToastId = useRef<string | null>(null);
   const detachErrorToastId = useRef<string | null>(null);
   const [stoppingId, setStoppingId] = useState<string | null>(null);
@@ -723,6 +731,9 @@ export function ThreadRelationshipsPanel(props: {
       Object.hasOwn(resolvedThreadTitles, threadId),
   );
   const canDetach = projection ? canDetachThreadProviderSession(projection) : false;
+  const moveOutMode =
+    canOperateThread && currentThread !== undefined ? subagentDetachMode(currentThread) : null;
+  const hasThreadActions = canDetach || moveOutMode !== null;
 
   // A subagent's own subagents, depth-first and newest first, nested under its row.
   const nestedSubagentRows = (
@@ -915,6 +926,33 @@ export function ThreadRelationshipsPanel(props: {
         title: gt("Could not disconnect agent session"),
       });
     }
+  };
+
+  const moveOut = async () => {
+    if (moveOutMode === null || currentThread === undefined || busyAction !== null) return;
+    setBusyAction("move-out");
+    // A moved subagent keeps its id; a provider's own subagent is forked into a new thread.
+    const targetThreadId = moveOutMode === "move" ? props.threadId : newThreadId();
+    const result = await detachSubagent({
+      environmentId: props.environmentId,
+      input: {
+        threadId: props.threadId,
+        mode: moveOutMode,
+        targetThreadId,
+        ...(moveOutMode === "fork" ? { title: currentThread.title } : {}),
+      },
+    });
+    if (result._tag === "Failure") {
+      setBusyAction(null);
+      toastManager.add({ type: "error", title: gt("Could not move to its own thread") });
+      return;
+    }
+    const targetRef = scopeThreadRef(props.environmentId, targetThreadId);
+    await waitForThreadShell(targetRef, undefined, (thread) =>
+      isListedThreadLineage(thread.lineage),
+    );
+    setBusyAction(null);
+    void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(targetRef) });
   };
 
   const stopSubagent = async (
@@ -1232,7 +1270,7 @@ export function ThreadRelationshipsPanel(props: {
           // A lone "Previous agents" row names itself; the heading returns for status or actions.
           showHeading={
             runningCount > 0 ||
-            canDetach ||
+            hasThreadActions ||
             related.length > 0 ||
             active.length > 0 ||
             remoteActive.length > 0 ||
@@ -1240,7 +1278,7 @@ export function ThreadRelationshipsPanel(props: {
           }
           data-thread-relationships-panel
           actions={
-            canDetach ? (
+            hasThreadActions ? (
               <Menu>
                 <MenuTrigger
                   render={
@@ -1256,10 +1294,18 @@ export function ThreadRelationshipsPanel(props: {
                   <MoreHorizontalIcon className="size-3.5" />
                 </MenuTrigger>
                 <MenuPopup align="end" className="min-w-60 max-w-(--available-width)">
-                  <MenuItem onClick={() => void detach()}>
-                    <UnplugIcon className="size-3.5" />
-                    <T>Disconnect agent session</T>
-                  </MenuItem>
+                  {moveOutMode === null ? null : (
+                    <MenuItem onClick={() => void moveOut()}>
+                      <SquareArrowOutUpRightIcon className="size-3.5" />
+                      <T>Move to its own thread</T>
+                    </MenuItem>
+                  )}
+                  {canDetach ? (
+                    <MenuItem onClick={() => void detach()}>
+                      <UnplugIcon className="size-3.5" />
+                      <T>Disconnect agent session</T>
+                    </MenuItem>
+                  ) : null}
                 </MenuPopup>
               </Menu>
             ) : null

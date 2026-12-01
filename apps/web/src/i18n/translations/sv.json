@@ -13374,5 +13374,7 @@
   "5fa1bf9356566f49": "Öppna chatten som den här skärmbilden eller inspelningen kommer från och försök igen.",
   "fe58cbefbe807434": "Försök igen eller ta bort misslyckade filuppladdningar innan du sparar denna prompt",
   "987dc6b9898eff50": "Arbetsflödeskörning",
-  "cc33fdbe7deb587e": "Välj en körning först"
+  "cc33fdbe7deb587e": "Välj en körning först",
+  "b0df15d3f7947474": "Kunde inte flytta till en egen tråd",
+  "3f79b95220348fdc": "Flytta till en egen tråd"
 }
