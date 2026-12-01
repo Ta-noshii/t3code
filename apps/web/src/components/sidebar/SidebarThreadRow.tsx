@@ -1493,9 +1493,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     />
   );
   const activityTime = <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />;
-  const runningSubagents = thread.pendingBackgroundTasks.filter(
-    (task) => task.kind === "subagent",
-  ).length;
+  // Child-thread subagents (provider and delegated) are what the strip lists. The provider's
+  // background roster is empty while the parent runs and misses delegated children, so it only
+  // fills in a native subagent that has no child thread yet.
+  const runningSubagents = Math.max(
+    thread.subagentCounts.reduce((sum, entry) => sum + entry.active, 0),
+    thread.pendingBackgroundTasks.filter((task) => task.kind === "subagent").length,
+  );
   const subagentsLabel = gt(
     "{count, plural, one {# subagent running} other {# subagents running}}",
     { count: runningSubagents },

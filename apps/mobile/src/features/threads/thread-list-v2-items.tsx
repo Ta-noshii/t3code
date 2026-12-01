@@ -1551,7 +1551,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           earlier: providerStack.slice(0, -1),
         }
       : null,
-    subagents: thread.pendingBackgroundTasks.filter((task) => task.kind === "subagent").length,
+    // Same count as the web sidebar: running child-thread subagents, delegated ones included.
+    subagents: Math.max(
+      thread.subagentCounts.reduce((sum, entry) => sum + entry.active, 0),
+      thread.pendingBackgroundTasks.filter((task) => task.kind === "subagent").length,
+    ),
     timeLabel: progressCount ?? timeLabel,
     metrics,
     tone: {
