@@ -602,11 +602,16 @@ it.effect("requires the filesystem write grant to change canvases, not to read t
   ),
 );
 
-it.effect("requires thread operation to answer a feedback card", () =>
+it.effect.each([
+  WS_METHODS.agentFeedbackAnswerRequest,
+  WS_METHODS.threadHandoffStart,
+  WS_METHODS.threadHandoffCancel,
+  WS_METHODS.threadHandoffAdopt,
+] as const)("requires thread operation for %s", (tag) =>
   Effect.gen(function* () {
     const registry = yield* setup;
     registry.set(sessions(env), AsyncResult.success(grant(false)));
-    const answer = createCommandPermissions(runtime, WS_METHODS.agentFeedbackAnswerRequest);
+    const answer = createCommandPermissions(runtime, tag);
     expect(registry.get(answer.permissionAtom(env))).toBe(false);
     expect((yield* answer.authorize(registry, env).pipe(Effect.flip)).requiredPermission).toBe(
       AuthOrchestrationOperateScope,

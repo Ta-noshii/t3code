@@ -39,8 +39,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   const parsed = parseSuggestedReplies(liveText ?? row.message.text);
   const suggested = { ...parsed, text: normalizeInlineReplyLinks(parsed.text) };
   const messageText =
-    suggested.text ||
-    (row.message.streaming || row.suppressEmptyResponse ? "" : gt("(empty response)"));
+    !row.message.streaming && !row.suppressEmptyResponse && suggested.text.trim().length === 0
+      ? gt("(empty response)")
+      : suggested.text;
   const showSuggestedReplies =
     suggested.replies.length > 0 &&
     suggestedRepliesMessageId === row.message.id &&
