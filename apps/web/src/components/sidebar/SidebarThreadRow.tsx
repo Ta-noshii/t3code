@@ -2190,8 +2190,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             </div>
           )}
           {metaLine}
-          {subagentStrip}
         </div>
+        {/* Outside the fixed-height block, so the card grows to hold the strip. */}
+        {subagentStrip}
       </ThreadHoverCardTrigger>
     </li>
   );
