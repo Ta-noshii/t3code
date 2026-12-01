@@ -1826,6 +1826,23 @@ it.effect("detach moves a delegated child, forks a provider's own, and refuses t
   });
   const shells: Record<string, OrchestrationV2ThreadShell> = {
     "delegate-child": subagent("delegate-child", "mcp"),
+    "guarded-parent": McpToolAccessTestkit.liveThreadShell(ThreadId.make("guarded-parent"), {
+      runtimeMode: "full-access",
+    }),
+    "guarded-child": {
+      ...McpToolAccessTestkit.liveThreadShell(ThreadId.make("guarded-child"), {
+        runtimeMode: "approval-required",
+      }),
+      creationSource: "mcp",
+      lineage: {
+        rootThreadId: ThreadId.make("guarded-parent"),
+        parentThreadId: ThreadId.make("guarded-parent"),
+        relationshipToParent: "subagent",
+      },
+    },
+    "approval-caller": McpToolAccessTestkit.liveThreadShell(ThreadId.make("approval-caller"), {
+      runtimeMode: "approval-required",
+    }),
     "native-child": { ...subagent("native-child", "provider"), title: "Native research" },
     "linked-task": {
       ...subagent("linked-task", "mcp"),
@@ -1892,6 +1909,14 @@ it.effect("detach moves a delegated child, forks a provider's own, and refuses t
     expect(declaredFailure(yield* detach({ threadId: "delegate-child" }, fromChild))).toMatchObject(
       { message: "A subagent cannot move itself out of its parent." },
     );
+    // The move also changes the parent, so a caller below the parent's mode cannot make it.
+    const fromLowerMode = {
+      ...scope,
+      thread: { ...scope.thread!, threadId: ThreadId.make("approval-caller") },
+    };
+    expect(
+      declaredFailure(yield* detach({ threadId: "guarded-child" }, fromLowerMode)),
+    ).toMatchObject({ message: expect.stringContaining('"guarded-parent"') });
     expect(dispatched).toHaveLength(2);
   }).pipe(
     Effect.provide(

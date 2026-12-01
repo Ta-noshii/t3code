@@ -132,6 +132,11 @@ const detachSubagent = Effect.fn("mcp.detachSubagent")(function* (
         : "This thread is not a subagent.",
     );
   }
+  const parentThreadId = projection.thread.lineage.parentThreadId;
+  // A move also settles the parent's task and writes there, so the caller must be able to write it.
+  if (mode === "move" && parentThreadId !== null) {
+    yield* McpToolAccess.assertWritesThread(parentThreadId);
+  }
   const commandId = yield* newCommandId();
   const newTitle = firstLineTitle(title);
   if (mode === "move") {

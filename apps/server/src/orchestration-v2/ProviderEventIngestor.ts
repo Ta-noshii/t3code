@@ -480,13 +480,27 @@ export const layer: Layer.Layer<
               )
                 return [];
               const now = yield* DateTime.now;
+              // The adapter's copy of the parent predates any detach that re-rooted it.
+              const parentThreadId =
+                existing === null && offered.lineage.relationshipToParent === "subagent"
+                  ? offered.lineage.parentThreadId
+                  : null;
+              const parent =
+                parentThreadId === null ? null : yield* projections.findThread(parentThreadId);
+              const created =
+                parent === null || parent.lineage.rootThreadId === offered.lineage.rootThreadId
+                  ? offered
+                  : {
+                      ...offered,
+                      lineage: { ...offered.lineage, rootThreadId: parent.lineage.rootThreadId },
+                    };
               return [
                 yield* makeDomainEvent(input, {
                   type: existing === null ? "thread.created" : "thread.metadata-updated",
                   threadId: offered.id,
                   payload:
                     existing === null
-                      ? offered
+                      ? created
                       : {
                           ...existing,
                           title: offered.title,

@@ -15,6 +15,7 @@ import {
   isDelegatedAppThread,
   isListedThreadLineage,
   isOrchestrationV2WorkActive,
+  isSubagentOf,
   MessageId,
   OrchestrationV2StopWorkflowError,
   type OrchestrationV2StopWorkflowInput,
@@ -1891,28 +1892,27 @@ const make = Effect.gen(function* () {
       if (stoppedChildThreadIds.has(threadId)) continue;
       stoppedChildThreadIds.add(threadId);
       yield* Effect.gen(function* () {
-        let shouldStop = activeChildThreadIds.has(threadId);
-        let hasAppOwnedChildren = true;
-        if (!shouldStop) {
-          const child = yield* orchestrator.getThreadRecords(
-            threadId,
-            ["runs", "providerThreads", "turnItems", "subagents"],
-            {
-              turnItemTypes: ["command_execution", "dynamic_tool", "subagent", "link_request"],
-              turnItemStatuses: ["pending", "running", "waiting"],
-            },
-          );
-          shouldStop = childNeedsStop(child);
-          hasAppOwnedChildren = child.subagents.some(
-            (childTask) => childTask.origin === "app_owned",
-          );
-        }
+        const child = yield* orchestrator.getThreadRecords(
+          threadId,
+          ["runs", "providerThreads", "turnItems", "subagents"],
+          {
+            turnItemTypes: ["command_execution", "dynamic_tool", "subagent", "link_request"],
+            turnItemStatuses: ["pending", "running", "waiting"],
+          },
+        );
+        // The task history keeps a child that moved to its own thread; it no longer stops with us.
+        if (!isSubagentOf(child.thread, input.threadId)) return;
+        const shouldStop = activeChildThreadIds.has(threadId) || childNeedsStop(child);
+        const hasAppOwnedChildren = child.subagents.some(
+          (childTask) => childTask.origin === "app_owned",
+        );
         if (shouldStop) {
           yield* dispatch({
             type: "thread.stop",
             commandId: CommandId.make(`${input.commandId}:stop:${threadId}`),
             threadId,
             stopDelegatedTasks: false,
+            onlyIfSubagentOf: input.threadId,
             ...(input.reason === undefined ? {} : { reason: input.reason }),
           });
         }

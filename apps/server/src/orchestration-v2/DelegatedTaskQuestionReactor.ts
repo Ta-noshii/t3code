@@ -1,5 +1,6 @@
 import {
   CommandId,
+  isSubagentOf,
   MessageId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2RuntimeRequest,
@@ -150,6 +151,15 @@ const make = Effect.gen(function* () {
         const questions = runtimeRequests.filter((request) => request.kind === "user_input");
         if (questions.length === 0) return;
         const child = yield* projections.getThreadRecords(task.childThreadId, ["runs", "nodes"]);
+        // A detach settles the task and clears the origin that matched its first turn. Every
+        // wake this parent holds for the moved thread is then stale.
+        if (!isSubagentOf(child.thread, task.threadId)) {
+          yield* cancelQueuedWakes(
+            task.threadId,
+            questions.map((request) => request.id),
+          );
+          return;
+        }
         const taskRunIds = new Set(
           child.runs
             .filter(
