@@ -391,6 +391,10 @@
       "types": "./src/state/userStatus.ts",
       "default": "./src/state/userStatus.ts"
     },
+    "./state/pinboard": {
+      "types": "./src/state/pinboard.ts",
+      "default": "./src/state/pinboard.ts"
+    },
     "./state/server": {
       "types": "./src/state/server.ts",
       "default": "./src/state/server.ts"
