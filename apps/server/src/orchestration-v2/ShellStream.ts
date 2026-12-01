@@ -530,6 +530,8 @@ export type ShellApplicationEvent =
       readonly sequence: number;
       readonly event: Pick<OrchestrationV2StoredEvent["event"], "threadId">;
       readonly acknowledgesCommand?: true;
+      /** A provider subagent's own thread, whose shell reads its running state from this record. */
+      readonly nativeChildThreadId?: ThreadId;
     };
 
 /** Optimistic client updates wait for these receipts, even when the command changed nothing. */
@@ -591,7 +593,23 @@ export function toShellApplicationEvent(stored: ApplicationStoredEvent): ShellAp
         sequence: stored.sequence,
         event: { threadId: stored.event.threadId },
         ...(ACKNOWLEDGED_THREAD_EVENTS.has(stored.event.type) && { acknowledgesCommand: true }),
+        ...(stored.event.type === "subagent.updated" &&
+          stored.event.payload.origin === "provider_native" &&
+          stored.event.payload.childThreadId !== null && {
+            nativeChildThreadId: stored.event.payload.childThreadId,
+          }),
       };
+}
+
+/** Adds a refetch of each provider subagent's own thread next to its parent's. */
+export function withNativeChildShellEvents<A extends ShellApplicationEvent>(
+  events: ReadonlyArray<A>,
+): ReadonlyArray<ShellApplicationEvent> {
+  return events.flatMap((stored): ShellApplicationEvent[] =>
+    "aggregateKind" in stored || stored.nativeChildThreadId === undefined
+      ? [stored]
+      : [stored, { sequence: stored.sequence, event: { threadId: stored.nativeChildThreadId } }],
+  );
 }
 
 export function coalesceShellApplicationEvents<A extends ShellApplicationEvent>(

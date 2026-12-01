@@ -8605,6 +8605,72 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
     }),
   );
 
+  it.effect("reads a provider subagent's thread as running from its record", () =>
+    Effect.gen(function* () {
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const sql = yield* SqlClient.SqlClient;
+      const now = yield* DateTime.now;
+      const nowIso = DateTime.formatIso(now);
+      const childId = ThreadId.make("thread:subagent:projection-shell-native");
+      yield* projectionStore.apply({
+        id: EventId.make("event:projection-shell-native:thread"),
+        type: "thread.created",
+        threadId: childId,
+        occurredAt: now,
+        payload: {
+          createdBy: "agent",
+          creationSource: "server",
+          id: childId,
+          projectId: ProjectId.make("project:projection-shell-native"),
+          title: "Read the docs",
+          providerInstanceId,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          activeProviderThreadId: null,
+          lineage: {
+            parentThreadId: ThreadId.make("thread:projection-shell-native:parent"),
+            relationshipToParent: "subagent",
+            rootThreadId: ThreadId.make("thread:projection-shell-native:parent"),
+          },
+          forkedFrom: null,
+          createdAt: now,
+          updatedAt: now,
+          archivedAt: null,
+          settledOverride: null,
+          settledAt: null,
+          lastVisitedAt: null,
+          deletedAt: null,
+        },
+      });
+      const activity = Effect.gen(function* () {
+        const shell = (yield* projectionStore.getShellSnapshot()).threads.find(
+          (thread) => thread.id === childId,
+        );
+        return shell?.activityRunStatus ?? null;
+      });
+      assert.strictEqual(yield* activity, null);
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_subagents (
+          subagent_id, thread_id, run_id, parent_node_id, provider, origin, status, started_at,
+          updated_at, child_thread_id, payload_json
+        ) VALUES (
+          'subagent:projection-shell-native', 'thread:projection-shell-native:parent', NULL,
+          'node', 'claudeAgent', 'provider_native', 'running', ${nowIso}, ${nowIso}, ${childId},
+          '{}'
+        )
+      `;
+      assert.strictEqual(yield* activity, "running");
+      yield* sql`
+        UPDATE orchestration_v2_projection_subagents SET status = 'completed'
+        WHERE subagent_id = 'subagent:projection-shell-native'
+      `;
+      assert.strictEqual(yield* activity, null);
+    }),
+  );
+
   it.effect.each([
     ["T3 Code's idle compaction", "agent", "server", undefined, true, "/compact"],
     ["compacting on return", "user", "web", "onReturn", true, "/compact"],
