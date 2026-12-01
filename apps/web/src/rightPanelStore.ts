@@ -161,6 +161,8 @@ export interface ThreadRightPanelState {
   dismissedDeviceSurfaceIds?: string[];
   maximized?: true;
   proactiveDiffTurnId?: RunId;
+  /** Linked PRs the panel was last opened for, so a closed panel stays closed on revisit. */
+  proactivePullRequestsKey?: string;
 }
 
 export interface ThreadPanelVisibility {
@@ -187,6 +189,8 @@ interface RightPanelStoreState {
     expectedUserActionRevision: number,
     activateExisting?: boolean,
   ) => boolean;
+  /** Records the linked PRs a proactive open was offered for, even when it was refused. */
+  recordProactivePullRequests: (ref: ScopedThreadRef, key: string) => void;
   open: (
     ref: ScopedThreadRef,
     kind: Exclude<
@@ -451,7 +455,8 @@ const updateThreadStateMap = (
     next.activeSurfaceId === null &&
     next.surfaces.length === 0 &&
     !next.dismissedDeviceSurfaceIds?.length &&
-    next.proactiveDiffTurnId === undefined
+    next.proactiveDiffTurnId === undefined &&
+    next.proactivePullRequestsKey === undefined
   ) {
     if (!(threadKey in byThreadKey)) return byThreadKey;
     const { [threadKey]: _removed, ...rest } = byThreadKey;
@@ -763,6 +768,9 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                   ...(typeof validThreadState?.proactiveDiffTurnId === "string"
                     ? { proactiveDiffTurnId: RunId.make(validThreadState.proactiveDiffTurnId) }
                     : {}),
+                  ...(typeof validThreadState?.proactivePullRequestsKey === "string"
+                    ? { proactivePullRequestsKey: validThreadState.proactivePullRequestsKey }
+                    : {}),
                   ...(Array.isArray(validThreadState?.dismissedDeviceSurfaceIds)
                     ? {
                         dismissedDeviceSurfaceIds:
@@ -864,6 +872,15 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         });
         return opened;
       },
+      recordProactivePullRequests: (ref, key) =>
+        set((state) =>
+          selectThreadRightPanelState(state.byThreadKey, ref).proactivePullRequestsKey === key
+            ? state
+            : automaticUpdate(state, scopedThreadKey(ref), (current) => ({
+                ...current,
+                proactivePullRequestsKey: key,
+              })),
+        ),
       open: (ref, kind) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {

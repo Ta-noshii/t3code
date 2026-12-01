@@ -401,6 +401,28 @@ describe("rightPanelStore", () => {
     expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("diff");
   });
 
+  it("remembers the linked PRs it offered after the panel is closed and the app reloads", async () => {
+    const store = useRightPanelStore.getState();
+    store.recordProactivePullRequests(refA, "prs-1");
+    expect(
+      store.openProactive(
+        refA,
+        { id: "pull-requests", kind: "pull-requests" },
+        store.getUserActionRevision(refA),
+      ),
+    ).toBe(true);
+    store.closeAllSurfaces(refA);
+    await reloadRightPanelStore();
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)
+        .proactivePullRequestsKey,
+    ).toBe("prs-1");
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refB)
+        .proactivePullRequestsKey,
+    ).toBeUndefined();
+  });
+
   it("offers each completed diff once across dismissal, panel changes, and reload", async () => {
     const store = useRightPanelStore.getState();
     expect(store.openProactive(refA, completedDiff, store.getUserActionRevision(refA))).toBe(true);
