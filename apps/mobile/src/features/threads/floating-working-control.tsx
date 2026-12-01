@@ -169,10 +169,13 @@ export function FloatingWorkingControl(props: {
     hasAgents ||
     hasQueue ||
     (props.devicePreview !== null && props.browserPreview !== null);
+  // Every status kind that renders a Pressable must be listed, or the wrapper's
+  // pointerEvents="none" swallows its taps.
   const statusInteractive =
     props.status?.kind === "connection" ||
     props.status?.kind === "extension" ||
-    props.status?.kind === "child-input";
+    props.status?.kind === "child-input" ||
+    props.status?.kind === "progress";
   const capsuleInteractive =
     statusInteractive ||
     extensionStatus !== null ||
