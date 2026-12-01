@@ -6506,10 +6506,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           > =>
             item.type === "user_message" || item.type === "assistant_message"
               ? item.text.trim() !== ""
-              : item.type === "command_execution" ||
-                item.type === "file_change" ||
-                item.type === "error" ||
-                item.type === "proposed_plan",
+              : // A copy of unfinished work would never finish; only settled results come along.
+                (item.type === "command_execution" ||
+                  item.type === "file_change" ||
+                  item.type === "error" ||
+                  item.type === "proposed_plan") &&
+                item.status !== "idle" &&
+                !isOrchestrationV2WorkActive(item.status),
         );
       yield* emitEvent({
         type: "thread.created",
@@ -18242,6 +18245,29 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
     );
 
+  /**
+   * Holding a thread's lock stops new children joining it and its children leaving, so the
+   * family read once every member is locked is final. Members found since the last read are
+   * locked, parents first, and the family read again.
+   */
+  const dispatchDetachWithFamilyLocked = (
+    command: Extract<OrchestrationV2Command, { readonly type: "thread.subagent.detach" }>,
+    locked: ReadonlyArray<ThreadId>,
+  ): ReturnType<typeof dispatchWithReceiptEffect> =>
+    liveDeletionCascadeIds(command.threadId).pipe(
+      Effect.flatMap((family) => {
+        const unlocked = family.filter((threadId) => !locked.includes(threadId));
+        return unlocked.length === 0
+          ? dispatchWithReceiptEffect(command, family)
+          : unlocked.reduceRight(
+              (inner, threadId) => threadDispatch.withLock(threadId, inner),
+              Effect.suspend(() =>
+                dispatchDetachWithFamilyLocked(command, [...locked, ...unlocked]),
+              ),
+            );
+      }),
+    );
+
   // dispatchCommandWithReceipt owns the dispatch span; this wrapper selects the thread locks.
   const dispatchWithReceipt = Effect.fnUntraced(function* (command: OrchestrationV2ServerCommand) {
     // The latest stable run is the one with a checkpoint. Wait for a just-completed run's capture,
@@ -18333,17 +18359,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // Its subagents and side chats are rewritten too; ancestors lock before descendants.
       return yield* withSubagentParentLock(
         command.threadId,
-        threadDispatch.withLock(
-          command.threadId,
-          liveDeletionCascadeIds(command.threadId).pipe(
-            Effect.flatMap((descendantIds) =>
-              descendantIds.reduceRight(
-                (locked, descendantId) => threadDispatch.withLock(descendantId, locked),
-                dispatchWithReceiptEffect(command, descendantIds),
-              ),
-            ),
-          ),
-        ),
+        threadDispatch.withLock(command.threadId, dispatchDetachWithFamilyLocked(command, [])),
       );
     }
     // Answering a message-mode question can also start a follow-up.

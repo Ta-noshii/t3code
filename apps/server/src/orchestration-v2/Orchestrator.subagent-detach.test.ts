@@ -15,7 +15,9 @@ import {
 } from "@t3tools/contracts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
@@ -40,16 +42,26 @@ const adapter = {
   openSession: () => Effect.die("No provider process needed"),
 } as ProviderAdapter.ProviderAdapterV2["Service"];
 const layerDatabase = SqlitePersistence.layerMemory;
-const layerTest = Layer.mergeAll(
-  layerDatabase,
-  ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(layerDatabase)),
-  EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
-  ProviderReplayHarness.layerWithRegistry(
-    { name: "subagent-detach" },
-    ProviderAdapterRegistry.layerFromAdapters([adapter]),
-    { databaseLayer: layerDatabase, runEffectWorker: false },
-  ),
-);
+const makeTestLayer = (
+  wrapProjectionStore?: (
+    store: ProjectionStore.ProjectionStoreV2Shape,
+  ) => ProjectionStore.ProjectionStoreV2Shape,
+) =>
+  Layer.mergeAll(
+    layerDatabase,
+    ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(layerDatabase)),
+    EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
+    ProviderReplayHarness.layerWithRegistry(
+      { name: "subagent-detach" },
+      ProviderAdapterRegistry.layerFromAdapters([adapter]),
+      {
+        databaseLayer: layerDatabase,
+        runEffectWorker: false,
+        ...(wrapProjectionStore ? { wrapProjectionStore } : {}),
+      },
+    ),
+  );
+const layerTest = makeTestLayer();
 
 const isSubagentOfParent = (lineage: { readonly relationshipToParent: string | null }) =>
   lineage.relationshipToParent === "subagent";
@@ -324,6 +336,30 @@ it.effect("forks a provider's own subagent into a standalone thread from its tra
           },
         },
         messageItem("item:native-answer", "assistant", "The race is in the cache warmup", 3),
+        {
+          id: EventId.make("event:item:native-watch"),
+          type: "turn-item.updated",
+          threadId: childThreadId,
+          occurredAt: now,
+          payload: {
+            id: TurnItemId.make("item:native-watch"),
+            threadId: childThreadId,
+            runId: null,
+            nodeId: rootNodeId,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 4,
+            status: "running",
+            title: null,
+            startedAt: now,
+            completedAt: null,
+            updatedAt: now,
+            type: "command_execution",
+            input: "pnpm test --watch",
+          },
+        },
       ],
     });
 
@@ -355,6 +391,11 @@ it.effect("forks a provider's own subagent into a standalone thread from its tra
       rootThreadId: targetThreadId,
     });
     assert.equal(fork.thread.creationSource, "web");
+    // A copy of the still-running watch would never finish.
+    assert.deepEqual(
+      fork.turnItems.flatMap((item) => (item.type === "command_execution" ? [item.input] : [])),
+      ["pnpm test cache"],
+    );
     assert.deepEqual(
       fork.messages.map((message) => [message.role, message.text]),
       [
@@ -475,6 +516,71 @@ it.effect("takes the moved thread's own subagents along and out of the old famil
     });
     assert.isNotNull((yield* projections.getThreadProjection(grandchildId)).thread.deletedAt);
   }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("takes along a subagent that joins the family while detach waits for its locks", () =>
+  Effect.gen(function* () {
+    const familyRead = yield* Deferred.make<void>();
+    const releaseRead = yield* Deferred.make<void>();
+    let watched: ThreadId | undefined;
+    const testLayer = makeTestLayer((store) => ({
+      ...store,
+      listLiveNestedThreads: (threadId) =>
+        store.listLiveNestedThreads(threadId).pipe(
+          Effect.tap(() => {
+            if (threadId !== watched) return Effect.void;
+            watched = undefined;
+            return Deferred.succeed(familyRead, undefined).pipe(
+              Effect.andThen(Deferred.await(releaseRead)),
+            );
+          }),
+        ),
+    }));
+    yield* Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const parentThreadId = ThreadId.make("thread:late-family-parent");
+      const { childThreadId } = yield* delegate(parentThreadId);
+      const child = yield* projections.getThreadProjection(childThreadId);
+      const now = yield* DateTime.now;
+      const nativeChild = (id: ThreadId, parentId: ThreadId) =>
+        ({
+          id: EventId.make(`event:${id}`),
+          type: "thread.created",
+          threadId: id,
+          occurredAt: now,
+          payload: {
+            ...child.thread,
+            id,
+            creationSource: "provider",
+            lineage: {
+              parentThreadId: parentId,
+              relationshipToParent: "subagent",
+              rootThreadId: child.thread.lineage.rootThreadId,
+            },
+            forkedFrom: { type: "node", nodeId: NodeId.make(`node:${id}`) },
+          },
+        }) satisfies OrchestrationV2DomainEvent;
+      const grandchildId = ThreadId.make("thread:late-family-grandchild");
+      const lateId = ThreadId.make("thread:late-family-late");
+      yield* eventSink.write({ events: [nativeChild(grandchildId, childThreadId)] });
+
+      watched = childThreadId;
+      const detaching = yield* detach(childThreadId).pipe(
+        Effect.forkChild({ startImmediately: true }),
+      );
+      yield* Deferred.await(familyRead);
+      // Joins after detach read the family, before it holds the grandchild's lock.
+      yield* eventSink.write({ events: [nativeChild(lateId, grandchildId)] });
+      yield* Deferred.succeed(releaseRead, undefined);
+      yield* Fiber.join(detaching);
+
+      assert.equal(
+        (yield* projections.getThreadProjection(lateId)).thread.lineage.rootThreadId,
+        childThreadId,
+      );
+    }).pipe(Effect.provide(testLayer));
+  }),
 );
 
 it.effect("a Stop meant for the old parent's subagent leaves the moved thread running", () =>
