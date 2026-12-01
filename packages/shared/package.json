@@ -507,6 +507,10 @@
       "types": "./src/agentProgress.ts",
       "import": "./src/agentProgress.ts"
     },
+    "./pinboard": {
+      "types": "./src/pinboard.ts",
+      "import": "./src/pinboard.ts"
+    },
     "./t3McpToolPresentation": {
       "types": "./src/t3McpToolPresentation.ts",
       "import": "./src/t3McpToolPresentation.ts"

@@ -121,7 +121,9 @@ import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import * as ProgressHandlers from "./toolkits/progress/handlers.ts";
 import { ProgressToolkit } from "./toolkits/progress/tools.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
+import { PinboardToolkit } from "./toolkits/pinboard/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
+import * as PinboardHandlers from "./toolkits/pinboard/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
 import { MCP_HTTP_PATH } from "../httpCors.ts";
 import * as CanvasHandlers from "./toolkits/canvas/handlers.ts";
@@ -1560,6 +1562,7 @@ const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandle
 
 export const layerProgressToolkit = toolkitRegistration(ProgressToolkit, ProgressHandlers.layer);
 export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
+export const layerPinboardToolkit = toolkitRegistration(PinboardToolkit, PinboardHandlers.layer);
 
 const layerWorktreeToolkitRegistration = toolkitRegistration(
   WorktreeToolkit,
@@ -1674,6 +1677,7 @@ export const layerTools = Layer.mergeAll(
   layerHtmlToolkit,
   layerCanvasToolkit,
   layerMessageToolkit,
+  layerPinboardToolkit,
 );
 
 const enabledWhenFallbackClient = {

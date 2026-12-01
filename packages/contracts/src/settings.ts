@@ -1,4 +1,5 @@
 import { CanvasFolder } from "./canvas.ts";
+import { Pinboard } from "./pinboard.ts";
 import { EasDeviceHostConfigs, SimlockDeviceHostConfigs, SshDeviceHostConfigs } from "./device.ts";
 import {
   AuthOrchestrationOperateScope,
@@ -1451,6 +1452,7 @@ export function isNewerUserStatus(candidate: UserStatus, current: UserStatus | u
 
 export const ServerSettings = Schema.Struct({
   userStatus: Schema.optionalKey(UserStatus),
+  pinboard: Schema.optionalKey(Pinboard),
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   providerModelPreferences: Schema.NullOr(ProviderModelPreferences).pipe(
@@ -1919,6 +1921,8 @@ const ModelSelectionPatch = Schema.Struct({
 
 export const ServerSettingsPatch = Schema.Struct({
   userStatus: Schema.optionalKey(UserStatus),
+  /** Cards to merge in; each replaces the saved copy only when it is newer. */
+  pinboard: Schema.optionalKey(Pinboard),
   setModelFavorites: Schema.optionalKey(
     Schema.Array(Schema.Struct({ ...ModelFavorite.fields, favorite: Schema.Boolean })),
   ),

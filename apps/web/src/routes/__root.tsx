@@ -59,6 +59,7 @@ import { useHostedPromptLinkLanding } from "../components/promptLinks/HostedProm
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { userStatus } from "../state/userStatus";
+import { pinboard } from "../state/pinboard";
 import { primaryServerConfigAtom, primaryServerWelcomeAtom } from "../state/server";
 import { readProject } from "../state/entities";
 
@@ -202,6 +203,7 @@ function RootRouteBranch() {
       ) : null}
       {isElectron ? <RunningThreadKeepAlive /> : null}
       <UserStatusSync />
+      <PinboardSync />
       <RelayClientInstallDialog />
       <ConnectOnboardingDialog />
       <SshPasswordPromptDialog />
@@ -256,6 +258,11 @@ function RootRouteBranch() {
 
 function UserStatusSync() {
   useAtomMount(userStatus.sync);
+  return null;
+}
+
+function PinboardSync() {
+  useAtomMount(pinboard.sync);
   return null;
 }
 

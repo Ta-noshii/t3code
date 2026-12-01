@@ -302,6 +302,7 @@ export const make = Effect.gen(function* () {
       serverBrowser: true,
       peerLinks: true,
       userStatus: true,
+      pinboard: true,
       mcpModeLimitHeader: true,
       linkFence: true,
       linkThreadStream: true,
