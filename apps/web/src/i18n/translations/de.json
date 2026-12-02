@@ -1601,7 +1601,6 @@
   "e6a3fa7cfc14f86a": "Browserdialog",
   "61a552a67e9e3eac": "Antwort auf Dialog",
   "cb5c27218e96e407": "Benutzername",
-  "182a659d70f8ea72": "Passwort",
   "3d000b56e95f3150": "Steuerung abgeben",
   "0633c3bcdcb95b2f": "Steuerung übernehmen",
   "b8ba763621bcdd70": "Der Browser des Servers hat diese Seite geladen, zeichnet sie aber nicht. Lade sie neu oder öffne die Seite in einem Browser auf diesem Computer.",
@@ -9283,7 +9282,6 @@
   "9b90b15ec17e6ee3": "Speicherort für Zeichenflächen, relativ zum Projektstamm. Projekte und ihre t3.json können ihn überschreiben.",
   "6ec18c7bb5ce7524": "Ordner für Zeichenflächen zurücksetzen",
   "5828b14fc6bc9ebf": "Ordner für Zeichenflächen",
-  "d52b3d6bf9f2a013": "Gemischt",
   "140c352ec24e6006": "Ordner für Zeichenflächen nicht gespeichert",
   "190837f54fe0ca4e": "Verwende einen Ordner innerhalb des Projekts, etwa .canvases oder docs/diagrams.",
   "abe5615aea30066d": "Automatisch pullen",
@@ -12812,7 +12810,6 @@
   "8eeb9cb07d7c59e1": "Art der Frage",
   "e4d1316c85ed7066": "Keine Fragen dieser Art warten auf dich.",
   "e2131cbec8accfe3": "Alle Arten",
-  "38705c4188d2be27": "Fragen nach Art",
   "46d614fa7b4bf1e5": "Workflow-Ausführungen",
   "1c635faa2fb45b8b": "Noch nie gelaufen.",
   "156ff7b625287a1e": "Übersprungene ausblenden",
@@ -13375,5 +13372,7 @@
   "987dc6b9898eff50": "Workflow-Lauf",
   "cc33fdbe7deb587e": "Wähle zuerst einen Lauf aus",
   "b0df15d3f7947474": "Verschieben in einen eigenen Thread fehlgeschlagen",
-  "3f79b95220348fdc": "In eigenen Thread verschieben"
+  "3f79b95220348fdc": "In eigenen Thread verschieben",
+  "e3588d60727537d6": "Die Nachricht in der Warteschlange konnte nicht in den Stash verschoben werden",
+  "4cc9772e657ae667": "Die Nachricht ist weiterhin in der Warteschlange."
 }

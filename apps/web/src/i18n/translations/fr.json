@@ -1601,7 +1601,6 @@
   "e6a3fa7cfc14f86a": "Boîte de dialogue du navigateur",
   "61a552a67e9e3eac": "Réponse à la boîte de dialogue",
   "cb5c27218e96e407": "Nom d’utilisateur",
-  "182a659d70f8ea72": "Mot de passe",
   "3d000b56e95f3150": "Rendre le contrôle",
   "0633c3bcdcb95b2f": "Prendre le contrôle",
   "b8ba763621bcdd70": "Le navigateur du serveur a chargé cette page mais ne l'affiche pas. Essayez de la recharger ou ouvrez la page dans un navigateur sur cet ordinateur.",
@@ -9283,7 +9282,6 @@
   "9b90b15ec17e6ee3": "Emplacement des canevas, relatif à la racine du projet. Les projets et leur t3.json peuvent le remplacer.",
   "6ec18c7bb5ce7524": "Réinitialiser le dossier des canevas",
   "5828b14fc6bc9ebf": "Dossier des canevas",
-  "d52b3d6bf9f2a013": "Mixte",
   "140c352ec24e6006": "Dossier des canevas non enregistré",
   "190837f54fe0ca4e": "Utilisez un dossier dans le projet, comme .canvases ou docs/diagrams.",
   "abe5615aea30066d": "Pull automatique",
@@ -12810,7 +12808,6 @@
   "8eeb9cb07d7c59e1": "Type de question",
   "e4d1316c85ed7066": "Aucune question de ce type ne vous attend.",
   "e2131cbec8accfe3": "Tous les types",
-  "38705c4188d2be27": "Questions par type",
   "46d614fa7b4bf1e5": "Exécutions de workflow",
   "1c635faa2fb45b8b": "Pas encore exécuté.",
   "156ff7b625287a1e": "Masquer les éléments ignorés",
@@ -13375,5 +13372,7 @@
   "987dc6b9898eff50": "Exécution du workflow",
   "cc33fdbe7deb587e": "Sélectionnez d’abord une exécution",
   "b0df15d3f7947474": "Impossible de le déplacer dans son propre fil",
-  "3f79b95220348fdc": "Déplacer dans son propre fil"
+  "3f79b95220348fdc": "Déplacer dans son propre fil",
+  "e3588d60727537d6": "Impossible de déplacer le message en file d’attente vers le stash",
+  "4cc9772e657ae667": "Le message est toujours en file d’attente."
 }

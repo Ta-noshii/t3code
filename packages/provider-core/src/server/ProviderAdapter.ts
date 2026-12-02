@@ -934,6 +934,11 @@ export interface ProviderAdapterV2Shape {
   readonly instanceId: ProviderInstanceId;
   readonly driver: ProviderDriverKind;
   readonly checksVersionAtHandshake?: boolean;
+  /**
+   * Completes once the provider instance behind this adapter is torn down (settings change,
+   * disable, removal). Sessions it opened are dead from then on and must not be reused.
+   */
+  readonly retired?: Effect.Effect<void>;
   readonly getCapabilities: () => Effect.Effect<
     OrchestrationV2ProviderCapabilities,
     ProviderAdapterV2Error
