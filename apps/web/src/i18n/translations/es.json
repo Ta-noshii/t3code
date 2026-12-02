@@ -1600,7 +1600,6 @@
   "e6a3fa7cfc14f86a": "Cuadro de diálogo del navegador",
   "61a552a67e9e3eac": "Respuesta al cuadro de diálogo",
   "cb5c27218e96e407": "Nombre de usuario",
-  "182a659d70f8ea72": "Contraseña",
   "3d000b56e95f3150": "Ceder el control",
   "0633c3bcdcb95b2f": "Tomar el control",
   "b8ba763621bcdd70": "El navegador del servidor cargó esta página, pero no la está dibujando. Prueba a recargarla o abre la página en un navegador de este ordenador.",
@@ -9275,7 +9274,6 @@
   "9b90b15ec17e6ee3": "Dónde se guardan los lienzos, en relación con la raíz del proyecto. Los proyectos y su t3.json pueden cambiarlo.",
   "6ec18c7bb5ce7524": "Restablecer carpeta de lienzos",
   "5828b14fc6bc9ebf": "Carpeta de lienzos",
-  "d52b3d6bf9f2a013": "Mixto",
   "140c352ec24e6006": "No se guardó la carpeta de lienzos",
   "190837f54fe0ca4e": "Usa una carpeta dentro del proyecto, como .canvases o docs/diagrams.",
   "abe5615aea30066d": "Hacer pull automáticamente",
@@ -12799,7 +12797,6 @@
   "8eeb9cb07d7c59e1": "Tipo de pregunta",
   "e4d1316c85ed7066": "No hay preguntas de este tipo esperándote.",
   "e2131cbec8accfe3": "Todos los tipos",
-  "38705c4188d2be27": "Preguntas por tipo",
   "46d614fa7b4bf1e5": "Ejecuciones de flujos de trabajo",
   "1c635faa2fb45b8b": "Aún no se ha ejecutado.",
   "156ff7b625287a1e": "Ocultar omitidos",
@@ -13364,5 +13361,7 @@
   "987dc6b9898eff50": "Ejecución del flujo de trabajo",
   "cc33fdbe7deb587e": "Selecciona primero una ejecución",
   "b0df15d3f7947474": "No se pudo mover a su propio hilo",
-  "3f79b95220348fdc": "Mover a su propio hilo"
+  "3f79b95220348fdc": "Mover a su propio hilo",
+  "e3588d60727537d6": "No se pudo mover el mensaje en cola al stash",
+  "4cc9772e657ae667": "El mensaje sigue en la cola."
 }
