@@ -13374,5 +13374,7 @@
   "b0df15d3f7947474": "Verschieben in einen eigenen Thread fehlgeschlagen",
   "3f79b95220348fdc": "In eigenen Thread verschieben",
   "e3588d60727537d6": "Die Nachricht in der Warteschlange konnte nicht in den Stash verschoben werden",
-  "4cc9772e657ae667": "Die Nachricht ist weiterhin in der Warteschlange."
+  "4cc9772e657ae667": "Die Nachricht ist weiterhin in der Warteschlange.",
+  "b404539547dae339": "Subagenten",
+  "169fe7bad23abed1": "Subagenten werden geladen"
 }

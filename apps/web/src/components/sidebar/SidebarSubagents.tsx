@@ -6,8 +6,9 @@ import type {
   ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
-import { CircleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, HourglassIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
+import { T, useGT } from "gt-react";
 import type { SyntheticEvent } from "react";
 
 import { cn } from "~/lib/utils";
@@ -18,6 +19,7 @@ import { Spinner } from "../ui/spinner";
 import {
   buildSubagentTree,
   runningSubagentTree,
+  subagentActivity,
   type SubagentTreeNode,
 } from "./SidebarSubagents.logic";
 import type { SidebarProviderEntry } from "./SidebarThreadRow";
@@ -83,11 +85,14 @@ function SubagentTreeRows(props: {
   readonly driverByInstanceId: ReadonlyMap<string, OrchestrationV2SubagentCount["driver"]>;
   readonly onOpen: (ref: ScopedThreadRef) => void;
 }) {
+  const gt = useGT();
   return props.nodes.map((node, index) => {
     const last = index === props.nodes.length - 1;
     const { thread } = node;
-    const working = thread.activityRunStatus != null;
-    const failed = !working && thread.status === "failed";
+    const activity = subagentActivity(thread);
+    const working = activity === "working";
+    const waiting = activity === "waiting";
+    const failed = activity === "idle" && thread.status === "failed";
     const title = formatSubagentDisplayTitle(thread.title.trim()) || "Subagent";
     const instanceId = thread.providerInstanceId;
     const driver =
@@ -109,14 +114,19 @@ function SubagentTreeRows(props: {
               instanceId={instanceId}
               driver={driver}
               providerEntryByInstanceId={props.providerEntryByInstanceId}
-              className={working ? undefined : "opacity-60"}
+              className={working || waiting ? undefined : "opacity-60"}
             />
           )}
           <span className="min-w-0 flex-1 truncate">{title}</span>
           {working ? (
-            <Spinner size="xs" aria-label="Working" />
+            <Spinner size="xs" aria-label={gt("Working")} />
+          ) : waiting ? (
+            <HourglassIcon aria-label={gt("Waiting")} className="size-3 text-muted-foreground" />
           ) : failed ? (
-            <CircleAlertIcon aria-label="Failed" className="size-3 text-destructive-foreground" />
+            <CircleAlertIcon
+              aria-label={gt("Failed")}
+              className="size-3 text-destructive-foreground"
+            />
           ) : null}
         </button>
         {node.children.length > 0 ? (
@@ -139,7 +149,9 @@ function SubagentTree(props: {
 }) {
   // Running subagents are in the live shell. The family read fills in the idle ancestors the shell
   // leaves out. It is read once, so its rows can be stale: a subagent started after it shows only
-  // through the shell, and its run status is dropped so a finished subagent never reads as running.
+  // through the shell, and its run status and waits are dropped so a finished subagent never reads
+  // as running or waiting.
+  const gt = useGT();
   const snapshot = useAtomValue(threadFamilies.snapshotAtom(props.environmentId));
   const family = useEnvironmentQuery(
     threadFamilies.familyAtom(props.environmentId, props.rootThreadId),
@@ -155,7 +167,12 @@ function SubagentTree(props: {
           ...live,
           ...(family.data?.threads ?? [])
             .filter((thread) => !liveIds.has(thread.id))
-            .map((thread) => ({ ...thread, activityRunStatus: null })),
+            .map((thread) => ({
+              ...thread,
+              activityRunStatus: null,
+              pendingRuntimeRequest: null,
+              pendingBackgroundTasks: [],
+            })),
         ];
   const nodes =
     threads === null ? null : runningSubagentTree(buildSubagentTree(threads, props.threadId));
@@ -163,14 +180,14 @@ function SubagentTree(props: {
     return (
       <p className="flex h-6 items-center gap-1.5 ps-2 text-xs text-secondary-label">
         <Spinner size="xs" />
-        Loading subagents
+        <T>Loading subagents</T>
       </p>
     );
   }
   // The counts can lead the family query by a moment; show nothing until it catches up.
   if (nodes.length === 0) return null;
   return (
-    <ul aria-label="Subagents">
+    <ul aria-label={gt("Subagents")}>
       <SubagentTreeRows
         nodes={nodes}
         guides={[]}
@@ -186,7 +203,8 @@ function SubagentTree(props: {
 }
 
 /**
- * The running subagents under a thread row, as a tree. Renders nothing when none run.
+ * The working and waiting subagents under a thread row, as a tree. Renders nothing when none are
+ * active.
  */
 export function SidebarSubagents(props: {
   readonly environmentId: EnvironmentId;

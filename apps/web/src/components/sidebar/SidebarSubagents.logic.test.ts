@@ -81,4 +81,30 @@ describe("runningSubagentTree", () => {
       "live",
     ]);
   });
+
+  it("keeps subagents waiting on awaited background work or a pending request", () => {
+    const task = (awaited: boolean) =>
+      ({ kind: "command", awaited, taskId: "t" }) as unknown as NonNullable<
+        OrchestrationV2ThreadShell["pendingBackgroundTasks"]
+      >[number];
+    const threads = [
+      shell("root", null, 0),
+      shell("awaiting", "root", 10, {
+        activityRunStatus: null,
+        pendingBackgroundTasks: [task(true)],
+      }),
+      shell("dev-server", "root", 20, {
+        activityRunStatus: null,
+        pendingBackgroundTasks: [task(false)],
+      }),
+      shell("asking", "root", 30, {
+        activityRunStatus: null,
+        pendingRuntimeRequest: {} as OrchestrationV2ThreadShell["pendingRuntimeRequest"],
+      }),
+    ];
+    expect(ids(runningSubagentTree(buildSubagentTree(threads, ThreadId.make("root"))))).toEqual([
+      "awaiting",
+      "asking",
+    ]);
+  });
 });

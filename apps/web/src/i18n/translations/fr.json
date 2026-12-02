@@ -13374,5 +13374,7 @@
   "b0df15d3f7947474": "Impossible de le déplacer dans son propre fil",
   "3f79b95220348fdc": "Déplacer dans son propre fil",
   "e3588d60727537d6": "Impossible de déplacer le message en file d’attente vers le stash",
-  "4cc9772e657ae667": "Le message est toujours en file d’attente."
+  "4cc9772e657ae667": "Le message est toujours en file d’attente.",
+  "b404539547dae339": "Sous-agents",
+  "169fe7bad23abed1": "Chargement des sous-agents"
 }

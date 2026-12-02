@@ -13381,5 +13381,7 @@
   "b0df15d3f7947474": "Kunde inte flytta till en egen tråd",
   "3f79b95220348fdc": "Flytta till en egen tråd",
   "e3588d60727537d6": "Det gick inte att flytta det köade meddelandet till stashen",
-  "4cc9772e657ae667": "Meddelandet ligger fortfarande i kön."
+  "4cc9772e657ae667": "Meddelandet ligger fortfarande i kön.",
+  "b404539547dae339": "Subagenter",
+  "169fe7bad23abed1": "Läser in subagenter"
 }

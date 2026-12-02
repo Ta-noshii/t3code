@@ -13382,5 +13382,7 @@
   "b0df15d3f7947474": "Could not move to its own thread",
   "3f79b95220348fdc": "Move to its own thread",
   "e3588d60727537d6": "Could not move the queued message to the stash",
-  "4cc9772e657ae667": "The message is still queued."
+  "4cc9772e657ae667": "The message is still queued.",
+  "b404539547dae339": "Subagents",
+  "169fe7bad23abed1": "Loading subagents"
 }
