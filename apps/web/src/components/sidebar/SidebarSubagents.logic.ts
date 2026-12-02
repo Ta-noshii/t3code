@@ -1,4 +1,5 @@
 import type { OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
 export interface SubagentTreeNode {
   readonly thread: OrchestrationV2ThreadShell;
@@ -40,14 +41,33 @@ export function buildSubagentTree(
   return childrenOf(parentThreadId);
 }
 
-/** Keeps running subagents, and finished ones only while a running subagent sits below them. */
+export type SubagentActivity = "working" | "waiting" | "idle";
+
+/**
+ * A subagent works while it has a run. Between runs it still waits, not finishes, while it
+ * holds an approval or question, or background work it said it waits on: its parent still
+ * expects a result from it.
+ */
+export function subagentActivity(
+  thread: Pick<
+    OrchestrationV2ThreadShell,
+    "activityRunStatus" | "pendingRuntimeRequest" | "pendingBackgroundTasks"
+  >,
+): SubagentActivity {
+  if (thread.activityRunStatus != null) return "working";
+  if (thread.pendingRuntimeRequest != null) return "waiting";
+  if (backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? [])) return "waiting";
+  return "idle";
+}
+
+/** Keeps working and waiting subagents, and idle ones only while an active one sits below them. */
 export function runningSubagentTree(
   nodes: ReadonlyArray<SubagentTreeNode>,
 ): ReadonlyArray<SubagentTreeNode> {
   const kept: SubagentTreeNode[] = [];
   for (const node of nodes) {
     const children = runningSubagentTree(node.children);
-    if (node.thread.activityRunStatus != null || children.length > 0) {
+    if (subagentActivity(node.thread) !== "idle" || children.length > 0) {
       kept.push({ thread: node.thread, children });
     }
   }
