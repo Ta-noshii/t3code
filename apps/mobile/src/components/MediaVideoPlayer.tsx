@@ -31,7 +31,8 @@ function LoadedMediaVideo(props: {
   const [loadState, setLoadState] = useState<"pending" | "complete" | "error">("pending");
   const player = useVideoPlayer(null, (player) => {
     player.staysActiveInBackground = false;
-    player.bufferOptions = { preferredForwardBufferDuration: 5 };
+    // Load further ahead so a slow connection does not stall every few seconds.
+    player.bufferOptions = { preferredForwardBufferDuration: 30 };
   });
   const playback = createAudioPlaybackSession(player, true);
   const { active, fullscreen, createPlayRequest, onFullscreenEnter, onFullscreenExit } =
@@ -76,7 +77,13 @@ function LoadedMediaVideo(props: {
     if (uri === null) throw new Error("Video unavailable");
     playback.pause();
     previousPlaybackRequested.current = false;
-    await player.replaceAsync({ uri, contentType: "progressive" });
+    // Keep downloaded parts on disk so seeking back plays them without fetching them again.
+    // Local files are already on disk.
+    await player.replaceAsync({
+      uri,
+      contentType: "progressive",
+      useCaching: /^https?:/i.test(uri),
+    });
     if (!signal.aborted && props.playRequested) await playIfUninterrupted();
   });
 
