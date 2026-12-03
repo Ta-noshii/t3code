@@ -199,20 +199,22 @@ export function ThreadProgressSheet({ route }: StaticScreenProps<ProgressTarget>
                           type="monochrome"
                         />
                       </View>
-                      <Text
-                        className={`min-w-0 flex-1 text-sm ${settled ? "text-foreground-muted" : "text-foreground"} ${item.status === "running" ? "font-t3-medium" : ""}`}
-                      >
-                        {item.label ?? item.id}
-                      </Text>
-                      {showStatus || note !== null ? (
+                      <View className="min-w-0 flex-1 gap-0.5">
                         <Text
-                          className={`pt-0.5 text-xs tabular-nums ${item.status === "failed" ? "text-danger-foreground" : showStatus ? "text-adaptive-sky-600-400" : "text-foreground-muted"}`}
+                          className={`text-sm ${settled ? "text-foreground-muted" : "text-foreground"} ${item.status === "running" ? "font-t3-medium" : ""}`}
                         >
-                          {[showStatus ? STATUS_LABEL[item.status] : null, note]
-                            .filter((part) => part !== null)
-                            .join(" · ")}
+                          {item.label ?? item.id}
                         </Text>
-                      ) : null}
+                        {showStatus || note !== null ? (
+                          <Text
+                            className={`text-xs ${item.status === "failed" ? "text-danger-foreground" : showStatus ? "text-adaptive-sky-600-400" : "text-foreground-muted"}`}
+                          >
+                            {[showStatus ? STATUS_LABEL[item.status] : null, note]
+                              .filter((part) => part !== null)
+                              .join(" · ")}
+                          </Text>
+                        ) : null}
+                      </View>
                     </View>
                   );
                 })
