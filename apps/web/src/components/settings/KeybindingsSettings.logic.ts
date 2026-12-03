@@ -531,6 +531,8 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "thread.stop": msg("Thread: Stop"),
   "thread.previous": msg("Thread: Previous"),
   "thread.next": msg("Thread: Next"),
+  "thread.previousUserMessage": msg("Thread: Your Previous Message"),
+  "thread.nextUserMessage": msg("Thread: Your Next Message"),
   "thread.settle": msg("Thread: Settle"),
   "thread.pin": msg("Thread: Pin"),
   "thread.regenerateTitle": msg("Thread: Regenerate Title"),

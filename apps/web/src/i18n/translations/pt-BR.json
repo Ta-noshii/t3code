@@ -22396,5 +22396,7 @@
     ["label"],
     " · ",
     ["count", "plural", { "one": [["count"], " mensagem"], "other": [["count"], " mensagens"] }]
-  ]
+  ],
+  "50286ab26881d018": "Thread: sua mensagem anterior",
+  "b2bf3662f1e7442d": "Thread: sua próxima mensagem"
 }

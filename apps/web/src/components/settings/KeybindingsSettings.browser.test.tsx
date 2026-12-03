@@ -335,8 +335,8 @@ it.each([
       ariaLabel: "Edit shortcut for Terminal: Previous: ⌃⌥[",
       keys: ["⌃", "⌥", "["],
     },
-    editQueued: {
-      ariaLabel: "Edit shortcut for Queue: Edit Last Queued Message: ⌥Up",
+    altArrow: {
+      ariaLabel: "Edit shortcut for Thread: Previous: ⌥Up",
       keys: ["⌥", "Up"],
     },
     focusNext: { ariaLabel: "Edit shortcut for Focus Next Workspace Area: F6", keys: ["F6"] },
@@ -352,19 +352,19 @@ it.each([
       ariaLabel: "Edit shortcut for Terminal: Previous: Ctrl+Alt+[",
       keys: ["Ctrl", "Alt", "["],
     },
-    editQueued: {
-      ariaLabel: "Edit shortcut for Queue: Edit Last Queued Message: Alt+Up",
+    altArrow: {
+      ariaLabel: "Edit shortcut for Thread: Previous: Alt+Up",
       keys: ["Alt", "Up"],
     },
     focusNext: { ariaLabel: "Edit shortcut for Focus Next Workspace Area: F6", keys: ["F6"] },
   },
 ])(
   "renders platform modifier symbols and formatted key labels in shortcut pills on $name",
-  async ({ platform, terminalPreviousMac, terminalPreviousCtrl, editQueued, focusNext }) => {
+  async ({ platform, terminalPreviousMac, terminalPreviousCtrl, altArrow, focusNext }) => {
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
     await using screen = await render(<KeybindingsSettingsPanel />);
 
-    for (const expected of [terminalPreviousMac, terminalPreviousCtrl, editQueued, focusNext]) {
+    for (const expected of [terminalPreviousMac, terminalPreviousCtrl, altArrow, focusNext]) {
       const button = screen.getByRole("button", { name: expected.ariaLabel, exact: true });
       await expect.element(button).toBeVisible();
       const kbdTexts = Array.from(

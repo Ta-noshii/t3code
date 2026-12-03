@@ -89,6 +89,7 @@ import {
   resolveTimelineIsAtEnd,
   resolveTimelineMinimapHasPersistentGutter,
   resolveTimelineMinimapCurrentIndex,
+  resolveUserMessageJumpRowIndex,
   isTimelineMinimapTurnVisible,
   resolveTimelineMinimapVisibleRange,
   resolveTimelineMinimapHitStrip,
@@ -112,6 +113,7 @@ import { TimelineSystemDivider } from "./TimelineSystemDivider";
 
 import { forwardWheelToTimeline } from "./timelineMinimapWheel";
 import { TimelineMinimap } from "./TimelineMinimap";
+import { registerTimelineUserMessageJump } from "./timelineUserMessageJump";
 import {
   type TimelineRowSharedState,
   type TimelineRowActivityState,
@@ -898,12 +900,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
     size: true,
   };
 
-  const refreshMinimap = useStableCallback(() => {
+  // Where the reader is: the rows in view, the rows past the offset a jump leaves above its
+  // target, and whether the list sits at its exact bottom.
+  const measureTimelinePosition = () => {
     const state = listRef.current?.getState?.();
-    if (restoringThreadPosition || state?.data !== rows) return;
-    if (!state || minimapItems.length === 0) {
-      return;
-    }
+    if (restoringThreadPosition || !state || state.data !== rows) return null;
 
     const firstBufferedIndex = state.startBuffered;
     const firstBufferedRow: HTMLElement | undefined =
@@ -919,6 +920,26 @@ const ConversationTimeline = memo(function ConversationTimeline({
           firstBufferedRow.getBoundingClientRect().top
         : state.scroll;
     const visibleRange = resolveTimelineMinimapVisibleRange({ ...state, scroll });
+    // Ignore rows ending within the offset minimap navigation leaves above its target, or
+    // Next turn keeps retargeting the same row. 1px absorbs device-pixel scroll rounding.
+    const currentInset = TIMELINE_MINIMAP_TARGET_OFFSET + 1;
+    const currentRange = resolveTimelineMinimapVisibleRange({
+      ...state,
+      scroll: scroll + currentInset,
+      scrollLength: state.scrollLength - currentInset,
+    });
+    // The exact bottom, not the follow re-arm zone: Next can still scroll inside that zone.
+    const atEnd =
+      viewport !== undefined &&
+      viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1;
+    return { visibleRange, currentRange, atEnd };
+  };
+
+  const refreshMinimap = useStableCallback(() => {
+    if (minimapItems.length === 0) return;
+    const position = measureTimelinePosition();
+    if (!position) return;
+    const { visibleRange, currentRange, atEnd } = position;
     // Long threads share a strip between items; it is in view if any of them is.
     const stripsInView = new Map<HTMLSpanElement, boolean>();
     for (const [index, item] of minimapItems.entries()) {
@@ -939,14 +960,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
         strip.dataset.inView = next;
       }
     }
-    // Ignore rows ending within the offset minimap navigation leaves above its target, or
-    // Next turn keeps retargeting the same row. 1px absorbs device-pixel scroll rounding.
-    const currentInset = TIMELINE_MINIMAP_TARGET_OFFSET + 1;
-    const currentRange = resolveTimelineMinimapVisibleRange({
-      ...state,
-      scroll: scroll + currentInset,
-      scrollLength: state.scrollLength - currentInset,
-    });
     const nextCurrentIndex = resolveTimelineMinimapCurrentIndex({
       visibleStart: currentRange.start,
       visibleEnd: currentRange.end,
@@ -955,12 +968,35 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setMinimapCurrentIndex((current) =>
       current === nextCurrentIndex ? current : nextCurrentIndex,
     );
-    // The exact bottom, not the follow re-arm zone: Next can still scroll inside that zone.
-    setMinimapAtEnd(
-      viewport !== undefined &&
-        viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1,
-    );
+    setMinimapAtEnd(atEnd);
   });
+
+  const scrollToTimelineRow = (rowIndex: number) => {
+    navigateTimeline();
+    void listRef.current?.scrollToIndex({
+      index: rowIndex,
+      animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
+    });
+  };
+
+  const jumpToUserMessage = useStableCallback((direction: "previous" | "next") => {
+    const position = measureTimelinePosition();
+    const rowIndex = resolveUserMessageJumpRowIndex({
+      direction,
+      userRowIndices: minimapRowIndices,
+      viewportStart: position?.currentRange.start,
+      atEnd: position?.atEnd ?? false,
+    });
+    if (rowIndex === null) return false;
+    scrollToTimelineRow(rowIndex);
+    return true;
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- exposes the jump to the chat's keyboard shortcuts, which hold only the list ref
+  useEffect(
+    () => registerTimelineUserMessageJump(listRef, jumpToUserMessage),
+    [listRef, jumpToUserMessage],
+  );
 
   const minimapRefreshFrameRef = useRef<number | null>(null);
   const scheduleMinimapRefresh = useStableCallback(() => {
@@ -1524,14 +1560,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
               atEnd={minimapAtEnd}
               stripMap={minimapStripMap}
               onWheel={forwardMinimapWheel}
-              onSelect={(item) => {
-                navigateTimeline();
-                void listRef.current?.scrollToIndex({
-                  index: item.rowIndex,
-                  animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-                  viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
-                });
-              }}
+              onSelect={(item) => scrollToTimelineRow(item.rowIndex)}
             />
           </TooltipScrollDismissArea>
         </TimelineRowActivityCtx>

@@ -22246,5 +22246,7 @@
     ["label"],
     " · ",
     ["count", "plural", { "one": [["count"], " meddelande"], "other": [["count"], " meddelanden"] }]
-  ]
+  ],
+  "50286ab26881d018": "Tråd: ditt föregående meddelande",
+  "b2bf3662f1e7442d": "Tråd: ditt nästa meddelande"
 }

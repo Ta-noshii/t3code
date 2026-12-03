@@ -38,6 +38,7 @@ import {
   isTimelineMinimapTurnVisible,
   resolveAssistantMessageCopyState,
   resolveTimelineMinimapHitStrip,
+  resolveUserMessageJumpRowIndex,
   type MessagesTimelineRow,
   workEntryDisplayLabel,
   workEntryReadOutput,
@@ -5711,6 +5712,25 @@ describe("isTimelineMinimapTurnVisible", () => {
     expect(isTimelineMinimapTurnVisible(500, undefined, 200, 210)).toBe(false);
     expect(isTimelineMinimapTurnVisible(10, 500, 500, 510)).toBe(false);
     expect(isTimelineMinimapTurnVisible(10, 500, null, null)).toBe(false);
+  });
+});
+
+describe("resolveUserMessageJumpRowIndex", () => {
+  const userRowIndices = [2, 7, 12];
+  it.each([
+    // A user message at the top of the viewport is the current one, not a target.
+    { direction: "previous", viewportStart: 7, atEnd: false, expected: 2 },
+    { direction: "next", viewportStart: 7, atEnd: false, expected: 12 },
+    // Reading a reply: its own user message is the nearest one above.
+    { direction: "previous", viewportStart: 9, atEnd: false, expected: 7 },
+    { direction: "next", viewportStart: 9, atEnd: false, expected: 12 },
+    { direction: "previous", viewportStart: 2, atEnd: false, expected: null },
+    { direction: "previous", viewportStart: 0, atEnd: false, expected: null },
+    { direction: "next", viewportStart: 12, atEnd: false, expected: null },
+    { direction: "next", viewportStart: 9, atEnd: true, expected: null },
+    { direction: "previous", viewportStart: null, atEnd: false, expected: null },
+  ] as const)("$direction from row $viewportStart (at end: $atEnd)", (input) => {
+    expect(resolveUserMessageJumpRowIndex({ ...input, userRowIndices })).toBe(input.expected);
   });
 });
 
