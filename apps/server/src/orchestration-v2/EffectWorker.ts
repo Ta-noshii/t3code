@@ -615,6 +615,22 @@ export const layerExecutor: Layer.Layer<
                           ),
                         ),
                 ),
+                // The rewind committed; a child that could not be released stays where it is.
+                Effect.andThen(
+                  threads
+                    .releaseRolledBackChildren({
+                      threadId: effect.threadId,
+                      commandId: effect.commandId,
+                    })
+                    .pipe(
+                      Effect.catchCause((cause) =>
+                        Effect.logWarning("Failed to release a rewound turn's subagents", {
+                          effectId: effect.id,
+                          cause,
+                        }),
+                      ),
+                    ),
+                ),
                 Effect.mapError(
                   (cause) =>
                     new OrchestrationEffectExecutionError({

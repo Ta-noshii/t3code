@@ -1921,6 +1921,17 @@ export const OrchestrationV2Checkpoint = Schema.Struct({
 export type OrchestrationV2Checkpoint = typeof OrchestrationV2Checkpoint.Type;
 
 /**
+ * The run a checkpoint of the thread's own scope pins the conversation after (0 is the thread
+ * start). That scope numbers checkpoints by run ordinal, so a baseline that took the slot of a
+ * run whose own capture was lost still marks that run's end. Meaningless for repository scopes.
+ */
+export function threadCheckpointRunOrdinal(
+  checkpoint: Pick<OrchestrationV2Checkpoint, "appRunOrdinal" | "ordinalWithinScope">,
+): number {
+  return checkpoint.appRunOrdinal ?? checkpoint.ordinalWithinScope;
+}
+
+/**
  * The checkpoint a file rewind to run `targetOrdinal` restores a tracked repository to, given that
  * repository scope's checkpoints. Its records are sparse: the first snapshot at or after the
  * target is the target's own, or the baseline taken before the first later run that changed the

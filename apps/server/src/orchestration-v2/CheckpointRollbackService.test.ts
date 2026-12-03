@@ -1062,6 +1062,39 @@ it.layer(layerProjections)("rollback history reads", (it) => {
     }),
   );
 
+  it.effect("rewinds to a run whose end checkpoint the next run's baseline replaced", () =>
+    Effect.gen(function* () {
+      const history = yield* seedRollbackHistory;
+      const sql = yield* SqlClient.SqlClient;
+      // Older captures overwrote a missing end checkpoint with an unattributed baseline.
+      yield* sql`UPDATE orchestration_v2_projection_checkpoints
+          SET status = 'missing', run_id = NULL, app_run_ordinal = NULL,
+            payload_json = json_set(payload_json, '$.status', 'missing', '$.runId', NULL,
+              '$.appRunOrdinal', NULL)
+          WHERE checkpoint_id = ${history.checkpointId(2)}`;
+
+      yield* history.rollback(2, false);
+
+      assert.deepEqual(history.rollbackCounts, [4]);
+      assert.deepEqual(history.restored, []);
+      const runs = yield* sql<{ status: string }>`
+          SELECT status FROM orchestration_v2_projection_runs
+          WHERE thread_id = ${history.threadId} ORDER BY ordinal`;
+      assert.deepEqual(
+        runs.map((run) => run.status),
+        [
+          "completed",
+          "completed",
+          "rolled_back",
+          "rolled_back",
+          "rolled_back",
+          "rolled_back",
+          "rolled_back",
+        ],
+      );
+    }),
+  );
+
   it.effect("rewinds stopped runs repeatedly without counting discarded provider turns again", () =>
     Effect.gen(function* () {
       const history = yield* seedRollbackHistory;

@@ -7,6 +7,7 @@ import {
   ProviderThreadId,
   repositoryRewindCheckpoint,
   ThreadId,
+  threadCheckpointRunOrdinal,
   VcsProcessExitError,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -216,7 +217,7 @@ export const layer: Layer.Layer<
         });
       }
 
-      const targetOrdinal = checkpoint.appRunOrdinal ?? 0;
+      const targetOrdinal = threadCheckpointRunOrdinal(checkpoint);
       const rollbackTarget: ProviderAdapter.ProviderAdapterV2RollbackTarget =
         targetOrdinal === 0
           ? {

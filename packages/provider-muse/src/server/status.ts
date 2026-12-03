@@ -31,6 +31,8 @@ const MUSE_PRESENTATION = {
   displayName: "Muse Code",
   showInteractionModeToggle: false,
   reportsContextWindow: true,
+  // The adapter cannot roll a Muse conversation back, so edits start a new thread.
+  supportsConversationRollback: false,
   // Muse has no accept-edits mode; map only :ask-me and :unrestricted.
   supportedRuntimeModes: ["approval-required", "full-access"],
 } as const;

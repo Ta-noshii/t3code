@@ -1782,6 +1782,7 @@ export function deriveMessagesTimelineRows(
     threadStartCheckpointAvailable?: boolean;
     historyGaps?: ReadonlyArray<ThreadHistoryGapSeam> | undefined;
     availableRevertTurnCounts?: ReadonlySet<number> | undefined;
+    recoveredRewindPositions?: ReadonlyMap<RunId, number> | undefined;
     worktreeSetup?: WorktreeSetupSnapshot | null;
     toolCallVisibility?: ToolCallVisibility;
     revealedMessageId?: MessageId | null;
@@ -1811,6 +1812,7 @@ export function deriveMessagesTimelineRows(
         threadStartCheckpointAvailable: input.threadStartCheckpointAvailable === true,
         unsettledRunId,
         availableRevertTurnCounts: input.availableRevertTurnCounts,
+        recoveredRewindPositions: input.recoveredRewindPositions,
       })
     : new Map<MessageId, number>();
   const undoTarget =
@@ -1822,6 +1824,7 @@ export function deriveMessagesTimelineRows(
           threadStartCheckpointAvailable: input.threadStartCheckpointAvailable === true,
           unsettledRunId,
           availableRevertTurnCounts: input.availableRevertTurnCounts,
+          recoveredRewindPositions: input.recoveredRewindPositions,
         })
       : null;
   const latestUserMessageId = input.timelineEntries.findLast(
@@ -2803,6 +2806,7 @@ function replaceStreamingMessageRows(
     expandedWorkGroupIds: previousExpandedGroups,
     pendingApprovalRequestIds: previousPendingApprovalRequestIds,
     availableRevertTurnCounts: previousAvailableRevertTurnCounts,
+    recoveredRewindPositions: previousRecoveredRewindPositions,
     ...previousContext
   } = previous.input;
   const {
@@ -2814,6 +2818,7 @@ function replaceStreamingMessageRows(
     expandedWorkGroupIds,
     pendingApprovalRequestIds,
     availableRevertTurnCounts,
+    recoveredRewindPositions,
     ...context
   } = input;
   // Shell/checkpoint selectors rebuild summaries per event; compare contents.
@@ -2826,6 +2831,7 @@ function replaceStreamingMessageRows(
     !shallow(previousExpandedGroups, expandedWorkGroupIds) ||
     !shallow(previousPendingApprovalRequestIds, pendingApprovalRequestIds) ||
     !shallow(previousAvailableRevertTurnCounts, availableRevertTurnCounts) ||
+    !shallow(previousRecoveredRewindPositions, recoveredRewindPositions) ||
     !sameCheckpointSummaries(previousCheckpoints, turnDiffSummaries)
   ) {
     return null;

@@ -188,6 +188,7 @@ import {
   deriveActiveWorkStartedAt,
   deriveCanInterruptRunningThread,
   findLatestTaskList,
+  deriveRecoveredRewindPositions,
   findRevertCheckpoint,
   isLatestRunSettled,
   type TimelineEntry,
@@ -1953,6 +1954,7 @@ export default function ChatView(props: ChatViewProps) {
   );
   const turnDiffSummaries = useThreadCheckpointSummaries(routeThreadDetailRef);
   const availableRevertTurnCounts = deriveAvailableRevertTurnCounts(serverProjection);
+  const recoveredRewindPositions = deriveRecoveredRewindPositions(serverProjection);
   // A paged history window cannot identify the first loaded run as the thread start.
   const threadStartCheckpointAvailable =
     !serverThreadHistory.hasMoreHistory && findRevertCheckpoint(serverProjection, 0) !== undefined;
@@ -4328,6 +4330,7 @@ export default function ChatView(props: ChatViewProps) {
                   supportsConversationRollback={supportsConversationRollback}
                   threadStartCheckpointAvailable={threadStartCheckpointAvailable}
                   availableRevertTurnCounts={availableRevertTurnCounts}
+                  recoveredRewindPositions={recoveredRewindPositions}
                   onRevertToTurnCount={sentMessageActions.beginEdit}
                   onSentMessageAction={onSentMessageActionStable}
                   onUseArtifactTemplate={insertArtifactTemplateStable}

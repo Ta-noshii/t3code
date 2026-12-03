@@ -29,6 +29,7 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as ThreadManagementService from "./ThreadManagementService.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
 const instanceId = ProviderInstanceId.make("codex");
@@ -791,5 +792,54 @@ it.effect("refuses to detach a top-level thread", () =>
       })
       .pipe(Effect.flip);
     assert.include(String((failure as { cause?: unknown }).cause), "is not a subagent");
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("detaches and stops a child whose parent turn was rewound, not a kept turn's", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const release = ThreadManagementService.makeReleaseRolledBackChildren(orchestrator);
+    const rewound = yield* delegate(ThreadId.make("thread:rewound-parent"));
+    const kept = yield* delegate(ThreadId.make("thread:kept-parent"));
+    const now = yield* DateTime.now;
+    yield* eventSink.write({
+      events: [
+        {
+          id: EventId.make("event:rewound-parent-run"),
+          type: "run.updated",
+          threadId: rewound.parentRun.threadId,
+          runId: rewound.parentRun.id,
+          occurredAt: now,
+          payload: { ...rewound.parentRun, status: "rolled_back", completedAt: now },
+        },
+      ],
+    });
+
+    for (const { parentRun } of [rewound, kept]) {
+      yield* release({
+        threadId: parentRun.threadId,
+        commandId: CommandId.make(`rewind:${parentRun.threadId}`),
+      });
+    }
+
+    const child = yield* projections.getThreadProjection(rewound.childThreadId);
+    assert.isTrue(isListedThreadLineage(child.thread.lineage));
+    assert.notEqual(
+      child.runs.find((run) => run.id === rewound.childRun.id)?.status,
+      rewound.childRun.status,
+    );
+    const parent = yield* projections.getThreadProjection(rewound.parentRun.threadId);
+    const task = parent.subagents.find((candidate) => candidate.id === rewound.task.id)!;
+    assert.include(task.result, "Moved to its own thread");
+    assert.equal(task.completionDelivery?.state, "disposed");
+
+    const keptChild = yield* projections.getThreadProjection(kept.childThreadId);
+    assert.isTrue(isSubagentOfParent(keptChild.thread.lineage));
+    assert.equal(
+      keptChild.runs.find((run) => run.id === kept.childRun.id)?.status,
+      kept.childRun.status,
+    );
   }).pipe(Effect.provide(layerTest)),
 );
