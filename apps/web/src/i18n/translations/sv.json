@@ -22248,5 +22248,9 @@
     ["count", "plural", { "one": [["count"], " meddelande"], "other": [["count"], " meddelanden"] }]
   ],
   "50286ab26881d018": "Tråd: ditt föregående meddelande",
-  "b2bf3662f1e7442d": "Tråd: ditt nästa meddelande"
+  "b2bf3662f1e7442d": "Tråd: ditt nästa meddelande",
+  "226a0474063357ff": "Meddelandetider för agenter",
+  "19a1be0f6fe8e817": "Återställ meddelandetider för agenter till standard",
+  "c4705c79ba828590": "Inleder varje meddelande som en agent tar emot med när det skickades, i den här datorns tidszon, så att agenten vet hur lång tid som har gått. Meddelanden visas och sparas exakt som de skrevs.",
+  "9fe89850ce180a1e": "tidsstämpel datum klocka tid tidszon skickat levererat kö prompt agent kontext timestamp"
 }

@@ -70,6 +70,7 @@ import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import { withInlineContext } from "./ContextHandoffDelivery.ts";
+import { formatMessageTimestamp } from "./messageTimestamp.ts";
 import * as EventSink from "./EventSink.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -105,7 +106,7 @@ const normalize = (target: string) => {
   }
   return `/${parts.join("/")}`;
 };
-const layerWorktreeLocation = (worktreesDir = managedWorktreesDir) =>
+const layerWorktreeLocation = (worktreesDir = managedWorktreesDir, messageTimestamps = false) =>
   Layer.mergeAll(
     Path.layer,
     NodeCrypto.layer,
@@ -113,7 +114,7 @@ const layerWorktreeLocation = (worktreesDir = managedWorktreesDir) =>
       worktreesDir,
       stateDir: "/tmp/provider-turn-start-state",
     } as ServerConfig.ServerConfig["Service"]),
-    ServerSettings.layerTest(),
+    ServerSettings.layerTest({ messageTimestampsForAgents: messageTimestamps }),
   );
 
 function startWithMissingWorktree(
@@ -662,6 +663,7 @@ it.each([
 
 function makeLocalCommandHarness(input: {
   readonly text: string;
+  readonly messageTimestamps?: boolean;
   readonly manualContinuation?: boolean;
   readonly nativeResumeUnsupported?: boolean;
   readonly steeringRestart?: boolean;
@@ -1583,7 +1585,7 @@ function makeLocalCommandHarness(input: {
               };
             }),
         }),
-        layerWorktreeLocation(input.worktreesDir),
+        layerWorktreeLocation(input.worktreesDir, input.messageTimestamps),
         layerNoTaskFolders,
         input.fileSystem === undefined
           ? FileSystem.layerNoop({ exists: () => Effect.succeed(true) })
@@ -2811,6 +2813,55 @@ effectIt.effect("sends new steering text when restarting a manual continuation",
     yield* harness.start;
     expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe("New steering instruction");
     expect(harness.startRootRun.mock.calls[0]?.[0].resume).toBe(false);
+  }),
+);
+
+effectIt.effect.each([
+  { deliveredAfter: "0 seconds", queued: false },
+  { deliveredAfter: "1404 seconds", queued: true },
+] as const)(
+  "tells the provider when the message was sent without changing the stored message: %j",
+  ({ deliveredAfter, queued }) =>
+    Effect.gen(function* () {
+      const harness = makeLocalCommandHarness({
+        text: "Ship it",
+        messageTimestamps: true,
+        sideChat: { contextRun: "delivered" },
+      });
+      const [message] = harness.projection().messages;
+      const deliveredAt = DateTime.addDuration(message!.createdAt, deliveredAfter);
+      yield* TestClock.setTime(DateTime.toEpochMillis(deliveredAt));
+      yield* harness.start;
+      const sent = formatMessageTimestamp(message!.createdAt);
+      expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe(
+        queued
+          ? `[sent ${sent}, delivered ${formatMessageTimestamp(deliveredAt)}] Ship it`
+          : `[${sent}] Ship it`,
+      );
+      expect(harness.projection().messages[0]?.text).toBe("Ship it");
+    }),
+);
+
+effectIt.effect("stamps a resent message once, from the stored text", () =>
+  Effect.gen(function* () {
+    const harness = makeLocalCommandHarness({
+      text: "",
+      manualContinuation: true,
+      messageTimestamps: true,
+      sideChat: {
+        contextRun: "delivered",
+        unsentResume: true,
+        acceptedResume: true,
+        restartedResume: true,
+      },
+    });
+    const original = harness
+      .projection()
+      .messages.find((message) => message.text === "Original request");
+    yield* harness.start;
+    expect(harness.startTurn.mock.calls.map(([turn]) => turn.message.text)).toEqual([
+      `[${formatMessageTimestamp(original!.createdAt)}] Original request`,
+    ]);
   }),
 );
 

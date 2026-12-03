@@ -22384,5 +22384,9 @@
     ["count", "plural", { "one": [["count"], " mensaje"], "other": [["count"], " mensajes"] }]
   ],
   "50286ab26881d018": "Hilo: tu mensaje anterior",
-  "b2bf3662f1e7442d": "Hilo: tu mensaje siguiente"
+  "b2bf3662f1e7442d": "Hilo: tu mensaje siguiente",
+  "226a0474063357ff": "Hora de los mensajes para agentes",
+  "19a1be0f6fe8e817": "Restablecer la hora de los mensajes para agentes al valor predeterminado",
+  "c4705c79ba828590": "Empieza cada mensaje que recibe un agente con la hora en que se envió, en la zona horaria de este equipo, para que el agente sepa cuánto tiempo ha pasado. Los mensajes se muestran y se guardan tal como se escribieron.",
+  "9fe89850ce180a1e": "marca de tiempo fecha hora reloj zona horaria enviado entregado en cola prompt agente contexto timestamp"
 }

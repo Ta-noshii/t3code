@@ -22493,5 +22493,9 @@
     ["count", "plural", { "one": [["count"], " message"], "other": [["count"], " messages"] }]
   ],
   "50286ab26881d018": "Fil : votre message précédent",
-  "b2bf3662f1e7442d": "Fil : votre message suivant"
+  "b2bf3662f1e7442d": "Fil : votre message suivant",
+  "226a0474063357ff": "Heure des messages pour les agents",
+  "19a1be0f6fe8e817": "Réinitialiser l’heure des messages pour les agents à la valeur par défaut",
+  "c4705c79ba828590": "Fait commencer chaque message reçu par un agent par l’heure de son envoi, dans le fuseau horaire de cette machine, pour que l’agent sache combien de temps s’est écoulé. Les messages sont affichés et enregistrés tels qu’ils ont été écrits.",
+  "9fe89850ce180a1e": "horodatage date heure horloge fuseau horaire envoyé livré file d’attente prompt agent contexte timestamp"
 }

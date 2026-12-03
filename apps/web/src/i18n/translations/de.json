@@ -22452,5 +22452,9 @@
     ["count", "plural", { "one": [["count"], " Nachricht"], "other": [["count"], " Nachrichten"] }]
   ],
   "50286ab26881d018": "Thread: Deine vorherige Nachricht",
-  "b2bf3662f1e7442d": "Thread: Deine nächste Nachricht"
+  "b2bf3662f1e7442d": "Thread: Deine nächste Nachricht",
+  "226a0474063357ff": "Nachrichtenzeiten für Agenten",
+  "19a1be0f6fe8e817": "Nachrichtenzeiten für Agenten auf Standard zurücksetzen",
+  "c4705c79ba828590": "Jeder Nachricht an einen Agenten wird vorangestellt, wann sie gesendet wurde, in der Zeitzone dieses Rechners, damit der Agent erkennt, wie viel Zeit vergangen ist. Nachrichten werden genau so angezeigt und gespeichert, wie sie geschrieben wurden.",
+  "9fe89850ce180a1e": "zeitstempel datum uhrzeit zeitzone gesendet zugestellt warteschlange prompt agent kontext timestamp"
 }
