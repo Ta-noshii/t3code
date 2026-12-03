@@ -1,5 +1,5 @@
 diff --git a/android/src/main/java/expo/modules/video/FullscreenPlayerActivity.kt b/android/src/main/java/expo/modules/video/FullscreenPlayerActivity.kt
-index d37251b53a8c61311f50d1da931c70cfc594271f..833a7269dcb2f03926e43f95441519d6a421d968 100644
+index d37251b53a8c61311f50d1da931c70cfc594271f..ef197c2100ccee6c5ba91e44a9b1d47b9ec00f92 100644
 --- a/android/src/main/java/expo/modules/video/FullscreenPlayerActivity.kt
 +++ b/android/src/main/java/expo/modules/video/FullscreenPlayerActivity.kt
 @@ -7,13 +7,16 @@ import android.os.Build
@@ -19,16 +19,17 @@ index d37251b53a8c61311f50d1da931c70cfc594271f..833a7269dcb2f03926e43f95441519d6
  import expo.modules.video.listeners.VideoManagerListener
  import expo.modules.video.player.VideoPlayer
  import expo.modules.video.records.FullscreenOptions
-@@ -78,7 +81,7 @@ class FullscreenPlayerActivity : Activity(), VideoManagerListener {
+@@ -78,7 +81,8 @@ class FullscreenPlayerActivity : Activity(), VideoManagerListener {
      setContentView(R.layout.fullscreen_player_activity)
      mContentView = findViewById(R.id.enclosing_layout)
      playerView = findViewById(R.id.player_view)
 -    requestedOrientation = options.orientation.toActivityOrientation()
++    playerView.enableLiveScrubbing()
 +    requestedOrientation = initialOrientation()
  
      videoPlayer = videoView.videoPlayer
      videoPlayer?.player?.let {
-@@ -98,6 +101,7 @@ class FullscreenPlayerActivity : Activity(), VideoManagerListener {
+@@ -98,6 +102,7 @@ class FullscreenPlayerActivity : Activity(), VideoManagerListener {
      super.onPostCreate(savedInstanceState)
      hideStatusBar()
      setupFullscreenButton()
@@ -36,7 +37,7 @@ index d37251b53a8c61311f50d1da931c70cfc594271f..833a7269dcb2f03926e43f95441519d6
      val requiresLinearPlayback = videoPlayer?.requiresLinearPlayback ?: false
      val buttonConfig = videoView.buttonOptions.copy(showBottomBar = true) // Always show bottom bar in fullscreen mode so user can exit
      playerView.applyButtonOptions(buttonConfig, requiresLinearPlayback)
-@@ -206,6 +210,52 @@ class FullscreenPlayerActivity : Activity(), VideoManagerListener {
+@@ -206,6 +211,52 @@ class FullscreenPlayerActivity : Activity(), VideoManagerListener {
      fullScreenButton.setImageResource(androidx.media3.ui.R.drawable.exo_icon_fullscreen_exit)
    }
  
@@ -89,6 +90,36 @@ index d37251b53a8c61311f50d1da931c70cfc594271f..833a7269dcb2f03926e43f95441519d6
    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration?) {
      if (!isInPictureInPictureMode) {
        playerView.useController = videoView.useNativeControls
+diff --git a/android/src/main/java/expo/modules/video/PlayerViewExtension.kt b/android/src/main/java/expo/modules/video/PlayerViewExtension.kt
+index 235844ef59c40d5638455ba856256156e559a67d..540f8eb7b8365ac2e8539a10c6c9e6c2a2c9c0af 100644
+--- a/android/src/main/java/expo/modules/video/PlayerViewExtension.kt
++++ b/android/src/main/java/expo/modules/video/PlayerViewExtension.kt
+@@ -25,6 +25,13 @@ internal fun PlayerView.setTimeBarInteractive(interactive: Boolean) {
+   }
+ }
+ 
++// Seek while the time bar is dragged so the picture follows the thumb. For an ExoPlayer, Media3 also turns on
++// scrubbing mode for the drag, which keeps one seek in flight and drops the stale ones in between.
++@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
++internal fun PlayerView.enableLiveScrubbing() {
++  setTimeBarScrubbingEnabled(true)
++}
++
+ @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+ internal fun PlayerView.setFullscreenButtonVisibility(visible: Boolean) {
+   val fullscreenButton = findViewById<android.widget.ImageButton>(androidx.media3.ui.R.id.exo_fullscreen)
+diff --git a/android/src/main/java/expo/modules/video/VideoView.kt b/android/src/main/java/expo/modules/video/VideoView.kt
+index bc008063c5d8a0f703907c2bb6e69a9299070f80..bb612a28f9fb6f8c81fefbc0afa4998fd681a27c 100644
+--- a/android/src/main/java/expo/modules/video/VideoView.kt
++++ b/android/src/main/java/expo/modules/video/VideoView.kt
+@@ -193,6 +193,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
+   init {
+     VideoManager.registerVideoView(this)
+     playerView.setFullscreenButtonClickListener { enterFullscreen() }
++    playerView.enableLiveScrubbing()
+     // The prop `useNativeControls` prop is sometimes applied after the view is created, and sometimes there is a visible
+     // flash of controls event when they are set to off. Initially we set it to `false` and apply it in `onAttachedToWindow` to avoid this.
+     this.playerView.useController = false
 diff --git a/android/src/main/java/expo/modules/video/player/VideoPlayer.kt b/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
 index 7ccce9681477328701755792fdc3bab09b428e30..b6f30dfeaf1638454a8370656bb761fd4f6e2cd5 100644
 --- a/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
