@@ -1520,27 +1520,33 @@ describe("composer context undo lifetime", () => {
   );
 
   it.each(["", "Draft B"])(
-    "releases deleted payloads and prevents undo into the previous draft when switching to %j",
+    "keeps each draft's undo history and deleted payloads when switching to %j and back",
     async (destinationValue) => {
       await using composer = await mountComposer(destinationValue);
       await composer.deleteDraft();
       expect(composer.draft()).toEqual({ value: "", files: [] });
-      const retained = composer.retained();
-      expect(retained.files.get(fileContextReference(file).contextId)?.file).toBe(file.file);
+      const retainedA = composer.retained();
+      expect(retainedA.files.get(fileContextReference(file).contextId)?.file).toBe(file.file);
 
       const editorBeforeSwitch = composer.editor();
       await composer.show("b");
       // Thread switches swap the draft into the same editor rather than rebuilding it.
       expect(composer.editor()).toBe(editorBeforeSwitch);
-      expect(retained.files.size).toBe(0);
+      expect(composer.retained()).not.toBe(retainedA);
+      // Undo in this draft does not reach into the other one.
       await composer.undo();
       expect(serializeEditorDoc(composer.editor().state.doc).value).toBe(destinationValue);
       expect(composer.draft()).toEqual({ value: destinationValue, files: [] });
 
       await composer.show("a");
+      expect(composer.retained()).toBe(retainedA);
       await composer.undo();
-      expect(serializeEditorDoc(composer.editor().state.doc).value).toBe("");
-      expect(composer.draft()).toEqual({ value: "", files: [] });
+      expect(serializeEditorDoc(composer.editor().state.doc).value).toBe(composer.initialValue);
+      expect(composer.draft()).toEqual({ value: composer.initialValue, files: [file] });
+      expect(composer.draft().files[0]?.file).toBe(file.file);
+
+      await composer.unmount();
+      expect(retainedA.files.size).toBe(0);
     },
   );
 

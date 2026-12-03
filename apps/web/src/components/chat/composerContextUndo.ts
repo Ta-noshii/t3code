@@ -49,22 +49,32 @@ function createRetainedContextPayloads(): RetainedContextPayloads {
   };
 }
 
-// Deleted chips keep their payloads until their draft's undo history ends.
+// More than the composer keeps editor states for, so a draft's undo never outlives its payloads.
+const MAX_RETAINED_DRAFTS = 100;
+
+function clearRetainedContextPayloads(payloads: RetainedContextPayloads) {
+  for (const entries of Object.values(payloads)) entries.clear();
+}
+
+// Deleted chips keep their payloads for as long as their draft's undo history, which survives
+// switching to another thread and back.
 export function useRetainedContextPayloads(draftTargetKey: string): RetainedContextPayloads {
-  const [draft, setDraft] = useState(() => ({
-    targetKey: draftTargetKey,
-    payloads: createRetainedContextPayloads(),
-  }));
-  if (draft.targetKey !== draftTargetKey) {
-    setDraft({ targetKey: draftTargetKey, payloads: createRetainedContextPayloads() });
+  const [byDraft] = useState(() => new Map<string, RetainedContextPayloads>());
+  const retained = byDraft.get(draftTargetKey) ?? createRetainedContextPayloads();
+  byDraft.delete(draftTargetKey);
+  byDraft.set(draftTargetKey, retained);
+  const oldest = byDraft.entries().next().value;
+  if (byDraft.size > MAX_RETAINED_DRAFTS && oldest !== undefined) {
+    clearRetainedContextPayloads(oldest[1]);
+    byDraft.delete(oldest[0]);
   }
-  const retained = draft.payloads;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the retained payload maps when the draft target changes or the composer unmounts
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases every retained payload when the composer unmounts
   useEffect(
     () => () => {
-      for (const payloads of Object.values(retained)) payloads.clear();
+      for (const payloads of byDraft.values()) clearRetainedContextPayloads(payloads);
+      byDraft.clear();
     },
-    [retained],
+    [byDraft],
   );
   return retained;
 }

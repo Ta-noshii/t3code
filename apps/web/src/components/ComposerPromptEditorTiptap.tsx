@@ -866,6 +866,7 @@ type TiptapEditor = NonNullable<ReturnType<typeof useEditor>>;
 
 const SILENT_SELECTION_META = "composerSilentSelection";
 
+const MAX_KEPT_DRAFT_STATES = 50;
 const questionAnswerKey = (draftKey: string) => `${draftKey}\u0000answer`;
 
 function replaceSkillChips(
@@ -1132,7 +1133,8 @@ function ComposerPromptEditorTiptapInner(
     setIsEmpty(value.length === 0);
   }
   const appliedDraftKeyRef = useRef(draftKey);
-  const draftSetAsideRef = useRef<{ key: string; state: EditorState } | null>(null);
+  // Each draft's editor state, undo history included, kept while this editor lives.
+  const draftStatesRef = useRef(new Map<string, EditorState>());
 
   const citationCommentActions = {
     openComment: openCitation,
@@ -1832,7 +1834,7 @@ function ComposerPromptEditorTiptapInner(
     latestValueRef.current = value;
     if (!editor) return;
     // Switching threads swaps the draft in this same editor, which is far cheaper than rebuilding
-    // it. A fresh state keeps undo from reaching back into the previous thread's draft.
+    // it. Each draft gets its own state back, so undo never reaches into another thread's draft.
     const previousDraftKey = appliedDraftKeyRef.current;
     const draftChanged = previousDraftKey !== draftKey;
     appliedDraftKeyRef.current = draftKey;
@@ -1871,21 +1873,25 @@ function ComposerPromptEditorTiptapInner(
         ? citationRequestRef.current
         : null;
     if (draftChanged) {
-      // A question answer borrows the editor, so the draft's state, with its undo history, returns
-      // after it.
-      const setAside = draftSetAsideRef.current;
-      draftSetAsideRef.current = null;
+      const states = draftStatesRef.current;
+      // A question answer borrows the editor, so an open comment stays in the draft's state.
       if (draftKey === questionAnswerKey(previousDraftKey)) {
         saveCitationDraft(editor, previousSnapshot.value, previousDraftKey, true);
-        draftSetAsideRef.current = { key: previousDraftKey, state: editor.state };
       }
       citationRequestRef.current = null;
       saveCitationDraft(editor, previousSnapshot.value, previousDraftKey);
+      states.delete(previousDraftKey);
+      states.set(previousDraftKey, editor.state);
+      const oldest = states.keys().next().value;
+      if (states.size > MAX_KEPT_DRAFT_STATES && oldest !== undefined) states.delete(oldest);
+      const setAside = states.get(draftKey);
+      states.delete(draftKey);
+      // A draft changed elsewhere (sent, or edited on another device) starts over.
       const restoresDraft =
-        setAside?.key === draftKey && serializeEditorDoc(setAside.state.doc).value === value;
+        setAside !== undefined && serializeEditorDoc(setAside.doc).value === value;
       editor.view.updateState(
         restoresDraft
-          ? setAside.state.reconfigure({ plugins: editor.state.plugins })
+          ? setAside.reconfigure({ plugins: editor.state.plugins })
           : EditorState.create({
               doc: editor.schema.nodeFromJSON(
                 buildDocJson(value, skillLabelFor, {
@@ -1898,7 +1904,7 @@ function ComposerPromptEditorTiptapInner(
             }),
       );
       if (restoresDraft) {
-        // Answer edits were the last ones grouped, so the draft's next edit must start its own step.
+        // The other draft's edits were the last ones grouped, so the next edit starts its own step.
         editor.view.dispatch(closeHistory(editor.state.tr));
         const replacements = skillChipReplacements(editor.state.doc, skillLabelFor, isKnownModel);
         if (replacements.length > 0) replaceSkillChips(editor, replacements);
