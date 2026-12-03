@@ -22390,5 +22390,7 @@
     ["label"],
     " · ",
     ["count", "plural", { "one": [["count"], " mensaje"], "other": [["count"], " mensajes"] }]
-  ]
+  ],
+  "50286ab26881d018": "Hilo: tu mensaje anterior",
+  "b2bf3662f1e7442d": "Hilo: tu mensaje siguiente"
 }

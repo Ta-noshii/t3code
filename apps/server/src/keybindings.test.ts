@@ -320,6 +320,44 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
     }).pipe(Effect.provide(layerKeybindings())),
   );
 
+  it.effect("adds the arrow shortcuts to a file with the bracket thread rules once", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      const keybindings = yield* Keybindings.Keybindings;
+      const previous = { key: "mod+shift+[", command: "thread.previous" } as const;
+      const next = { key: "mod+shift+]", command: "thread.next" } as const;
+      const editQueued = {
+        key: "alt+arrowup",
+        command: "thread.editQueuedMessage",
+        when: "composerFocus",
+      } as const;
+      const arrowRules = Effect.map(readKeybindingsConfig(keybindingsConfigPath), (rules) =>
+        rules.filter((entry) => /^(alt|ctrl)\+arrow/.test(entry.key)),
+      );
+      yield* writeKeybindingsConfig(keybindingsConfigPath, [previous, next, editQueued]);
+
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+      assert.sameDeepMembers(yield* arrowRules, [
+        { key: "alt+arrowup", command: "thread.previous", when: "!terminalFocus" },
+        { key: "alt+arrowdown", command: "thread.next", when: "!terminalFocus" },
+        { key: "ctrl+arrowup", command: "thread.previousUserMessage", when: "!terminalFocus" },
+        { key: "ctrl+arrowdown", command: "thread.nextUserMessage", when: "!terminalFocus" },
+      ]);
+
+      yield* writeKeybindingsConfig(keybindingsConfigPath, [
+        previous,
+        next,
+        { key: "ctrl+arrowup", command: "thread.previousUserMessage", when: "false" },
+        { key: "ctrl+arrowdown", command: "thread.nextUserMessage", when: "false" },
+      ]);
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+      assert.isFalse(
+        (yield* arrowRules).some((entry) => entry.key.startsWith("alt+")),
+        "a removed late default stays removed",
+      );
+    }).pipe(Effect.provide(layerKeybindings())),
+  );
+
   it.effect("leaves a customized command without the late default", () =>
     Effect.gen(function* () {
       const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;

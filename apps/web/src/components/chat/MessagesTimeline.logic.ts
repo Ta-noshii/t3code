@@ -584,6 +584,25 @@ export function resolveTimelineMinimapCurrentIndex(input: {
   return precedingIndex;
 }
 
+/**
+ * The user message a Ctrl+Up/Down jump lands on: the nearest one above the row at the top of
+ * the viewport, or the nearest below it. Nothing below once the list sits at its bottom.
+ */
+export function resolveUserMessageJumpRowIndex(input: {
+  readonly direction: "previous" | "next";
+  readonly userRowIndices: ReadonlyArray<number>;
+  readonly viewportStart: number | null | undefined;
+  readonly atEnd: boolean;
+}): number | null {
+  const { viewportStart } = input;
+  if (viewportStart == null) return null;
+  if (input.direction === "previous") {
+    return input.userRowIndices.findLast((rowIndex) => rowIndex < viewportStart) ?? null;
+  }
+  if (input.atEnd) return null;
+  return input.userRowIndices.find((rowIndex) => rowIndex > viewportStart) ?? null;
+}
+
 export function resolveTimelineMinimapHasPersistentGutter(sideGutter: number): boolean {
   return sideGutter >= TIMELINE_MINIMAP_PERSISTENT_GUTTER;
 }

@@ -22458,5 +22458,7 @@
     ["label"],
     " · ",
     ["count", "plural", { "one": [["count"], " Nachricht"], "other": [["count"], " Nachrichten"] }]
-  ]
+  ],
+  "50286ab26881d018": "Thread: Deine vorherige Nachricht",
+  "b2bf3662f1e7442d": "Thread: Deine nächste Nachricht"
 }

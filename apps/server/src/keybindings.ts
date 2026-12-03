@@ -98,10 +98,13 @@ function isSameKeybindingRule(left: KeybindingRule, right: KeybindingRule): bool
   return keybindingRuleIdentity(left) === keybindingRuleIdentity(right);
 }
 
+// A late default adds a new key to a command older files already bind. `retires` names an
+// old default it displaces; a file that still holds it verbatim loses it when the rule lands.
 const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   readonly id: string;
   readonly alongside: KeybindingRule;
   readonly rule: KeybindingRule;
+  readonly retires?: KeybindingRule;
 }> = [
   {
     id: "composer.sendBackground:mod+enter",
@@ -115,6 +118,18 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
       command: "composer.sendBackground",
       when: "composerFocus && draftThreadRoute",
     },
+  },
+  {
+    id: "thread.previous:alt+arrowup",
+    alongside: { key: "mod+shift+[", command: "thread.previous" },
+    rule: { key: "alt+arrowup", command: "thread.previous", when: "!terminalFocus" },
+    // Listed after the thread rules in older files, it would win Alt+Up in the composer.
+    retires: { key: "alt+arrowup", command: "thread.editQueuedMessage", when: "composerFocus" },
+  },
+  {
+    id: "thread.next:alt+arrowdown",
+    alongside: { key: "mod+shift+]", command: "thread.next" },
+    rule: { key: "alt+arrowdown", command: "thread.next", when: "!terminalFocus" },
   },
 ];
 
@@ -578,8 +593,16 @@ const make = Effect.gen(function* () {
           commands: skippedDefaults.map((rule) => rule.command),
         });
       }
+      const retiredRules = pendingLateDefaults.flatMap((late) =>
+        late.retires && defaultsToAppend.includes(late.rule) ? [late.retires] : [],
+      );
       if (defaultsToAppend.length > 0) {
-        yield* writeConfigAtomically([...defaultsToAppend, ...customConfig]);
+        yield* writeConfigAtomically([
+          ...defaultsToAppend,
+          ...customConfig.filter(
+            (entry) => !retiredRules.some((retired) => isSameKeybindingRule(entry, retired)),
+          ),
+        ]);
       }
       const settledLateDefaults = pendingLateDefaults.filter(
         (late) => !skippedDefaults.includes(late.rule),

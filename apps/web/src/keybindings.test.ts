@@ -362,6 +362,31 @@ describe("thread navigation helpers", () => {
     );
   });
 
+  it("gives Alt arrows to threads and Ctrl arrows to user messages, even in the composer", () => {
+    for (const platform of ["Linux", "MacIntel"]) {
+      for (const [input, command] of [
+        [event({ key: "ArrowUp", altKey: true }), "thread.previous"],
+        [event({ key: "ArrowDown", altKey: true }), "thread.next"],
+        [event({ key: "ArrowUp", ctrlKey: true }), "thread.previousUserMessage"],
+        [event({ key: "ArrowDown", ctrlKey: true }), "thread.nextUserMessage"],
+      ] as const) {
+        assert.strictEqual(
+          resolveShortcutCommand(input, DEFAULT_RESOLVED_KEYBINDINGS, {
+            platform,
+            context: { composerFocus: true, editableFocus: true },
+          }),
+          command,
+        );
+        assert.isNull(
+          resolveShortcutCommand(input, DEFAULT_RESOLVED_KEYBINDINGS, {
+            platform,
+            context: { terminalFocus: true },
+          }),
+        );
+      }
+    }
+  });
+
   it("keeps default thread jumps off the web so the browser can switch tabs", () => {
     const input = event({ key: "1", metaKey: true });
     assert.isNull(
