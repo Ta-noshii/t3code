@@ -1,3 +1,94 @@
+diff --git a/android/src/main/java/expo/modules/video/FullscreenPlayerActivity.kt b/android/src/main/java/expo/modules/video/FullscreenPlayerActivity.kt
+index d37251b53a8c61311f50d1da931c70cfc594271f..833a7269dcb2f03926e43f95441519d6a421d968 100644
+--- a/android/src/main/java/expo/modules/video/FullscreenPlayerActivity.kt
++++ b/android/src/main/java/expo/modules/video/FullscreenPlayerActivity.kt
+@@ -7,13 +7,16 @@ import android.os.Build
+ import android.os.Bundle
+ import android.content.Context
+ import android.util.Log
++import android.view.Gravity
+ import android.view.View
+ import android.view.accessibility.CaptioningManager
+ import android.view.WindowInsets
+ import android.view.WindowInsetsController
++import android.widget.FrameLayout
+ import android.widget.ImageButton
+ import androidx.media3.ui.PlayerView
+ import expo.modules.kotlin.exception.CodedException
++import expo.modules.video.enums.FullscreenOrientation
+ import expo.modules.video.listeners.VideoManagerListener
+ import expo.modules.video.player.VideoPlayer
+ import expo.modules.video.records.FullscreenOptions
+@@ -78,7 +81,7 @@ class FullscreenPlayerActivity : Activity(), VideoManagerListener {
+     setContentView(R.layout.fullscreen_player_activity)
+     mContentView = findViewById(R.id.enclosing_layout)
+     playerView = findViewById(R.id.player_view)
+-    requestedOrientation = options.orientation.toActivityOrientation()
++    requestedOrientation = initialOrientation()
+ 
+     videoPlayer = videoView.videoPlayer
+     videoPlayer?.player?.let {
+@@ -98,6 +101,7 @@ class FullscreenPlayerActivity : Activity(), VideoManagerListener {
+     super.onPostCreate(savedInstanceState)
+     hideStatusBar()
+     setupFullscreenButton()
++    setupRotateButton()
+     val requiresLinearPlayback = videoPlayer?.requiresLinearPlayback ?: false
+     val buttonConfig = videoView.buttonOptions.copy(showBottomBar = true) // Always show bottom bar in fullscreen mode so user can exit
+     playerView.applyButtonOptions(buttonConfig, requiresLinearPlayback)
+@@ -206,6 +210,52 @@ class FullscreenPlayerActivity : Activity(), VideoManagerListener {
+     fullScreenButton.setImageResource(androidx.media3.ui.R.drawable.exo_icon_fullscreen_exit)
+   }
+ 
++  // A wide video opens in landscape even with auto-rotate off, the way video apps behave.
++  // An explicit orientation option still wins.
++  private fun initialOrientation(): Int {
++    if (options.orientation != FullscreenOrientation.DEFAULT) {
++      return options.orientation.toActivityOrientation()
++    }
++    val size = videoPlayer?.player?.videoSize ?: videoView.videoPlayer?.player?.videoSize
++    val width = size?.let { it.width * it.pixelWidthHeightRatio } ?: 0f
++    val height = size?.height?.toFloat() ?: 0f
++    return if (width > 0f && height > 0f && width > height) {
++      ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
++    } else {
++      ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
++    }
++  }
++
++  // Turns the video between landscape and portrait, whatever the rotation lock says.
++  private fun setupRotateButton() {
++    val density = resources.displayMetrics.density
++    val size = (48 * density).toInt()
++    val margin = (12 * density).toInt()
++    val button = ImageButton(this).apply {
++      setImageResource(R.drawable.expo_video_rotate)
++      setBackgroundResource(android.R.color.transparent)
++      contentDescription = "Rotate"
++      setPadding(margin, margin, margin, margin)
++      setOnClickListener {
++        orientationHelper?.stopOrientationEventListener()
++        requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
++          ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
++        } else {
++          ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
++        }
++      }
++    }
++    val params = FrameLayout.LayoutParams(size + margin, size + margin, Gravity.TOP or Gravity.END).apply {
++      topMargin = margin
++      marginEnd = margin
++    }
++    (mContentView as FrameLayout).addView(button, params)
++    button.visibility = if (playerView.isControllerFullyVisible) View.VISIBLE else View.GONE
++    playerView.setControllerVisibilityListener(
++      PlayerView.ControllerVisibilityListener { visibility -> button.visibility = visibility }
++    )
++  }
++
+   override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration?) {
+     if (!isInPictureInPictureMode) {
+       playerView.useController = videoView.useNativeControls
 diff --git a/android/src/main/java/expo/modules/video/player/VideoPlayer.kt b/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
 index 7ccce9681477328701755792fdc3bab09b428e30..b6f30dfeaf1638454a8370656bb761fd4f6e2cd5 100644
 --- a/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
@@ -13,6 +104,23 @@ index 7ccce9681477328701755792fdc3bab09b428e30..b6f30dfeaf1638454a8370656bb761fd
      override fun onIsPlayingChanged(isPlaying: Boolean) {
        this@VideoPlayer.playing = isPlaying
      }
+diff --git a/android/src/main/res/drawable/expo_video_rotate.xml b/android/src/main/res/drawable/expo_video_rotate.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..51f64c4e8edbef4f35f06c329b137d9c3ebb1466
+--- /dev/null
++++ b/android/src/main/res/drawable/expo_video_rotate.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Material "screen_rotation" icon, Apache 2.0. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++  android:width="24dp"
++  android:height="24dp"
++  android:viewportWidth="24"
++  android:viewportHeight="24">
++  <path
++    android:fillColor="#FFFFFFFF"
++    android:pathData="M16.48,2.52c3.27,1.55 5.61,4.72 5.97,8.48h1.5C23.44,4.84 18.29,0 12,0l-0.66,0.03 3.81,3.81 1.33,-1.32zM10.23,1.75c-0.59,-0.59 -1.54,-0.59 -2.12,0L1.75,8.11c-0.59,0.59 -0.59,1.54 0,2.12l12.02,12.02c0.59,0.59 1.54,0.59 2.12,0l6.36,-6.36c0.59,-0.59 0.59,-1.54 0,-2.12L10.23,1.75zM14.83,21.19L2.81,9.17l6.36,-6.36 12.02,12.02 -6.36,6.36zM7.52,21.48C4.25,19.94 1.91,16.76 1.55,13L0.05,13C0.56,19.16 5.71,24 12,24l0.66,-0.03 -3.81,-3.81 -1.33,1.32z"/>
++</vector>
 diff --git a/build/VideoPlayerEvents.types.d.ts b/build/VideoPlayerEvents.types.d.ts
 index 9c7eaeaf9f27ef6735b2e356ec724af5d5ae58f3..25b87998ca01261fb39bf715a8124fe6f6d90da5 100644
 --- a/build/VideoPlayerEvents.types.d.ts
