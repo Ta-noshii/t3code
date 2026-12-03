@@ -9271,12 +9271,6 @@
   ],
   "2ce5b965862599cc": "Du har ändringar som inte är committade. De följer med till den andra grenen eller blockerar bytet om de är i konflikt.",
   "c4280e2f9ff0e319": "Byt gren",
-  "2369e92930d2d529": "Redigera härifrån?",
-  "987f9aa263ef7cfd": "Spola tillbaka chatten till före det här meddelandet. Din prompt och dina bilagor kommer tillbaka till inmatningsfältet. ”Återställ även repon” ångrar också dina egna ändringar i trådens repo-worktrees. Filer i själva projektmappen lämnas som de är.",
-  "2028c02df18f2ccd": "Spola tillbaka chatten till före det här meddelandet. Din prompt och dina bilagor kommer tillbaka till inmatningsfältet. ”Återställ även filer” ångrar också dina egna ändringar.",
-  "cf29d70fe35f9529": "Återställ även repon",
-  "95021203628e2378": "Återställ även filer",
-  "c1c9ebabaa960f8c": "Återställ och behåll ändringar",
   "a1aa5adb2216d8b8": ["Godkännande från ", ["title"]],
   "a78c8455ab1af621": "Det gick inte att skicka godkännandebeslutet.",
   "3c3c80c2618f768d": [
@@ -10704,7 +10698,6 @@
   "ad7ed8b0d622f0f2": "Styrde om den aktiva omgången",
   "5661986afecc9e5e": "Omstyrning · väntar på att läsas",
   "7aed2deab99c1f43": "Omstyrning",
-  "6e597eeb80483dda": "Redigera härifrån",
   "5b30ae788fdc4fd0": "Skickar…",
   "835b802a3c6cb7ef": [
     "Ladda ned ",
@@ -10713,7 +10706,6 @@
       "v": "v"
     }
   ],
-  "31c5a7eb89641aba": "Redigera härifrån",
   "918cd5477d0c0e9b": "Visa hela meddelandet",
   "b11d48e47593e6a3": ["Verktygsindata\n", ["input"]],
   "7a9c5b35707022e9": [
@@ -22239,5 +22231,22 @@
     " av ",
     ["total"],
     " klara. Öppna subagenten."
-  ]
+  ],
+  "eb691704441f807d": "Ta bort det här meddelandet och allt efter det?",
+  "eda8edb211fc7454": "Chatten spolas tillbaka till före det här meddelandet. ”Ta bort och ångra filändringar” ångrar även agentens ändringar i trådens repository-worktrees. Filer i själva projektmappen lämnas som de är.",
+  "b5953f2b614827ff": "Chatten spolas tillbaka till före det här meddelandet. ”Ta bort och ångra filändringar” ångrar även agentens filändringar.",
+  "df50d571c2e97ab7": "Chatten spolas tillbaka till före det här meddelandet. Filer lämnas som de är.",
+  "917dfbab3ee53dff": "Ta bort och ångra filändringar",
+  "e4f0416563a3a0a7": "Redigerar ett skickat meddelande",
+  "c2f7c18ebbe7f882": "Att skicka ersätter det och allt efter det.",
+  "0bd8fef88ae47cd3": "Ångra även filändringar",
+  "bdfb316219f1fdff": "Redigera meddelande",
+  "ceeedb7b095b0eb7": "Ångra skicka",
+  "047b77242a431e29": "Stoppa och ta tillbaka det här meddelandet",
+  "bd97e46e22911a5e": "Skicka det här meddelandet igen i stället för dess svar",
+  "ea708118b1923131": "Fler meddelandeåtgärder",
+  "aae526bce499ec45": "Ta bort härifrån",
+  "937d37a6b49d61db": "Den pågående turen stoppades inte. Försök igen.",
+  "c735e4a6fa8711c7": "Kunde inte öppna det här meddelandet för redigering.",
+  "6012e6f231b32b0a": "Det här meddelandet finns inte längre i tråden."
 }

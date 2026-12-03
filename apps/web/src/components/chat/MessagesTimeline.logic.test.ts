@@ -1159,6 +1159,67 @@ describe("deriveMessagesTimelineRows", () => {
     expect(userRow?.revertTurnCount).toBe(0);
   });
 
+  it("offers the running message's turn for undo and marks the latest message", () => {
+    const message = (id: string, role: "user" | "assistant", runId: string, at: string) => ({
+      id: `${id}-entry`,
+      kind: "message" as const,
+      createdAt: at,
+      message: {
+        id: id as never,
+        role,
+        text: id,
+        runId: runId as never,
+        ...(role === "user" ? { inputIntent: "turn_start" as const } : {}),
+        createdAt: at,
+        updatedAt: at,
+        streaming: false,
+      },
+    });
+    const rows = deriveMessagesTimelineRows({
+      timelineEntries: [
+        message("user-1", "user", "turn-1", "2026-01-01T00:00:00Z"),
+        message("assistant-1", "assistant", "turn-1", "2026-01-01T00:00:10Z"),
+        message("user-2", "user", "turn-2", "2026-01-01T00:00:20Z"),
+      ],
+      isWorking: true,
+      activeTurnStartedAt: "2026-01-01T00:00:20Z",
+      latestRun: {
+        runId: "turn-2" as never,
+        status: "running",
+        startedAt: "2026-01-01T00:00:20Z",
+        completedAt: null,
+      },
+      turnDiffSummaries: [
+        {
+          runId: "turn-1" as never,
+          completedAt: "2026-01-01T00:00:10Z",
+          assistantMessageId: "assistant-1" as never,
+          checkpointTurnCount: 1,
+          checkpointRef: "checkpoint-1" as never,
+          status: "ready" as const,
+          files: [],
+        },
+      ],
+      supportsConversationRollback: true,
+      threadStartCheckpointAvailable: true,
+    });
+    const userRows = rows.filter(
+      (row): row is Extract<(typeof rows)[number], { kind: "message" }> =>
+        row.kind === "message" && row.message.role === "user",
+    );
+    expect(
+      userRows.map((row) => ({
+        id: row.message.id,
+        revert: row.revertTurnCount,
+        undo: row.undoTurnCount,
+        latest: row.latestUserMessage,
+      })),
+    ).toEqual([
+      { id: "user-1", revert: 0, undo: undefined, latest: undefined },
+      { id: "user-2", revert: undefined, undo: 1, latest: true },
+    ]);
+  });
+
   it("folds the first assistant message and settled work before the terminal response", () => {
     const timelineEntries = [
       {

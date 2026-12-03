@@ -2369,7 +2369,7 @@ describe("MessagesTimeline automation prompts", () => {
     );
   });
 
-  it("shows edit-from-here once an automation prompt is expanded", async () => {
+  it("shows edit once an automation prompt is expanded", async () => {
     setup();
     const runId = RunId.make("run-1");
     await using screen = await renderTimeline(
@@ -2397,9 +2397,77 @@ describe("MessagesTimeline automation prompts", () => {
         ],
       },
     );
-    expect(screen.buttons("Edit from here")).toHaveLength(0);
+    expect(screen.buttons("Edit message")).toHaveLength(0);
     await click(screen.button(/^Automation/));
-    expect(screen.buttons("Edit from here")).toHaveLength(1);
+    expect(screen.buttons("Edit message")).toHaveLength(1);
+  });
+});
+
+describe("MessagesTimeline sent message actions", () => {
+  const run1 = RunId.make("run-1");
+  const run2 = RunId.make("run-2");
+  const entries = [
+    message("First", { runId: run1, inputIntent: "turn_start" }, "user-1"),
+    message("Done", { role: "assistant", runId: run1 }, "assistant-1"),
+    message("Second", { runId: run2, inputIntent: "turn_start" }, "user-2"),
+  ];
+  const rollback = {
+    supportsConversationRollback: true,
+    threadStartCheckpointAvailable: true,
+    turnDiffSummaries: [
+      {
+        runId: run1,
+        checkpointTurnCount: 1,
+        checkpointRef: "checkpoint-1" as never,
+        status: "ready" as const,
+        files: [],
+        assistantMessageId: MessageId.make("assistant-1"),
+        completedAt: CREATED_AT,
+      },
+    ],
+  };
+
+  it("offers undo on the running message and edit on every message", async () => {
+    setup();
+    const onSentMessageAction = vi.fn();
+    await using screen = await renderTimeline(entries, {
+      ...rollback,
+      isWorking: true,
+      latestRun: { runId: run2, status: "running", startedAt: CREATED_AT, completedAt: null },
+      onSentMessageAction,
+    });
+    expect(screen.buttons("Edit message")).toHaveLength(2);
+    expect(screen.buttons("Retry")).toHaveLength(0);
+    await click(screen.button("Undo send"));
+    expect(onSentMessageAction).toHaveBeenCalledWith("undo", 1, MessageId.make("user-2"));
+  });
+
+  it("offers retry on the latest settled message only", async () => {
+    setup();
+    const onSentMessageAction = vi.fn();
+    await using screen = await renderTimeline(
+      [...entries, message("Failed", { role: "assistant", runId: run2 }, "assistant-2")],
+      {
+        ...rollback,
+        latestRun: { runId: run2, status: "failed", startedAt: CREATED_AT, completedAt: CREATED_AT },
+        turnDiffSummaries: [
+          ...rollback.turnDiffSummaries,
+          { ...rollback.turnDiffSummaries[0]!, runId: run2, checkpointTurnCount: 2 },
+        ],
+        onSentMessageAction,
+      },
+    );
+    expect(screen.buttons("Undo send")).toHaveLength(0);
+    await click(screen.button("Retry"));
+    expect(onSentMessageAction).toHaveBeenCalledWith("retry", 1, MessageId.make("user-2"));
+  });
+
+  it("hides retry, undo and remove without a handler", async () => {
+    setup();
+    await using screen = await renderTimeline(entries, rollback);
+    expect(screen.buttons("Edit message")).toHaveLength(2);
+    expect(screen.buttons("More message actions")).toHaveLength(0);
+    expect(screen.buttons("Retry")).toHaveLength(0);
   });
 });
 

@@ -9404,12 +9404,6 @@
   ],
   "2ce5b965862599cc": "Du hast nicht committete Änderungen. Sie werden in den anderen Branch übernommen oder blockieren den Wechsel, wenn sie kollidieren.",
   "c4280e2f9ff0e319": "Branch wechseln",
-  "2369e92930d2d529": "Ab hier bearbeiten?",
-  "987f9aa263ef7cfd": "Chat auf den Stand vor dieser Nachricht zurückspulen. Dein Prompt und deine Anhänge kehren ins Eingabefeld zurück. „Auch Repositorys zurücksetzen“ macht auch deine eigenen Änderungen in den Repository-Worktrees dieses Threads rückgängig. Dateien im Projektordner selbst bleiben unverändert.",
-  "2028c02df18f2ccd": "Chat auf den Stand vor dieser Nachricht zurückspulen. Dein Prompt und deine Anhänge kehren ins Eingabefeld zurück. „Auch Dateien zurücksetzen“ macht auch deine eigenen Änderungen rückgängig.",
-  "cf29d70fe35f9529": "Auch Repositorys zurücksetzen",
-  "95021203628e2378": "Auch Dateien zurücksetzen",
-  "c1c9ebabaa960f8c": "Zurücksetzen und Änderungen behalten",
   "a1aa5adb2216d8b8": ["Genehmigung von ", ["title"]],
   "a78c8455ab1af621": "Die Genehmigungsentscheidung konnte nicht übermittelt werden.",
   "3c3c80c2618f768d": [
@@ -10873,7 +10867,6 @@
   "ad7ed8b0d622f0f2": "Hat die aktive Runde umgelenkt",
   "5661986afecc9e5e": "Umlenkung · wartet darauf, gelesen zu werden",
   "7aed2deab99c1f43": "Umlenkung",
-  "6e597eeb80483dda": "Ab hier bearbeiten",
   "5b30ae788fdc4fd0": "Wird gesendet…",
   "835b802a3c6cb7ef": [
     {
@@ -10882,7 +10875,6 @@
     },
     " herunterladen"
   ],
-  "31c5a7eb89641aba": "Ab hier bearbeiten",
   "918cd5477d0c0e9b": "Vollständige Nachricht anzeigen",
   "b11d48e47593e6a3": ["Tool-Eingabe\n", ["input"]],
   "7a9c5b35707022e9": [
@@ -22443,5 +22435,22 @@
     " von ",
     ["total"],
     " erledigt. Subagenten öffnen."
-  ]
+  ],
+  "eb691704441f807d": "Diese Nachricht und alles danach entfernen?",
+  "eda8edb211fc7454": "Der Chat springt zurück vor diese Nachricht. „Entfernen und Dateiänderungen rückgängig machen“ macht auch die Änderungen des Agenten in den Repository-Worktrees dieses Threads rückgängig. Dateien im Projektordner selbst bleiben unverändert.",
+  "b5953f2b614827ff": "Der Chat springt zurück vor diese Nachricht. „Entfernen und Dateiänderungen rückgängig machen“ macht auch die Dateiänderungen des Agenten rückgängig.",
+  "df50d571c2e97ab7": "Der Chat springt zurück vor diese Nachricht. Dateien bleiben unverändert.",
+  "917dfbab3ee53dff": "Entfernen und Dateiänderungen rückgängig machen",
+  "e4f0416563a3a0a7": "Gesendete Nachricht bearbeiten",
+  "c2f7c18ebbe7f882": "Beim Senden ersetzt sie die Nachricht und alles danach.",
+  "0bd8fef88ae47cd3": "Auch Dateiänderungen rückgängig machen",
+  "bdfb316219f1fdff": "Nachricht bearbeiten",
+  "ceeedb7b095b0eb7": "Senden rückgängig machen",
+  "047b77242a431e29": "Anhalten und diese Nachricht zurücknehmen",
+  "bd97e46e22911a5e": "Diese Nachricht anstelle ihrer Antwort erneut senden",
+  "ea708118b1923131": "Weitere Nachrichtenaktionen",
+  "aae526bce499ec45": "Ab hier entfernen",
+  "937d37a6b49d61db": "Der laufende Turn wurde nicht angehalten. Versuche es erneut.",
+  "c735e4a6fa8711c7": "Diese Nachricht konnte nicht zum Bearbeiten geöffnet werden.",
+  "6012e6f231b32b0a": "Diese Nachricht ist nicht mehr im Thread."
 }

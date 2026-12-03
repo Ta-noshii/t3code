@@ -255,20 +255,22 @@ export function RevertConfirmHost(props: {
       <AlertDialogPopup>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            <T>Edit from here?</T>
+            <T>Remove this message and everything after it?</T>
           </AlertDialogTitle>
           <AlertDialogDescription>
             {fileRestore === "repositories" ? (
               <T>
-                Rewind chat to before this message. Your prompt and attachments return to the
-                composer. “Revert repositories too” also undoes your own edits in this thread’s
-                repository worktrees. Files in the project folder itself stay as they are.
+                The chat rewinds to before this message. “Remove and undo file changes” also undoes
+                the agent’s edits in this thread’s repository worktrees. Files in the project folder
+                itself stay as they are.
+              </T>
+            ) : fileRestore === "files" ? (
+              <T>
+                The chat rewinds to before this message. “Remove and undo file changes” also undoes
+                the agent’s edits to files.
               </T>
             ) : (
-              <T>
-                Rewind chat to before this message. Your prompt and attachments return to the
-                composer. “Revert files too” also undoes your own edits.
-              </T>
+              <T>The chat rewinds to before this message. Files stay as they are.</T>
             )}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -276,19 +278,13 @@ export function RevertConfirmHost(props: {
           <AlertDialogClose render={<Button variant="outline" />}>
             <T>Cancel</T>
           </AlertDialogClose>
-          <Button
-            variant="destructive-outline"
-            disabled={fileRestore === null}
-            onClick={() => confirm(true)}
-          >
-            {fileRestore === "repositories" ? (
-              <T>Revert repositories too</T>
-            ) : (
-              <T>Revert files too</T>
-            )}
-          </Button>
-          <Button onClick={() => confirm(false)}>
-            <T>Revert and keep changes</T>
+          {fileRestore === null ? null : (
+            <Button variant="destructive-outline" onClick={() => confirm(true)}>
+              <T>Remove and undo file changes</T>
+            </Button>
+          )}
+          <Button variant="destructive" onClick={() => confirm(false)}>
+            <T>Remove</T>
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>

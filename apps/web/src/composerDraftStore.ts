@@ -1650,10 +1650,22 @@ export function queuedRunEditDraftId(threadRef: ScopedThreadRef, runId: string):
   );
 }
 
-function queuedRunEditThreadId(draftId: string): ThreadId | null {
+function editDraftThreadId(draftId: string): ThreadId | null {
+  if (draftId.startsWith(SENT_MESSAGE_EDIT_DRAFT_PREFIX)) {
+    return (
+      parseScopedThreadKey(draftId.slice(SENT_MESSAGE_EDIT_DRAFT_PREFIX.length))?.threadId ?? null
+    );
+  }
   if (!draftId.startsWith(QUEUED_RUN_EDIT_DRAFT_PREFIX)) return null;
   const rest = draftId.slice(QUEUED_RUN_EDIT_DRAFT_PREFIX.length);
   return parseScopedThreadKey(rest.slice(0, rest.lastIndexOf(":")))?.threadId ?? null;
+}
+
+const SENT_MESSAGE_EDIT_DRAFT_PREFIX = "sent-edit:";
+
+/** The composer draft that holds a sent message while it is edited, apart from the thread's own. */
+export function sentMessageEditDraftId(threadRef: ScopedThreadRef): DraftId {
+  return DraftId.make(`${SENT_MESSAGE_EDIT_DRAFT_PREFIX}${scopedThreadKey(threadRef)}`);
 }
 
 function resolveComposerThreadId(
@@ -1668,8 +1680,7 @@ function resolveComposerThreadId(
     return normalizedTarget.threadId;
   }
   return (
-    state.draftThreadsByThreadKey[normalizedTarget]?.threadId ??
-    queuedRunEditThreadId(normalizedTarget)
+    state.draftThreadsByThreadKey[normalizedTarget]?.threadId ?? editDraftThreadId(normalizedTarget)
   );
 }
 
@@ -4987,4 +4998,34 @@ export function subscribeDraftThreadPromotion(input: {
     unsubscribeMilestones();
     unsubscribeDrafts();
   };
+}
+
+/** Gives `to` the model, runtime and interaction choices of `from`, leaving its content alone. */
+export function copyComposerDraftSettings(
+  from: ComposerThreadTarget,
+  to: ComposerThreadTarget,
+): void {
+  composerDraftStore.setState((state) => {
+    const fromKey = resolveComposerDraftKey(state, from);
+    const toKey = resolveComposerDraftKey(state, to);
+    const source = fromKey === null ? undefined : state.draftsByThreadKey[fromKey];
+    if (source === undefined || toKey === null || fromKey === toKey) return state;
+    const destination = state.draftsByThreadKey[toKey] ?? createEmptyThreadDraft();
+    const { modelSelectionExplicit: _explicit, ...rest } = destination;
+    return {
+      draftsByThreadKey: {
+        ...state.draftsByThreadKey,
+        [toKey]: {
+          ...rest,
+          modelSelectionByProvider: source.modelSelectionByProvider,
+          activeProvider: source.activeProvider,
+          ...(source.modelSelectionExplicit === undefined
+            ? {}
+            : { modelSelectionExplicit: source.modelSelectionExplicit }),
+          runtimeMode: source.runtimeMode,
+          interactionMode: source.interactionMode,
+        },
+      },
+    };
+  });
 }

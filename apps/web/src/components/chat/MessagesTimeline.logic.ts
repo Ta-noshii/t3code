@@ -41,6 +41,7 @@ import {
 } from "@t3tools/client-runtime/work-log/presentation";
 import {
   deriveRevertTurnCountByUserMessageId,
+  deriveUnsettledMessageTurnCount,
   isStreamingMessageTextUpdate,
   isStreamingTurnItemTextUpdate,
   timelineEntryIsPersistentResourceCard,
@@ -776,6 +777,10 @@ type MessagesTimelineRowContent =
       showAssistantCopyButton: boolean;
       assistantCopyStreaming: boolean;
       revertTurnCount?: number | undefined;
+      /** The turn count that removes this message while its own run is still unsettled. */
+      undoTurnCount?: number;
+      /** The last message you sent in the thread. */
+      latestUserMessage?: boolean;
       /** Another of your messages follows directly, so the two sit closer together. */
       groupedWithNext?: boolean;
       /** Another of your messages sits directly above, so the joined corners tighten. */
@@ -1808,6 +1813,20 @@ export function deriveMessagesTimelineRows(
         availableRevertTurnCounts: input.availableRevertTurnCounts,
       })
     : new Map<MessageId, number>();
+  const undoTarget =
+    input.supportsConversationRollback && unsettledRunId !== null
+      ? deriveUnsettledMessageTurnCount({
+          timelineEntries: input.timelineEntries,
+          checkpoints: input.turnDiffSummaries,
+          historyGaps: input.historyGaps,
+          threadStartCheckpointAvailable: input.threadStartCheckpointAvailable === true,
+          unsettledRunId,
+          availableRevertTurnCounts: input.availableRevertTurnCounts,
+        })
+      : null;
+  const latestUserMessageId = input.timelineEntries.findLast(
+    (entry) => entry.kind === "message" && entry.message.role === "user",
+  )?.id;
   const nextRows: MessagesTimelineRow[] = [];
   const terminalAssistantMessageIds = deriveTerminalAssistantMessageIds(timelineEntries);
   const failedRunIds = failedTimelineRunIds(timelineEntries, input.latestRun ?? null);
@@ -2516,6 +2535,12 @@ export function deriveMessagesTimelineRows(
         timelineEntry.message.role === "user"
           ? revertTurnCountByUserMessageId.get(timelineEntry.message.id)
           : undefined,
+      ...(undoTarget !== null && undoTarget.messageId === timelineEntry.message.id
+        ? { undoTurnCount: undoTarget.turnCount }
+        : {}),
+      ...(timelineEntry.message.role === "user" && timelineEntry.id === latestUserMessageId
+        ? { latestUserMessage: true }
+        : {}),
     });
   }
 
@@ -3129,6 +3154,8 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.showAssistantCopyButton === bm.showAssistantCopyButton &&
         a.assistantCopyStreaming === bm.assistantCopyStreaming &&
         a.revertTurnCount === bm.revertTurnCount &&
+        a.undoTurnCount === bm.undoTurnCount &&
+        a.latestUserMessage === bm.latestUserMessage &&
         a.groupedWithNext === bm.groupedWithNext &&
         a.groupedWithPrevious === bm.groupedWithPrevious &&
         a.continuesSteer === bm.continuesSteer
