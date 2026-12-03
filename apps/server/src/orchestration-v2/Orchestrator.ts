@@ -16808,6 +16808,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       options: {
         readonly settledContinuationOf?: RunId;
         readonly syncRunId?: RunId;
+        /** Result transfers sent before this pass began. */
+        readonly earlierResultTransferIds?: ReadonlySet<string>;
         readonly task: OrchestrationV2Subagent;
         readonly resultRun?: OrchestrationV2Run;
       },
@@ -16996,9 +16998,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           (transfer.sourcePoint.runId === childRun.id ||
             (options.task.id === forkedFrom.nodeId && transfer.sourcePoint.runId === undefined)),
       );
-      if (existingResultTransfer !== undefined) {
+      // Completions steered into one wake run make it the result run of several follow-ups, so a
+      // sibling's transfer from that run leaves this task open.
+      if (existingResultTransfer !== undefined && task.result !== null) {
         return;
       }
+      // A sibling already brought this run's text to the parent in an earlier pass, as with tasks
+      // left open by servers without the check above, so this task settles without a wake.
+      const quietSharedResult =
+        existingResultTransfer !== undefined &&
+        options.earlierResultTransferIds?.has(existingResultTransfer.id) === true;
 
       const now = yield* DateTime.now;
       const result = subagentResultForRun(childProjection, { ...childRun, status: outcome });
@@ -17023,7 +17032,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               cancelledRunId: childRun.id,
               completionDelivery: { state: "disposed" as const, observedByRunId: null },
             }
-          : {}),
+          : quietSharedResult
+            ? { completionDelivery: { state: "disposed" as const, observedByRunId: null } }
+            : {}),
       };
       const completionPlan = yield* planDelegatedCompletionDelivery({
         parentProjection,
@@ -17157,11 +17168,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const parent = yield* projectionStore.getThreadRecords(parentThreadId, ["subagents"], {
       subagentChildThreadIds: [childThreadId],
     });
-    const resultSent = child.contextTransfers.some(
+    const resultTransfers = child.contextTransfers.filter(
       (transfer) =>
         transfer.type === "subagent_result" &&
         transfer.sourceThreadId === childThreadId &&
         transfer.targetThreadId === parentThreadId,
+    );
+    const resultSent = resultTransfers.length > 0;
+    const earlierResultTransferIds = new Set<string>(
+      resultTransfers.map((transfer) => transfer.id),
     );
     const openTasks = parent.subagents.filter(
       (task) =>
@@ -17189,6 +17204,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         continue;
       yield* finalizeAppOwnedSubagentTask(childControls, {
         ...options,
+        earlierResultTransferIds,
         task,
         ...(progress.resultRun === undefined ? {} : { resultRun: progress.resultRun }),
       });

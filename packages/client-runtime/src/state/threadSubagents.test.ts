@@ -27,7 +27,7 @@ function subagent(
     driver: ProviderDriverKind.make("codex"),
     providerInstanceId: ProviderInstanceId.make("codex"),
     providerThreadId: null,
-    childThreadId: ThreadId.make("thread-child"),
+    childThreadId: ThreadId.make(`thread-child-${id}`),
     nativeTaskRef: null,
     prompt: "Do the thing",
     title: "Worker",
@@ -169,6 +169,42 @@ describe("deriveThreadTurnSubagents", () => {
 
     expect(turn?.subagents.map((entry) => entry.id)).toEqual(["bg-103", "bg-105", "bg-107"]);
     expect(resolveSubagentPillSegment(turn)?.label).toBe("3/3");
+  });
+
+  it("lists one row per child thread, preferring its running task", () => {
+    const child = ThreadId.make("thread-child-shared");
+    const turn = deriveThreadTurnSubagents({
+      runs: ["run-1", "run-2", "run-3", "run-4"].map((id) => run(id, "completed")),
+      subagents: [
+        subagent({
+          id: "send-1",
+          childThreadId: child,
+          runId: RunId.make("run-1"),
+          startedAt: at("2026-06-20T00:00:01.000Z"),
+        }),
+        subagent({
+          id: "send-2",
+          childThreadId: child,
+          runId: RunId.make("run-2"),
+          startedAt: at("2026-06-20T00:00:02.000Z"),
+        }),
+        subagent({
+          id: "send-3",
+          childThreadId: child,
+          runId: RunId.make("run-3"),
+          status: "pending",
+          startedAt: at("2026-06-20T00:00:03.000Z"),
+        }),
+        subagent({
+          id: "other-child",
+          runId: RunId.make("run-4"),
+          startedAt: at("2026-06-20T00:00:04.000Z"),
+        }),
+      ],
+    });
+
+    expect(turn?.subagents.map((entry) => entry.id)).toEqual(["send-2", "other-child"]);
+    expect(resolveSubagentPillSegment(turn)?.label).toBe("2/2");
   });
 
   it("keeps the active turn's roster and adds a live agent from an earlier turn", () => {

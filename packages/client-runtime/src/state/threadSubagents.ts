@@ -3,6 +3,7 @@ import type { OrchestrationV2Subagent, OrchestrationV2ThreadProjection } from "@
 import { copySorted } from "@t3tools/shared/Array";
 
 import { isActiveSubagentStatus, isTerminalSubagentStatus } from "./subagentRuntime.ts";
+import { selectLatestSubagentsByChildThread } from "./threadRelationships.ts";
 import { resolveActiveThreadRun } from "./threadWorkflows.ts";
 import { mFallback, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -65,12 +66,18 @@ export function deriveThreadTurnSubagents(
     eligible.some((subagent) => subagent.runId === latestStartedRun.id);
   const runId =
     activeRun?.id ?? (latestStartedRunHasAgents ? latestStartedRun.id : latestUpdated.runId);
+  const listed = eligible.filter(
+    (subagent) =>
+      subagent.runId === runId ||
+      isActiveSubagentStatus(subagent.status) ||
+      subagent.workflow !== undefined,
+  );
+  // Each message sent to a child is its own task, but one thread works on one at a time.
+  const latestByChild = selectLatestSubagentsByChildThread(listed);
   const subagents = copySorted(
-    eligible.filter(
+    listed.filter(
       (subagent) =>
-        subagent.runId === runId ||
-        isActiveSubagentStatus(subagent.status) ||
-        subagent.workflow !== undefined,
+        subagent.childThreadId === null || latestByChild.get(subagent.childThreadId) === subagent,
     ),
     (left, right) => orderKey(left) - orderKey(right) || left.id.localeCompare(right.id),
   );
