@@ -42,8 +42,8 @@ export function BoardPage() {
     if (saved < total) {
       toastManager.add({
         type: "warning",
-        title: gt("Board saved on {saved} of {total} servers", { saved, total }),
-        description: gt("The others get it when they reconnect."),
+        title: gt`Board saved on ${{ saved }} of ${{ total }} servers`,
+        description: gt`The others get it when they reconnect.`,
       });
     }
   };
@@ -56,7 +56,7 @@ export function BoardPage() {
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <WorkspacePageHeader electron={isElectron} className="relative bg-background">
-          <WorkspaceBreadcrumb ariaLabel={gt("Board breadcrumb")}>
+          <WorkspaceBreadcrumb ariaLabel={gt`Board breadcrumb`}>
             <WorkspaceBreadcrumbItem current>
               <h1 className="truncate">
                 <T context="page title, the user's pinboard of work and checklists">Board</T>
@@ -82,7 +82,7 @@ export function BoardPage() {
               </Empty>
             )}
 
-            <BoardSection title={gt("Outstanding work")} count={sections.outstanding.length}>
+            <BoardSection title={gt`Outstanding work`} count={sections.outstanding.length}>
               {sections.outstanding.length === 0 ? (
                 <p className="px-2 text-sm text-muted-foreground">
                   <T>Nothing outstanding. Agents post unreleased work here as they go.</T>
@@ -95,7 +95,7 @@ export function BoardPage() {
             </BoardSection>
 
             {sections.pinned.length > 0 ? (
-              <BoardSection title={gt("Pinned")} count={sections.pinned.length}>
+              <BoardSection title={gt`Pinned`} count={sections.pinned.length}>
                 {sections.pinned.map((card) => (
                   <BoardCard key={card.id} card={card} onSave={onSave} />
                 ))}
@@ -180,14 +180,14 @@ function AddCardForm({ onAdd }: { readonly onAdd: (card: PinboardCard) => void }
     >
       <Input
         className="min-w-48 flex-1"
-        aria-label={gt("Card title")}
-        placeholder={kind === "work" ? gt("Add a work card") : gt("Add a checklist")}
+        aria-label={gt`Card title`}
+        placeholder={kind === "work" ? gt`Add a work card` : gt`Add a checklist`}
         value={title}
         maxLength={PINBOARD_TITLE_MAX_LENGTH}
         onChange={(event) => setTitle(event.target.value)}
       />
       <ToggleGroup
-        aria-label={gt("Card kind")}
+        aria-label={gt`Card kind`}
         value={[kind]}
         onValueChange={(next) => {
           const value = next[0];

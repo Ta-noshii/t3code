@@ -24,7 +24,7 @@ import {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import * as Clipboard from "expo-clipboard";
-import { useGT, useMessages } from "gt-react-native";
+import { useGT, useMessages, plural, part } from "gt-react-native";
 import { useRef, useState } from "react";
 import { View, type ColorValue } from "react-native";
 
@@ -163,7 +163,7 @@ function PendingSecretRequestForm(props: {
         {copy.command !== null ? (
           <>
             <Text className="font-sans text-sm leading-5 text-foreground-muted">
-              {gt("Enter your password to run as root:")}
+              {gt`Enter your password to run as root:`}
             </Text>
             <Text
               selectable
@@ -181,7 +181,7 @@ function PendingSecretRequestForm(props: {
       {link !== null ? (
         <View className="gap-1.5">
           <Button
-            label={gt("Open {host}", { host: link.host })}
+            label={gt`Open ${{ host: link.host }}`}
             tone="secondary"
             fullWidth
             onPress={() => void tryOpenExternalUrl(link.href, "secret-request")}
@@ -197,7 +197,7 @@ function PendingSecretRequestForm(props: {
       {sources.length > 0 ? (
         <View className="flex-row flex-wrap gap-2">
           <Chip
-            label={gt("Value", { $context: "noun, enter the secret value directly" })}
+            label={gt({ context: "noun, enter the secret value directly" })`Value`}
             size="small"
             selected={source === null}
             disabled={submitting}
@@ -224,10 +224,7 @@ function PendingSecretRequestForm(props: {
       {source !== null ? (
         <TextInput
           key={source.id}
-          accessibilityLabel={gt("{label} reference in {source}", {
-            label: item.label,
-            source: source.label,
-          })}
+          accessibilityLabel={gt`${{ label: item.label }} reference in ${{ source: source.label }}`}
           placeholder={source.referencePlaceholder}
           value={reference}
           onChangeText={(next) => {
@@ -337,7 +334,7 @@ function MultilineSecretPaste(props: {
   const paste = async () => {
     const text = await Clipboard.getStringAsync().catch(() => "");
     if (text.trim().length === 0) {
-      props.onError(gt("The clipboard is empty. Copy the value first."));
+      props.onError(gt`The clipboard is empty. Copy the value first.`);
       return;
     }
     props.onError(null);
@@ -348,22 +345,19 @@ function MultilineSecretPaste(props: {
     <View className="flex-row items-center gap-2">
       <Text className="flex-1 font-sans text-sm text-foreground-muted">
         {props.secret.length === 0
-          ? gt("Copy the value, then paste it here.")
-          : gt(
-              "Pasted {count} characters on {lines, plural, one {{lines} line} other {{lines} lines}}",
-              { count: props.secret.length, lines },
-            )}
+          ? gt`Copy the value, then paste it here.`
+          : gt`Pasted ${{ count: props.secret.length }} characters on ${plural({ lines: lines }, { one: part`${{ lines }} line`, other: part`${{ lines }} lines` })}`}
       </Text>
       {props.secret.length > 0 ? (
         <Button
-          label={gt("Clear")}
+          label={gt`Clear`}
           tone="secondary"
           disabled={props.disabled}
           onPress={() => props.onChange("")}
         />
       ) : null}
       <Button
-        label={gt("Paste")}
+        label={gt`Paste`}
         tone="secondary"
         disabled={props.disabled}
         onPress={() => void paste()}

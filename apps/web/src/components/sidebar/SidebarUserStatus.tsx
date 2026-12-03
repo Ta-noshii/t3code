@@ -27,10 +27,10 @@ export function SidebarUserStatus() {
 
   const away = status !== undefined && !status.available;
   const label = away
-    ? gt("Status: unavailable")
+    ? gt`Status: unavailable`
     : status?.message
-      ? gt("Status: available")
-      : gt("Set your status");
+      ? gt`Status: available`
+      : gt`Set your status`;
 
   const handleOpenChange = (next: boolean) => {
     if (next) {
@@ -49,8 +49,8 @@ export function SidebarUserStatus() {
     if (saved < total) {
       toastManager.add({
         type: "warning",
-        title: gt("Status saved on {saved} of {total} servers", { saved, total }),
-        description: gt("The others get it when they reconnect."),
+        title: gt`Status saved on ${{ saved }} of ${{ total }} servers`,
+        description: gt`The others get it when they reconnect.`,
       });
     }
     setOpen(false);
@@ -76,8 +76,8 @@ export function SidebarUserStatus() {
               <Switch checked={available} onCheckedChange={setAvailable} />
             </label>
             <Textarea
-              aria-label={gt("Status note for agents")}
-              placeholder={gt("I'm asleep. Keep working as far as you can.")}
+              aria-label={gt`Status note for agents`}
+              placeholder={gt`I'm asleep. Keep working as far as you can.`}
               value={message}
               maxLength={USER_STATUS_MAX_LENGTH}
               onChange={(event) => setMessage(event.target.value)}
