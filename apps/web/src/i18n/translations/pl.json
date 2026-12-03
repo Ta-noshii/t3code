@@ -23993,5 +23993,19 @@
   "937d37a6b49d61db": "Trwająca tura się nie zatrzymała. Spróbuj ponownie.",
   "c735e4a6fa8711c7": "Nie udało się otworzyć tej wiadomości do edycji.",
   "6012e6f231b32b0a": "Tej wiadomości nie ma już w wątku.",
-  "0630444f96c14a7b": "Wysłanie zastąpi tę wiadomość i wszystko, co po niej nastąpiło. Pliki pozostaną bez zmian: nie ma migawki, z której można je przywrócić."
+  "0630444f96c14a7b": "Wysłanie zastąpi tę wiadomość i wszystko, co po niej nastąpiło. Pliki pozostaną bez zmian: nie ma migawki, z której można je przywrócić.",
+  "49af81fe572734b1": [
+    ["label"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " wiadomość"],
+        "few": [["count"], " wiadomości"],
+        "many": [["count"], " wiadomości"],
+        "other": [["count"], " wiadomości"]
+      }
+    ]
+  ]
 }

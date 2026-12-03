@@ -22453,5 +22453,10 @@
   "937d37a6b49d61db": "Der laufende Turn wurde nicht angehalten. Versuche es erneut.",
   "c735e4a6fa8711c7": "Diese Nachricht konnte nicht zum Bearbeiten geöffnet werden.",
   "6012e6f231b32b0a": "Diese Nachricht ist nicht mehr im Thread.",
-  "0630444f96c14a7b": "Beim Senden werden sie und alles danach ersetzt. Dateien bleiben unverändert: Es gibt keinen Snapshot, aus dem sie wiederhergestellt werden könnten."
+  "0630444f96c14a7b": "Beim Senden werden sie und alles danach ersetzt. Dateien bleiben unverändert: Es gibt keinen Snapshot, aus dem sie wiederhergestellt werden könnten.",
+  "49af81fe572734b1": [
+    ["label"],
+    " · ",
+    ["count", "plural", { "one": [["count"], " Nachricht"], "other": [["count"], " Nachrichten"] }]
+  ]
 }

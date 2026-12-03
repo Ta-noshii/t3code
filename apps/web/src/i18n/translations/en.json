@@ -22095,5 +22095,10 @@
   "937d37a6b49d61db": "The running turn did not stop. Try again.",
   "c735e4a6fa8711c7": "Could not open this message for editing.",
   "6012e6f231b32b0a": "This message is no longer in the thread.",
-  "0630444f96c14a7b": "Sending replaces it and everything after it. Files stay as they are: there is no snapshot to restore them from."
+  "0630444f96c14a7b": "Sending replaces it and everything after it. Files stay as they are: there is no snapshot to restore them from.",
+  "49af81fe572734b1": [
+    ["label"],
+    " · ",
+    ["count", "plural", { "one": [["count"], " message"], "other": [["count"], " messages"] }]
+  ]
 }

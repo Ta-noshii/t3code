@@ -22249,5 +22249,10 @@
   "937d37a6b49d61db": "Den pågående turen stoppades inte. Försök igen.",
   "c735e4a6fa8711c7": "Kunde inte öppna det här meddelandet för redigering.",
   "6012e6f231b32b0a": "Det här meddelandet finns inte längre i tråden.",
-  "0630444f96c14a7b": "När du skickar ersätts det och allt som kommer efter. Filerna förblir som de är: det finns ingen ögonblicksbild att återställa dem från."
+  "0630444f96c14a7b": "När du skickar ersätts det och allt som kommer efter. Filerna förblir som de är: det finns ingen ögonblicksbild att återställa dem från.",
+  "49af81fe572734b1": [
+    ["label"],
+    " · ",
+    ["count", "plural", { "one": [["count"], " meddelande"], "other": [["count"], " meddelanden"] }]
+  ]
 }

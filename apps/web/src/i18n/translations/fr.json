@@ -22494,5 +22494,10 @@
   "937d37a6b49d61db": "Le tour en cours ne s’est pas arrêté. Réessayez.",
   "c735e4a6fa8711c7": "Impossible d’ouvrir ce message pour le modifier.",
   "6012e6f231b32b0a": "Ce message n’est plus dans le fil.",
-  "0630444f96c14a7b": "L’envoi remplace ce message et tout ce qui suit. Les fichiers restent tels quels : il n’existe aucun instantané pour les restaurer."
+  "0630444f96c14a7b": "L’envoi remplace ce message et tout ce qui suit. Les fichiers restent tels quels : il n’existe aucun instantané pour les restaurer.",
+  "49af81fe572734b1": [
+    ["label"],
+    " · ",
+    ["count", "plural", { "one": [["count"], " message"], "other": [["count"], " messages"] }]
+  ]
 }
