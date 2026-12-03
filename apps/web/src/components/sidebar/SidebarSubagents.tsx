@@ -9,6 +9,7 @@ import type {
 import { CircleAlertIcon, HourglassIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT } from "gt-react";
+import { agentProgressFinished, isAgentProgressComplete } from "@t3tools/shared/agentProgress";
 import type { SyntheticEvent } from "react";
 
 import { cn } from "~/lib/utils";
@@ -16,6 +17,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { threadFamilies } from "../../state/threads";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { Spinner } from "../ui/spinner";
+import { SidebarProgressRing } from "./SidebarProgressRing";
 import {
   buildSubagentTree,
   runningSubagentTree,
@@ -93,6 +95,13 @@ function SubagentTreeRows(props: {
     const working = activity === "working";
     const waiting = activity === "waiting";
     const failed = activity === "idle" && thread.status === "failed";
+    // A subagent's own unfinished tracker replaces its spinner or hourglass with a ring.
+    const progress =
+      activity !== "idle" &&
+      thread.progressSummary != null &&
+      !isAgentProgressComplete(thread.progressSummary)
+        ? thread.progressSummary
+        : null;
     const title = formatSubagentDisplayTitle(thread.title.trim()) || "Subagent";
     const instanceId = thread.providerInstanceId;
     const driver =
@@ -118,7 +127,17 @@ function SubagentTreeRows(props: {
             />
           )}
           <span className="min-w-0 flex-1 truncate">{title}</span>
-          {working ? (
+          {progress !== null ? (
+            <>
+              <span className="shrink-0 text-3xs text-muted-foreground tabular-nums">
+                {agentProgressFinished(progress)}/{progress.total}
+              </span>
+              <SidebarProgressRing
+                summary={progress}
+                className={cn("size-3", working ? "text-info" : "text-muted-foreground")}
+              />
+            </>
+          ) : working ? (
             <Spinner size="xs" aria-label={gt`Working`} />
           ) : waiting ? (
             <HourglassIcon aria-label={gt`Waiting`} className="size-3 text-muted-foreground" />
@@ -149,8 +168,8 @@ function SubagentTree(props: {
 }) {
   // Running subagents are in the live shell. The family read fills in the idle ancestors the shell
   // leaves out. It is read once, so its rows can be stale: a subagent started after it shows only
-  // through the shell, and its run status and waits are dropped so a finished subagent never reads
-  // as running or waiting.
+  // through the shell, and its run status, waits and tracker are dropped so a finished subagent
+  // never reads as running or waiting.
   const gt = useGT();
   const snapshot = useAtomValue(threadFamilies.snapshotAtom(props.environmentId));
   const family = useEnvironmentQuery(
@@ -172,6 +191,7 @@ function SubagentTree(props: {
               activityRunStatus: null,
               pendingRuntimeRequest: null,
               pendingBackgroundTasks: [],
+              progressSummary: null,
             })),
         ];
   const nodes =

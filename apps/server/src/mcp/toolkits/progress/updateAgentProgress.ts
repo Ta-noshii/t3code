@@ -17,12 +17,14 @@ import { dispatchFailure, newCommandId, unavailable } from "../../threadAccess.t
 // Lineage is immutable and delegation chains are short; the cap only guards a corrupt cycle.
 const MAX_OWNER_HOPS = 32;
 
+/** Which tracker an update goes to: the caller's own, or the orchestrator's above it. */
+export type AgentProgressTracker = "own" | "orchestrator";
+
 /**
- * The tracker belongs to the topmost thread reached through subagent links, so
- * every delegate_task child reports to the orchestrator the user is watching.
- * A fork is its own conversation and keeps its own tracker.
+ * The orchestrator is the topmost thread reached through subagent links, the one
+ * the user is watching. A fork is its own conversation, so it is its own orchestrator.
  */
-const resolveTrackerOwner = Effect.fn("progress.resolveTrackerOwner")(function* (
+const resolveOrchestrator = Effect.fn("progress.resolveOrchestrator")(function* (
   callerThreadId: ThreadId,
 ) {
   const threads = yield* ThreadManagementService.ThreadManagementService;
@@ -47,6 +49,37 @@ const resolveTrackerOwner = Effect.fn("progress.resolveTrackerOwner")(function* 
   return owner.id;
 });
 
+/** Item ids an update names, through items or remove. */
+const idsIn = (update: OrchestrationV2AgentProgressUpdate): ReadonlyArray<string> => [
+  ...(update.items ?? []).map((item) => item.id),
+  ...(update.remove ?? []),
+];
+
+/**
+ * Without an explicit tracker, a subagent marks the orchestrator's items when every id it
+ * names is already there: those are the ids the orchestrator handed it. A title, a clear, or
+ * any id the orchestrator does not have starts or changes the subagent's own tracker, so a
+ * subagent with its own list of work gets its own bar.
+ */
+const resolveTrackerOwner = Effect.fn("progress.resolveTrackerOwner")(function* (
+  callerThreadId: ThreadId,
+  update: OrchestrationV2AgentProgressUpdate,
+  tracker: AgentProgressTracker | undefined,
+) {
+  const orchestratorId = yield* resolveOrchestrator(callerThreadId);
+  if (orchestratorId === callerThreadId || tracker === "own") return callerThreadId;
+  if (tracker === "orchestrator") return orchestratorId;
+  if (update.clear === true || update.title !== undefined) return callerThreadId;
+  const ids = idsIn(update);
+  if (ids.length === 0) return callerThreadId;
+  const threads = yield* ThreadManagementService.ThreadManagementService;
+  const { thread } = yield* threads
+    .getThreadRecords(orchestratorId, [])
+    .pipe(Effect.mapError(unavailable));
+  const declared = new Set((thread.progress?.items ?? []).map((item) => item.id));
+  return ids.every((id) => declared.has(id)) ? orchestratorId : callerThreadId;
+});
+
 /**
  * Applies one update to the tracker `callerThreadId` reports to, for the
  * progress_update tool and the `t3 progress` route alike.
@@ -54,9 +87,10 @@ const resolveTrackerOwner = Effect.fn("progress.resolveTrackerOwner")(function* 
 export const updateAgentProgress = Effect.fn("progress.updateAgentProgress")(function* (
   callerThreadId: ThreadId,
   update: OrchestrationV2AgentProgressUpdate,
+  tracker?: AgentProgressTracker,
 ) {
   const threads = yield* ThreadManagementService.ThreadManagementService;
-  const ownerId = yield* resolveTrackerOwner(callerThreadId);
+  const ownerId = yield* resolveTrackerOwner(callerThreadId, update, tracker);
   yield* threads
     .dispatch({
       type: "thread.progress.update",

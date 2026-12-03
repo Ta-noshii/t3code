@@ -27,6 +27,8 @@ export const PROGRESS_USAGE = `Usage:
   <command> | t3 progress pipe <id> [--match REGEX [--total N]]
 
 Updates an item on the progress tracker of the T3 thread whose agent shell runs it.
+In a subagent, an id the orchestrating thread's tracker already has is marked there;
+any other id goes on the subagent's own tracker.
 run marks the item running, passes the command's output through, reads N/M or NN%
 from each line (or counts lines matching --match), and marks it done or failed by
 exit code, which it returns. pipe does the same for stdin and sets no final status.
