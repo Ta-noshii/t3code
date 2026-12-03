@@ -1023,6 +1023,67 @@ describe("waitForRevertedMessage", () => {
     });
   });
 
+  it("leaves every draft alone when the rewind does not restore the composer", async () => {
+    const { state, projection } = projectionAtom();
+    const prepared = vi.spyOn(session, "readPreparedConnection");
+    useComposerDraftStore.setState({ draftsByThreadKey: {}, draftThreadsByThreadKey: {} });
+    useComposerDraftStore.getState().setPrompt(threadRef, "My unsent draft");
+    let revertedTo: number | null = null;
+
+    const result = await rewindToMessage({
+      message: {
+        id: messageId,
+        role: "user",
+        runId: projection.messages[0]!.runId,
+        streaming: false,
+        createdAt: "2026-03-29T00:00:10.000Z",
+        updatedAt: "2026-03-29T00:00:10.000Z",
+        text: "Edited away",
+        attachments: [
+          { type: "image", id: "sent-image", name: "red.png", mimeType: "image/png", sizeBytes: 3 },
+        ],
+      },
+      environmentId: threadRef.environmentId,
+      routeThreadRef: threadRef,
+      threadId: threadRef.threadId,
+      turnCount: 1,
+      restoreFiles: true,
+      restoreComposer: false,
+      checkpoint: undefined,
+      draftTarget: threadRef,
+      // Ignored without a composer restore: nothing is added to the composer.
+      composerHasPendingAttachments: true,
+      createAssetUrl: async () => {
+        throw new Error("No attachment download expected");
+      },
+      revertThreadCheckpoint: async ({ input }) => {
+        revertedTo = input.turnCount;
+        expect(input.restoreFiles).toBe(true);
+        appAtomRegistry.set(state, {
+          data: Option.some({
+            ...projection,
+            providerThreads: projection.providerThreads.map((providerThread) => ({
+              ...providerThread,
+              lastRunOrdinal: 1,
+            })),
+            runs: projection.runs.map((run) =>
+              run.ordinal > 1 ? { ...run, status: "rolled_back" as const } : run,
+            ),
+          }),
+        });
+        return AsyncResult.success(undefined);
+      },
+    });
+
+    expect(result).toEqual({ error: null, prompt: "" });
+    expect(revertedTo).toBe(1);
+    expect(prepared).not.toHaveBeenCalled();
+    expect(useComposerDraftStore.getState().getComposerDraft(threadRef)).toMatchObject({
+      prompt: "My unsent draft",
+      images: [],
+    });
+  });
+
   it("restores the rewound message's inline image chip pointing at the restored image", async () => {
     const { state, projection } = projectionAtom();
     vi.spyOn(session, "readPreparedConnection").mockReturnValue({

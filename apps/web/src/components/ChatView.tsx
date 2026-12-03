@@ -36,6 +36,9 @@ import {
   reconcileOptimisticUserMessages,
 } from "./chat/optimisticUserMessages";
 import { useTimelineRewind } from "./chat/useTimelineRewind";
+import { useSentMessageActions, useSentMessageEditState } from "./chat/useSentMessageActions";
+import { sentMessageEditBannerItem } from "./chat/ComposerSentMessageEditBanner";
+import type { SentMessageAction } from "./chat/timelineRowContext";
 import { useThreadLifecycle } from "./chat/useThreadLifecycle";
 import { useRightPanelActions } from "./chat/useRightPanelActions";
 import { type TerminalLaunchContext, useChatTerminalActions } from "./chat/useChatTerminalActions";
@@ -665,7 +668,13 @@ export default function ChatView(props: ChatViewProps) {
     promptRef,
     composerRef,
   });
-  const composerDraftTarget = queuedRunEdit.draftTarget;
+  const sentMessageEditState = useSentMessageEditState({
+    routeThreadRef,
+    activeThreadId: serverThread !== null || draftThread !== null ? threadId : null,
+  });
+  const composerDraftTarget = sentMessageEditState.isEditing
+    ? sentMessageEditState.draftTarget
+    : queuedRunEdit.draftTarget;
   const reportedModelSelection = serverProjection
     ? deriveReportedModelSelection(serverProjection)
     : null;
@@ -3365,33 +3374,30 @@ export default function ChatView(props: ChatViewProps) {
   const openSideChatStable = useStableCallback(() => void sideChat.open());
   const openSurfaceInMainView = useOpenSurfaceInMainView(activeThreadRef);
   const sendSideChatStable = useStableCallback(sideChat.open);
-  const {
-    onConfirmRevertStable,
-    onEditInNewThreadStable,
-    onForkFromRunStable,
-    onRevertTimelineTurnStable,
-  } = useTimelineRewind({
-    environmentId,
-    routeThreadRef,
-    routeThreadKey,
-    currentRouteThreadKeyRef,
-    serverProjection,
-    activeThread,
-    timelineMessages,
-    phase,
-    isSendBusy,
-    isRevertingCheckpoint,
-    supportsConversationRollback,
-    activeEnvironmentUnavailable,
-    activeEnvironmentUnavailableLabel,
-    promptRef,
-    composerRef,
-    composerDraftTarget,
-    setThreadError,
-    hasEarlierHistory: serverThreadHistory.hasMoreHistory,
-    fileAttachmentsSupported: serverConfig?.environment.capabilities.fileAttachments !== undefined,
-    handleNewThread,
-  });
+  const { onEditInNewThreadStable, onForkFromRunStable, onRevertToTurnCountStable } =
+    useTimelineRewind({
+      environmentId,
+      routeThreadRef,
+      routeThreadKey,
+      currentRouteThreadKeyRef,
+      serverProjection,
+      activeThread,
+      timelineMessages,
+      phase,
+      isSendBusy,
+      isRevertingCheckpoint,
+      supportsConversationRollback,
+      activeEnvironmentUnavailable,
+      activeEnvironmentUnavailableLabel,
+      promptRef,
+      composerRef,
+      composerDraftTarget,
+      setThreadError,
+      hasEarlierHistory: serverThreadHistory.hasMoreHistory,
+      fileAttachmentsSupported:
+        serverConfig?.environment.capabilities.fileAttachments !== undefined,
+      handleNewThread,
+    });
   const onCopyTargetSelected = useCopyThreadToEnvironment({
     environmentId,
     environmentById,
@@ -3545,6 +3551,74 @@ export default function ChatView(props: ChatViewProps) {
   };
   const onWorktreeSetupWorkLocallyStable = useStableCallback(onWorktreeSetupWorkLocally);
   const onComposerSendStable = useStableCallback(onSend);
+  const sentMessageActions = useSentMessageActions({
+    environmentId,
+    routeThreadRef,
+    routeThreadKey,
+    currentRouteThreadKeyRef,
+    activeThread,
+    serverProjection,
+    worktreePath: activeThread?.worktreePath ?? null,
+    timelineMessages,
+    phase,
+    isSendBusy,
+    isRevertingCheckpoint,
+    supportsConversationRollback,
+    activeEnvironmentUnavailable,
+    activeEnvironmentUnavailableLabel,
+    threadDraftTarget: baseComposerDraftTarget,
+    composerRef,
+    setThreadError,
+    sentMessageEdit: sentMessageEditState,
+    queuedRunEdit,
+    interrupt: onInterruptStable,
+    send: () => onComposerSendStable(),
+    revertIntoComposer: onRevertToTurnCountStable,
+  });
+  // While a sent message is open for editing, sending replaces it instead of following it.
+  const onComposerSubmit = (...args: Parameters<typeof onSend>) => {
+    if (!sentMessageEditState.isEditing) return onComposerSendStable(...args);
+    args[0]?.preventDefault();
+    return sentMessageActions.submitEdit();
+  };
+  const onComposerSubmitStable = useStableCallback(onComposerSubmit);
+  const onSentMessageAction = (
+    action: SentMessageAction,
+    turnCount: number,
+    messageId: MessageId,
+  ) => {
+    if (action === "retry") void sentMessageActions.retry(turnCount, messageId);
+    else if (action === "undo") void sentMessageActions.undoSend(turnCount, messageId);
+    else sentMessageActions.requestRemove(turnCount, messageId);
+  };
+  const onSentMessageActionStable = useStableCallback(onSentMessageAction);
+  const onConfirmRemove = (turnCount: number, messageId: MessageId, restoreFiles: boolean) => {
+    void sentMessageActions.remove(turnCount, messageId, restoreFiles);
+  };
+  const onConfirmRemoveStable = useStableCallback(onConfirmRemove);
+  const editingSentMessage = sentMessageActions.editing;
+  const composerBannerItemsWithEdit =
+    editingSentMessage === null
+      ? composerBannerItems
+      : [
+          sentMessageEditBannerItem(
+            {
+              submitting: editingSentMessage.submitting,
+              restoreFiles: sentMessageActions.canRestoreFiles
+                ? editingSentMessage.restoreFiles
+                : null,
+              onRestoreFilesChange: sentMessageActions.setRestoreFiles,
+              onCancel: sentMessageActions.cancelEdit,
+            },
+            messages,
+          ),
+          ...composerBannerItems,
+        ];
+  const beginQueuedRunEdit = (request: Parameters<typeof queuedRunEdit.beginEdit>[0]) => {
+    if (sentMessageEditState.isEditing) sentMessageActions.cancelEdit();
+    queuedRunEdit.beginEdit(request);
+  };
+  const beginQueuedRunEditStable = useStableCallback(beginQueuedRunEdit);
   const sendPreviewAnnotation = (
     annotation: PreviewAnnotationPayload,
     image: ComposerImageAttachment | null,
@@ -3607,7 +3681,7 @@ export default function ChatView(props: ChatViewProps) {
             { openQuestionCount: pendingUserInputs.length },
             messages,
           )}
-          onEditQueuedRun={queuedRunEdit.beginEdit}
+          onEditQueuedRun={beginQueuedRunEditStable}
           onCancelEdit={queuedRunEdit.cancelEdit}
           timestampFormat={timestampFormat}
           onOpenThread={onOpenRelatedThreadStable}
@@ -4086,7 +4160,8 @@ export default function ChatView(props: ChatViewProps) {
                   supportsConversationRollback={supportsConversationRollback}
                   threadStartCheckpointAvailable={threadStartCheckpointAvailable}
                   availableRevertTurnCounts={availableRevertTurnCounts}
-                  onRevertToTurnCount={onRevertTimelineTurnStable}
+                  onRevertToTurnCount={sentMessageActions.beginEdit}
+                  onSentMessageAction={onSentMessageActionStable}
                   onUseArtifactTemplate={insertArtifactTemplateStable}
                   onSendAppMessage={sendAppMessageStable}
                   onSendSuggestedReply={sendSuggestedReplyStable}
@@ -4271,9 +4346,9 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
                                 bannerItems={
-                                  isDraftHeroState || composerBannerItems.length === 0
+                                  isDraftHeroState || composerBannerItemsWithEdit.length === 0
                                     ? EMPTY_COMPOSER_BANNER_ITEMS
-                                    : composerBannerItems
+                                    : composerBannerItemsWithEdit
                                 }
                                 progressStrip={isDraftHeroState ? null : progressStrip}
                                 resumeCompactionTokens={resumeCompactionTokens}
@@ -4339,7 +4414,7 @@ export default function ChatView(props: ChatViewProps) {
                                 onPageScrollKeyUp={onComposerPageScrollKeyUpStable}
                                 onPageScrollRelease={onComposerPageScrollReleaseStable}
                                 onCompactContext={onComposerCompactContextStable}
-                                onSend={onComposerSendStable}
+                                onSend={onComposerSubmitStable}
                                 onSteerNextQueuedMessage={steerNextQueuedMessageStable}
                                 captureDetachedSend={captureDetachedSend}
                                 onResume={onComposerResumeStable}
@@ -4678,7 +4753,7 @@ export default function ChatView(props: ChatViewProps) {
         taskFolderPath={activeThreadWorktreePath}
         projection={serverProjection}
         worktreePath={activeThread?.worktreePath ?? null}
-        onConfirm={onConfirmRevertStable}
+        onConfirm={onConfirmRemoveStable}
       />
       {embedded ? null : <LinkPullRequestDialogHost />}
       {embedded || backgroundThread ? null : <ThreadHandoffFollower shell={activeThreadShell} />}

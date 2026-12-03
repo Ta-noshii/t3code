@@ -29,6 +29,7 @@ import {
   deriveTimelineEntriesFromVisibleTurnItems,
   deriveTimelineEntriesFromVisibleTurnItemsWithState,
   deriveRevertTurnCountByUserMessageId,
+  deriveUnsettledMessageTurnCount,
   derivePhase,
   findLatestTaskList,
   findRevertCheckpoint,
@@ -414,6 +415,23 @@ describe("V2 session presentation", () => {
       expect(targets([1, 2], [checkpoint(1), checkpoint(2)], { unsettledRunId: runId(2) })).toEqual(
         { "user-1": 0 },
       );
+    });
+
+    it("finds the unsettled message's target from the run before it", () => {
+      const unsettled = (ordinals: ReadonlyArray<number>, unsettledOrdinal: number) =>
+        deriveUnsettledMessageTurnCount({
+          timelineEntries: ordinals.flatMap(turn),
+          checkpoints: [checkpoint(1), checkpoint(2)],
+          threadStartCheckpointAvailable: true,
+          unsettledRunId: runId(unsettledOrdinal),
+        });
+      // Run 3 has no checkpoint of its own yet; run 2's checkpoint is where it started.
+      expect(unsettled([1, 2, 3], 3)).toEqual({
+        messageId: MessageId.make("user-3"),
+        turnCount: 2,
+      });
+      expect(unsettled([1], 1)).toEqual({ messageId: MessageId.make("user-1"), turnCount: 0 });
+      expect(unsettled([1, 2], 7)).toBeNull();
     });
 
     it("hides edit for the first run after a history gap until its predecessor loads", () => {

@@ -46,6 +46,8 @@ export interface TurnItemSource {
   }) => Atom.Atom<AsyncResult.AsyncResult<CommandOutputView, unknown>>;
 }
 
+export type SentMessageAction = "retry" | "undo" | "remove";
+
 export interface TimelineRowSharedState {
   pendingApprovals: ReadonlyMap<RuntimeRequestId, PendingApproval>;
   respondingRequestIds: ReadonlyArray<RuntimeRequestId>;
@@ -66,7 +68,12 @@ export interface TimelineRowSharedState {
   skills: ReadonlyArray<ServerProviderSkill>;
   runs: ReadonlyArray<HandoffTimelineRun>;
   activeThreadEnvironmentId: EnvironmentId;
+  /** Opens a sent message for editing; sending the edit replaces it and everything after it. */
   onRevertToTurnCount: (targetTurnCount: number, messageId: MessageId) => void;
+  /** Absent hides retry, undo send and remove, as in read-only views. */
+  onSentMessageAction:
+    | ((action: SentMessageAction, targetTurnCount: number, messageId: MessageId) => void)
+    | undefined;
   onUseArtifactTemplate: (template: CodexArtifactTemplate) => void;
   onSendAppMessage: ((text: string) => Promise<void>) | undefined;
   /** Sends one of the agent's suggested replies as the next user message. */

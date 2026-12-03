@@ -47,7 +47,11 @@ import {
   MonitorUpIcon,
   Redo2Icon,
   PencilIcon,
+  EllipsisIcon,
+  RotateCcwIcon,
   SquarePenIcon,
+  Trash2Icon,
+  Undo2Icon,
   LinkIcon,
 } from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
@@ -104,6 +108,7 @@ import {
   userMessageFileLabel,
 } from "./TimelineUserMessageRow.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 
 // Drawn inside the media so dark screenshots keep an edge on the dark background.
 const MEDIA_EDGE_CLASS_NAME =
@@ -360,7 +365,6 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
     text.trim().split(/\r?\n/, 1)[0] ??
     "";
 
-  const revertTurnCount = row.revertTurnCount;
   const promptLink = promptLinkFor(text);
   // Find reads the DOM, so a folded prompt stays mounted but hidden while find is open.
   const bodyMounted = expanded || ctx.findActive;
@@ -422,9 +426,7 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
               alwaysVisible
             />
             <div className="flex items-center gap-0.5">
-              {typeof revertTurnCount === "number" && (
-                <RevertUserMessageButton turnCount={revertTurnCount} messageId={row.message.id} />
-              )}
+              <SentMessageActions row={row} />
               <MessageCopyButton text={text} variant="ghost" />
               {promptLink !== null && (
                 <MessageCopyButton
@@ -578,7 +580,6 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   );
   const isAnnotationScreenshot = (image: { readonly id: string }) =>
     annotationScreenshotIds.has(image.id);
-  const revertTurnCount = row.revertTurnCount;
   const attachmentReferences = collectComposerContextReferences(resolvedContext.text).flatMap(
     (occurrence) => {
       const record = asKnownContextRecord(resolvedContext.recordsById.get(occurrence.contextId));
@@ -934,9 +935,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         )}
       </SharedTooltipTrigger>
       <div className={cn("flex items-center gap-0.5", floatActions && "flex-wrap justify-end")}>
-        {typeof revertTurnCount === "number" && (
-          <RevertUserMessageButton turnCount={revertTurnCount} messageId={row.message.id} />
-        )}
+        <SentMessageActions row={row} />
         {row.projectedItem ? (
           <EditInNewThreadButton projectedItem={row.projectedItem} messageId={row.message.id} />
         ) : null}
@@ -1234,37 +1233,107 @@ function UserMessageIntentMarker({
   );
 }
 
-function RevertUserMessageButton({
-  turnCount,
-  messageId,
-}: {
-  turnCount: number;
-  messageId: MessageId;
-}) {
+/**
+ * Edit, undo send, retry and remove for a sent message. Edit and remove reach any message the
+ * thread can rewind to before; undo only the one whose run is still going, retry only the latest.
+ */
+function SentMessageActions({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const activity = use(TimelineRowActivityCtx);
   const gt = useGT();
-
+  const messageId = row.message.id;
+  const turnCount = row.revertTurnCount ?? row.undoTurnCount;
+  if (typeof turnCount !== "number") return null;
+  const onAction = ctx.onSentMessageAction;
+  const disabled = activity.isRevertingCheckpoint;
+  const canRetry =
+    onAction !== undefined &&
+    row.latestUserMessage === true &&
+    typeof row.revertTurnCount === "number" &&
+    !activity.isWorking;
   return (
-    <SharedTooltipTrigger
-      render={
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          disabled={activity.isRevertingCheckpoint || activity.isWorking}
-          onClick={() => ctx.onRevertToTurnCount(turnCount, messageId)}
-          aria-label={gt`Edit from here`}
-        />
-      }
-      label={
-        <>
-          <T>Edit from here</T>
-        </>
-      }
-    >
-      <PencilIcon className="size-3" />
-    </SharedTooltipTrigger>
+    <>
+      <SharedTooltipTrigger
+        render={
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            disabled={disabled}
+            onClick={() => ctx.onRevertToTurnCount(turnCount, messageId)}
+            aria-label={gt`Edit message`}
+          />
+        }
+        label={gt`Edit message`}
+      >
+        <PencilIcon className="size-3" />
+      </SharedTooltipTrigger>
+      {onAction !== undefined && typeof row.undoTurnCount === "number" ? (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => onAction("undo", turnCount, messageId)}
+              aria-label={gt`Undo send`}
+            />
+          }
+          label={gt`Stop and take this message back`}
+        >
+          <Undo2Icon className="size-3" />
+        </SharedTooltipTrigger>
+      ) : null}
+      {canRetry ? (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => onAction("retry", turnCount, messageId)}
+              aria-label={gt`Retry`}
+            />
+          }
+          label={gt`Send this message again in place of its answer`}
+        >
+          <RotateCcwIcon className="size-3" />
+        </SharedTooltipTrigger>
+      ) : null}
+      {onAction === undefined ? null : (
+        <Menu>
+          <SharedTooltipTrigger
+            render={
+              <MenuTrigger
+                disabled={disabled}
+                render={
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    aria-label={gt`More message actions`}
+                  />
+                }
+              />
+            }
+            label={gt`More message actions`}
+          >
+            <EllipsisIcon className="size-3" />
+          </SharedTooltipTrigger>
+          <MenuPopup side="top" align="end" width="content">
+            <MenuItem
+              variant="destructive"
+              onClick={() => onAction("remove", turnCount, messageId)}
+            >
+              <Trash2Icon />
+              <T>Remove from here</T>
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      )}
+    </>
   );
 }
 

@@ -162,11 +162,6 @@ export async function startFanoutThread(input: {
   }
 }
 
-/**
- * Reverts the thread to before `message` and puts that message's text and
- * attachments back in the composer draft. Returns the restored prompt, or the
- * error to show; on error the draft is untouched.
- */
 /** Puts a message's downloaded attachments back into a composer, images as previews. */
 export function addRestoredComposerAttachments(
   target: ScopedThreadRef | DraftId,
@@ -194,6 +189,111 @@ export function addRestoredComposerAttachments(
   store.addFiles(target, restoredFiles, { allowDuplicates: true });
 }
 
+/**
+ * Appends a sent message's text, mentions and downloaded attachments to a composer draft, with
+ * the text's attachment chips pointing at the restored copies. Returns the draft's new prompt.
+ */
+export function restoreMessageIntoDraft(
+  message: ChatMessage,
+  files: ReadonlyArray<File>,
+  draftTarget: ScopedThreadRef | DraftId,
+): string {
+  const store = useComposerDraftStore.getState();
+  const images: ComposerImageAttachment[] = [];
+  const restoredFiles: ComposerFileAttachment[] = [];
+  const chipsByAttachmentId = new Map<string, string>();
+  files.forEach((file, index) => {
+    const attachment = {
+      id: randomUUID(),
+      name: file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      file,
+    };
+    const original = message.attachments?.[index];
+    let reference;
+    if (original?.type === "image") {
+      const image = {
+        ...attachment,
+        type: "image" as const,
+        previewUrl: URL.createObjectURL(file),
+      };
+      images.push(image);
+      reference = imageContextReference(image);
+    } else {
+      const restoredFile = { ...attachment, type: "file" as const };
+      restoredFiles.push(restoredFile);
+      reference = fileContextReference(restoredFile);
+    }
+    if (original) chipsByAttachmentId.set(original.id, formatInlineContextReference(reference));
+  });
+  // The sent text names attachments by their old chip ids; point those chips at the copies.
+  const attachmentChips = new Map(
+    (message.context?.records ?? []).flatMap((record) => {
+      const chip =
+        (record.kind === "image" || record.kind === "file") && "attachmentId" in record
+          ? chipsByAttachmentId.get(record.attachmentId)
+          : undefined;
+      return chip === undefined ? [] : [[record.contextId, chip] as const];
+    }),
+  );
+  const currentPrompt = store.getComposerDraft(draftTarget)?.prompt ?? "";
+  const { prompt: restoredPrompt, mentions } = recallComposerMessage(message, attachmentChips);
+  const nextPrompt =
+    restoredPrompt.length === 0
+      ? currentPrompt
+      : currentPrompt.length > 0
+        ? `${currentPrompt}\n\n${restoredPrompt}`
+        : restoredPrompt;
+  store.setPrompt(draftTarget, nextPrompt);
+  // The restored prompt already carries the chips; these add only their records.
+  store.addThreadContexts(draftTarget, mentions.threadContexts, { appendReference: false });
+  store.addEnvironmentContexts(draftTarget, mentions.environmentContexts, {
+    appendReference: false,
+  });
+  store.addImages(draftTarget, images, { allowDuplicates: true });
+  store.addFiles(draftTarget, restoredFiles, { allowDuplicates: true });
+  return nextPrompt;
+}
+
+/**
+ * Downloads a sent message's attachments so they can go back into a composer. Rejects when the
+ * draft has no room for them.
+ */
+export async function prepareMessageForDraft(input: {
+  readonly message: ChatMessage;
+  readonly environmentId: EnvironmentId;
+  readonly draftTarget: ScopedThreadRef | DraftId;
+  readonly createAssetUrl: Parameters<
+    typeof prepareRevertedMessageAttachments
+  >[0]["createAssetUrl"];
+}): Promise<File[]> {
+  const connection = readPreparedConnection(input.environmentId);
+  if (!connection) throw new Error(m(msg("The environment is not connected.")));
+  const files = await prepareRevertedMessageAttachments({
+    message: input.message,
+    environmentId: input.environmentId,
+    httpBaseUrl: connection.httpBaseUrl,
+    createAssetUrl: input.createAssetUrl,
+  });
+  const draft = useComposerDraftStore.getState().getComposerDraft(input.draftTarget);
+  if (
+    (draft?.images.length ?? 0) + (draft?.files.length ?? 0) + files.length >
+    PROVIDER_SEND_TURN_MAX_ATTACHMENTS
+  ) {
+    throw new Error(
+      m(msg("Make room for this message's attachments in the composer before rewinding.")),
+    );
+  }
+  return files;
+}
+
+/**
+ * Reverts the thread to before `message`. With `restoreComposer` (the default) that message's
+ * text and attachments are appended to the composer draft and the new prompt is returned;
+ * without it the draft is left alone. Returns the error to show instead; on error the draft is
+ * untouched.
+ */
 export async function rewindToMessage(input: {
   readonly message: ChatMessage;
   readonly environmentId: EnvironmentId;
@@ -201,6 +301,7 @@ export async function rewindToMessage(input: {
   readonly threadId: ThreadId;
   readonly turnCount: number;
   readonly restoreFiles: boolean;
+  readonly restoreComposer?: boolean;
   readonly checkpoint: ReturnType<typeof findRevertCheckpoint>;
   readonly draftTarget: ScopedThreadRef | DraftId;
   readonly composerHasPendingAttachments: boolean;
@@ -223,28 +324,19 @@ export async function rewindToMessage(input: {
   | { readonly error: null; readonly prompt: string }
 > {
   const { message, environmentId, draftTarget } = input;
+  const restoreComposer = input.restoreComposer !== false;
   try {
-    if (input.composerHasPendingAttachments) {
+    if (restoreComposer && input.composerHasPendingAttachments) {
       throw new Error(m(msg("Wait for attachments to finish preparing before rewinding.")));
     }
-    const connection = readPreparedConnection(environmentId);
-    if (!connection) throw new Error(m(msg("The environment is not connected.")));
-    const files = await prepareRevertedMessageAttachments({
-      message,
-      environmentId,
-      httpBaseUrl: connection.httpBaseUrl,
-      createAssetUrl: input.createAssetUrl,
-    });
-    const store = useComposerDraftStore.getState();
-    const draft = store.getComposerDraft(draftTarget);
-    if (
-      (draft?.images.length ?? 0) + (draft?.files.length ?? 0) + files.length >
-      PROVIDER_SEND_TURN_MAX_ATTACHMENTS
-    ) {
-      throw new Error(
-        m(msg("Make room for this message's attachments in the composer before rewinding.")),
-      );
-    }
+    const files = restoreComposer
+      ? await prepareMessageForDraft({
+          message,
+          environmentId,
+          draftTarget,
+          createAssetUrl: input.createAssetUrl,
+        })
+      : [];
     const commandId = CommandId.make(randomUUID());
     const unrestored = await waitForRevertedMessage(
       input.routeThreadRef,
@@ -281,61 +373,8 @@ export async function rewindToMessage(input: {
         ),
       });
     }
-    const images: ComposerImageAttachment[] = [];
-    const restoredFiles: ComposerFileAttachment[] = [];
-    const chipsByAttachmentId = new Map<string, string>();
-    files.forEach((file, index) => {
-      const attachment = {
-        id: randomUUID(),
-        name: file.name,
-        mimeType: file.type,
-        sizeBytes: file.size,
-        file,
-      };
-      const original = message.attachments?.[index];
-      let reference;
-      if (original?.type === "image") {
-        const image = {
-          ...attachment,
-          type: "image" as const,
-          previewUrl: URL.createObjectURL(file),
-        };
-        images.push(image);
-        reference = imageContextReference(image);
-      } else {
-        const restoredFile = { ...attachment, type: "file" as const };
-        restoredFiles.push(restoredFile);
-        reference = fileContextReference(restoredFile);
-      }
-      if (original) chipsByAttachmentId.set(original.id, formatInlineContextReference(reference));
-    });
-    // The sent text names attachments by their old chip ids; point those chips at the copies.
-    const attachmentChips = new Map(
-      (message.context?.records ?? []).flatMap((record) => {
-        const chip =
-          (record.kind === "image" || record.kind === "file") && "attachmentId" in record
-            ? chipsByAttachmentId.get(record.attachmentId)
-            : undefined;
-        return chip === undefined ? [] : [[record.contextId, chip] as const];
-      }),
-    );
-    const currentPrompt = store.getComposerDraft(draftTarget)?.prompt ?? "";
-    const { prompt: restoredPrompt, mentions } = recallComposerMessage(message, attachmentChips);
-    const nextPrompt =
-      restoredPrompt.length === 0
-        ? currentPrompt
-        : currentPrompt.length > 0
-          ? `${currentPrompt}\n\n${restoredPrompt}`
-          : restoredPrompt;
-    store.setPrompt(draftTarget, nextPrompt);
-    // The restored prompt already carries the chips; these add only their records.
-    store.addThreadContexts(draftTarget, mentions.threadContexts, { appendReference: false });
-    store.addEnvironmentContexts(draftTarget, mentions.environmentContexts, {
-      appendReference: false,
-    });
-    store.addImages(draftTarget, images, { allowDuplicates: true });
-    store.addFiles(draftTarget, restoredFiles, { allowDuplicates: true });
-    return { error: null, prompt: nextPrompt };
+    if (!restoreComposer) return { error: null, prompt: "" };
+    return { error: null, prompt: restoreMessageIntoDraft(message, files, draftTarget) };
   } catch (error) {
     return {
       error: error instanceof Error ? error.message : m(msg("Failed to revert thread state.")),

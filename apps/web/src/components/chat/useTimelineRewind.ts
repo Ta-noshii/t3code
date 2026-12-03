@@ -33,7 +33,6 @@ import { useComposerDraftStore } from "../../composerDraftStore";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { waitForThreadShell } from "../../state/entities";
-import { openRevertConfirm } from "./ChatOverlayHosts";
 import { assetEnvironment } from "../../state/assets";
 import { readEnvironmentScope, readPreparedConnection } from "../../state/session";
 import type { useNewThreadHandler } from "../../hooks/useHandleNewThread";
@@ -69,7 +68,7 @@ interface TimelineRewindInput {
 
 /**
  * Going back in a thread's timeline: reverting to an earlier turn (restoring that message into
- * the composer) and forking a new thread from a run.
+ * the composer, as undoing a send does) and forking a new thread from a run.
  */
 export function useTimelineRewind(input: TimelineRewindInput) {
   const {
@@ -111,7 +110,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
   const onRevertToTurnCount = async (
     turnCount: number,
     messageId: MessageId,
-    restoreFiles?: boolean,
+    restoreFiles: boolean,
   ) => {
     const localApi = readLocalApi();
     if (
@@ -151,11 +150,6 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       );
       return;
     }
-    if (restoreFiles === undefined) {
-      openRevertConfirm(routeThreadKey, { turnCount, messageId });
-      return;
-    }
-
     useComposerDraftStore.setState((store) => ({
       rewindingThreadKeys: new Set(store.rewindingThreadKeys).add(routeThreadKey),
     }));
@@ -193,10 +187,6 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     }
   };
   const onRevertToTurnCountStable = useStableCallback(onRevertToTurnCount);
-  const onConfirmRevert = (turnCount: number, messageId: MessageId, restoreFiles: boolean) => {
-    void onRevertToTurnCount(turnCount, messageId, restoreFiles);
-  };
-  const onConfirmRevertStable = useStableCallback(onConfirmRevert);
 
   const onForkFromRun = async (input: {
     readonly sourceThreadId: ThreadId;
@@ -361,14 +351,9 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     }
   };
   const onEditInNewThreadStable = useStableCallback(onEditInNewThread);
-  const onRevertTimelineTurn = (targetTurnCount: number, messageId: MessageId) => {
-    void onRevertToTurnCountStable(targetTurnCount, messageId);
-  };
-  const onRevertTimelineTurnStable = useStableCallback(onRevertTimelineTurn);
   return {
-    onConfirmRevertStable,
     onEditInNewThreadStable,
     onForkFromRunStable,
-    onRevertTimelineTurnStable,
+    onRevertToTurnCountStable,
   };
 }

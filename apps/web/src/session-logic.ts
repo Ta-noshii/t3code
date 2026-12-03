@@ -1210,6 +1210,24 @@ export function deriveRevertTurnCountByUserMessageId(input: {
   return byUserMessageId;
 }
 
+/**
+ * The revert target of the user message whose run is still unsettled. It is already known: the
+ * target comes from the checkpoint of the run before it.
+ */
+export function deriveUnsettledMessageTurnCount(
+  input: Parameters<typeof deriveRevertTurnCountByUserMessageId>[0] & {
+    readonly unsettledRunId: RunId;
+  },
+): { readonly messageId: ChatMessage["id"]; readonly turnCount: number } | null {
+  const all = deriveRevertTurnCountByUserMessageId({ ...input, unsettledRunId: null });
+  for (const entry of input.timelineEntries) {
+    if (entry.kind !== "message" || entry.message.runId !== input.unsettledRunId) continue;
+    const turnCount = all.get(entry.message.id);
+    if (turnCount !== undefined) return { messageId: entry.message.id, turnCount };
+  }
+  return null;
+}
+
 // A missing or failed snapshot (no git, a side chat, a capture error) still pins a
 // conversation position; only restoring files needs a ready one.
 function isRewindableCheckpoint(checkpoint: Pick<OrchestrationV2Checkpoint, "status">) {
