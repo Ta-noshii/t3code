@@ -48,15 +48,13 @@ function useStatusLabel() {
   return (status: PinboardWorkStatus) => {
     switch (status) {
       case "in_progress":
-        return gt("In progress", { $context: "status of a work card on the board" });
+        return gt({ context: "status of a work card on the board" })`In progress`;
       case "blocked":
-        return gt("Blocked", { $context: "status of a work card on the board" });
+        return gt({ context: "status of a work card on the board" })`Blocked`;
       case "done":
-        return gt("Not released", {
-          $context: "status of a work card: finished but not shipped yet",
-        });
+        return gt({ context: "status of a work card: finished but not shipped yet" })`Not released`;
       case "released":
-        return gt("Released", { $context: "status of a work card on the board" });
+        return gt({ context: "status of a work card on the board" })`Released`;
     }
   };
 }
@@ -110,7 +108,7 @@ export function BoardCard({
                   render={<button type="button" />}
                   variant={STATUS_VARIANT[status]}
                   className="mt-0.5 cursor-pointer"
-                  aria-label={gt("Status: {status}", { status: statusLabel(status) })}
+                  aria-label={gt`Status: ${{ status: statusLabel(status) }}`}
                 />
               }
             >
@@ -134,12 +132,12 @@ export function BoardCard({
         </span>
         {card.thread ? (
           <SharedTooltipTrigger
-            label={gt("Open the thread that posted this")}
+            label={gt`Open the thread that posted this`}
             render={
               <Button
                 size="icon-xs"
                 variant="ghost-muted"
-                aria-label={gt("Open the thread that posted this")}
+                aria-label={gt`Open the thread that posted this`}
                 render={
                   <Link
                     to="/$environmentId/$threadId"
@@ -161,7 +159,7 @@ export function BoardCard({
               <Button
                 size="icon-xs"
                 variant="ghost-muted"
-                aria-label={gt("Card actions for {title}", { title: card.title })}
+                aria-label={gt`Card actions for ${{ title: card.title }}`}
               />
             }
           >
@@ -228,7 +226,7 @@ export function BoardCard({
           }}
         >
           <Textarea
-            aria-label={gt("Note")}
+            aria-label={gt`Note`}
             value={noteDraft}
             maxLength={PINBOARD_NOTE_MAX_LENGTH}
             rows={3}
@@ -297,8 +295,8 @@ export function BoardCard({
         >
           <Input
             size="sm"
-            aria-label={gt("New item")}
-            placeholder={gt("New item")}
+            aria-label={gt`New item`}
+            placeholder={gt`New item`}
             value={itemDraft}
             maxLength={PINBOARD_ITEM_MAX_LENGTH}
             autoFocus

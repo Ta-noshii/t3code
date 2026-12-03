@@ -35,16 +35,13 @@ export function SettingsUserStatusRouteScreen() {
     setDraft(null);
     setResult(
       saved.value.saved < saved.value.total
-        ? gt("Saved on {saved} of {total} servers. The others get it when they reconnect.", {
-            saved: saved.value.saved,
-            total: saved.value.total,
-          })
-        : gt("Saved."),
+        ? gt`Saved on ${{ saved: saved.value.saved }} of ${{ total: saved.value.total }} servers. The others get it when they reconnect.`
+        : gt`Saved.`,
     );
   };
 
   return (
-    <SettingsScreen title={gt("Your status")}>
+    <SettingsScreen title={gt`Your status`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
@@ -56,7 +53,7 @@ export function SettingsUserStatusRouteScreen() {
         <SettingsSection>
           <SettingsSwitchRow
             icon="person.crop.circle"
-            label={gt("Available for replies")}
+            label={gt`Available for replies`}
             value={available}
             disabled={!canSave}
             onValueChange={(next) => {
@@ -69,7 +66,7 @@ export function SettingsUserStatusRouteScreen() {
               <T>Note for agents</T>
             </Text>
             <TextInput
-              accessibilityLabel={gt("Note for agents")}
+              accessibilityLabel={gt`Note for agents`}
               value={message}
               onChangeText={(next) => {
                 setResult(null);
@@ -79,7 +76,7 @@ export function SettingsUserStatusRouteScreen() {
               multiline
               maxLength={USER_STATUS_MAX_LENGTH}
               textAlignVertical="top"
-              placeholder={gt("I'm asleep. Keep working as far as you can.")}
+              placeholder={gt`I'm asleep. Keep working as far as you can.`}
               placeholderTextColorClassName="accent-foreground-muted"
               className="min-h-20 font-sans text-base text-foreground"
             />
@@ -97,7 +94,7 @@ export function SettingsUserStatusRouteScreen() {
         </Text>
         {result ? <Text className="px-1 text-sm text-foreground">{result}</Text> : null}
         <Button
-          label={gt("Save")}
+          label={gt`Save`}
           loading={saving}
           disabled={!canSave || saving || draft === null}
           onPress={() => void handleSave()}

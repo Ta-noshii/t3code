@@ -119,12 +119,12 @@ function SubagentTreeRows(props: {
           )}
           <span className="min-w-0 flex-1 truncate">{title}</span>
           {working ? (
-            <Spinner size="xs" aria-label={gt("Working")} />
+            <Spinner size="xs" aria-label={gt`Working`} />
           ) : waiting ? (
-            <HourglassIcon aria-label={gt("Waiting")} className="size-3 text-muted-foreground" />
+            <HourglassIcon aria-label={gt`Waiting`} className="size-3 text-muted-foreground" />
           ) : failed ? (
             <CircleAlertIcon
-              aria-label={gt("Failed")}
+              aria-label={gt`Failed`}
               className="size-3 text-destructive-foreground"
             />
           ) : null}
@@ -187,7 +187,7 @@ function SubagentTree(props: {
   // The counts can lead the family query by a moment; show nothing until it catches up.
   if (nodes.length === 0) return null;
   return (
-    <ul aria-label={gt("Subagents")}>
+    <ul aria-label={gt`Subagents`}>
       <SubagentTreeRows
         nodes={nodes}
         guides={[]}
