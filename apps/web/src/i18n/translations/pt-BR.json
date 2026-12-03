@@ -22406,5 +22406,9 @@
     ["count", "plural", { "one": [["count"], " mensagem"], "other": [["count"], " mensagens"] }]
   ],
   "50286ab26881d018": "Thread: sua mensagem anterior",
-  "b2bf3662f1e7442d": "Thread: sua próxima mensagem"
+  "b2bf3662f1e7442d": "Thread: sua próxima mensagem",
+  "226a0474063357ff": "Horário das mensagens para agentes",
+  "19a1be0f6fe8e817": "Redefinir horário das mensagens para agentes para o padrão",
+  "c4705c79ba828590": "Começa cada mensagem que um agente recebe com o horário em que foi enviada, no fuso horário desta máquina, para que o agente saiba quanto tempo passou. As mensagens são exibidas e salvas exatamente como foram escritas.",
+  "9fe89850ce180a1e": "carimbo de data hora relógio fuso horário enviado entregue fila prompt agente contexto timestamp"
 }

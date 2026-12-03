@@ -631,6 +631,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.keepAwakeWhileAgentsWork !== DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork
       ? [gt`Keep awake while agents work`]
       : []),
+    ...(settings.messageTimestampsForAgents !== DEFAULT_UNIFIED_SETTINGS.messageTimestampsForAgents
+      ? [gt`Message times for agents`]
+      : []),
     ...(settings.defaultThreadEnvMode !== DEFAULT_UNIFIED_SETTINGS.defaultThreadEnvMode
       ? [gt`New thread mode`]
       : []),
@@ -761,6 +764,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       continueThreadsAfterServerUpdate: DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate,
       backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
       keepAwakeWhileAgentsWork: DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork,
+      messageTimestampsForAgents: DEFAULT_UNIFIED_SETTINGS.messageTimestampsForAgents,
       backgroundActivityProfile: DEFAULT_UNIFIED_SETTINGS.backgroundActivityProfile,
       automaticGitFetchInterval: DEFAULT_UNIFIED_SETTINGS.automaticGitFetchInterval,
       providerHealthRefreshInterval: DEFAULT_UNIFIED_SETTINGS.providerHealthRefreshInterval,
@@ -2280,7 +2284,11 @@ export function ThreadsSettingsPanel() {
           }
         />
         <AdvancedSettings
-          targetIds={[setting("thread-title-instructions").id, setting("response-streaming").id]}
+          targetIds={[
+            setting("thread-title-instructions").id,
+            setting("response-streaming").id,
+            setting("message-timestamps-for-agents").id,
+          ]}
         >
           <ThreadTitleInstructionsSettings />
           <SettingsRow
@@ -2333,6 +2341,36 @@ export function ThreadsSettingsPanel() {
                   </SelectItem>
                 </SelectPopup>
               </Select>
+            }
+          />
+          <SettingsRow
+            serverScoped
+            settingKeys={["messageTimestampsForAgents"]}
+            {...setting("message-timestamps-for-agents")}
+            description={gt`Start each message an agent receives with the time it was sent, in this machine's time zone, so the agent can tell how much time has passed. Messages are shown and saved exactly as written.`}
+            resetAction={
+              settings.messageTimestampsForAgents !==
+              DEFAULT_UNIFIED_SETTINGS.messageTimestampsForAgents ? (
+                <SettingResetButton
+                  ariaLabel={gt`Reset message times for agents to default`}
+                  onClick={() =>
+                    updateSettings({
+                      messageTimestampsForAgents:
+                        DEFAULT_UNIFIED_SETTINGS.messageTimestampsForAgents,
+                    })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <ScopedSwitch
+                settingKeys={["messageTimestampsForAgents"]}
+                checked={settings.messageTimestampsForAgents}
+                onCheckedChange={(checked) =>
+                  updateSettings({ messageTimestampsForAgents: Boolean(checked) })
+                }
+                aria-label={gt`Message times for agents`}
+              />
             }
           />
         </AdvancedSettings>

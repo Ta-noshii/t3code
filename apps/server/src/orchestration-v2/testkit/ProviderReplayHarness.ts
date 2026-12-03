@@ -213,6 +213,7 @@ export function runOrchestratorV2ProviderReplayScenario<
     readonly runContinuationWorker?: boolean;
     readonly recoverOnStartup?: boolean;
     readonly continueThreadsAfterServerUpdate?: boolean;
+    readonly messageTimestampsForAgents?: boolean;
     readonly managedPolicy?: ManagedPolicyDocument;
     readonly providerInstances?: Partial<
       ProviderInstanceRegistry.ProviderInstanceRegistry["Service"]
@@ -259,6 +260,7 @@ export function layerProviderReplay<Transcript extends ProviderReplayTranscript,
     readonly runContinuationWorker?: boolean;
     readonly recoverOnStartup?: boolean;
     readonly continueThreadsAfterServerUpdate?: boolean;
+    readonly messageTimestampsForAgents?: boolean;
     readonly managedPolicy?: ManagedPolicyDocument;
     readonly replayGate?: ProviderReplayGate;
     readonly providerInstances?: Partial<
@@ -296,6 +298,7 @@ export function layerWithRegistry<Error>(
     readonly runContinuationWorker?: boolean;
     readonly recoverOnStartup?: boolean;
     readonly continueThreadsAfterServerUpdate?: boolean;
+    readonly messageTimestampsForAgents?: boolean;
     /** Lets a test hold a projection read open to order concurrent dispatches. */
     readonly wrapProjectionStore?: (
       store: ProjectionStore.ProjectionStoreV2Shape,
@@ -356,6 +359,8 @@ export function layerWithRegistry<Error>(
       ServerSettings.layerTest(
         {
           responseStreamingMode: "turn",
+          // Off unless a test asks: stamps follow the clock, and fixtures compare provider input.
+          messageTimestampsForAgents: options.messageTimestampsForAgents ?? false,
           ...(options.continueThreadsAfterServerUpdate === undefined
             ? {}
             : { continueThreadsAfterServerUpdate: options.continueThreadsAfterServerUpdate }),
@@ -510,6 +515,7 @@ export function layerWithRegistry<Error>(
         McpAppModelContext.layerEmpty,
         layerStores,
         layerProviderSessionManagerProvided,
+        layerServerSettings,
       ),
     ),
   );

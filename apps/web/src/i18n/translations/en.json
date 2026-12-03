@@ -22102,5 +22102,9 @@
     ["count", "plural", { "one": [["count"], " message"], "other": [["count"], " messages"] }]
   ],
   "50286ab26881d018": "Thread: Your Previous Message",
-  "b2bf3662f1e7442d": "Thread: Your Next Message"
+  "b2bf3662f1e7442d": "Thread: Your Next Message",
+  "226a0474063357ff": "Message times for agents",
+  "19a1be0f6fe8e817": "Reset message times for agents to default",
+  "c4705c79ba828590": "Start each message an agent receives with the time it was sent, in this machine's time zone, so the agent can tell how much time has passed. Messages are shown and saved exactly as written.",
+  "9fe89850ce180a1e": "timestamp date clock time zone sent delivered queued prompt agent context"
 }

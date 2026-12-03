@@ -26,6 +26,8 @@ import * as Stream from "effect/Stream";
 
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import { formatMessageTimestamp } from "./messageTimestamp.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -333,6 +335,7 @@ it.effect(
             layerSessionManager,
             Layer.mock(EventSink.EventSinkV2)({}),
             McpAppModelContext.layerEmpty,
+            ServerSettings.layerTest(),
           ),
         ),
       );
@@ -384,7 +387,7 @@ it.effect(
     }),
 );
 
-it.effect("steers a running turn with its sender and the thread's MCP app model context", () =>
+it.effect("steers a running turn with its time, sender and MCP app model context", () =>
   Effect.gen(function* () {
     const now = yield* DateTime.now;
     const threadId = ThreadId.make("thread:steer-app-context");
@@ -397,7 +400,13 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
       providerInstanceId,
       providerSessionId: sessionId,
     } as OrchestrationV2ProviderThread;
-    const projection = makeProjection({ now, threadId, providerThread, providerTurnId, attemptId });
+    const projection = makeProjection({
+      now,
+      threadId,
+      providerThread,
+      providerTurnId,
+      attemptId,
+    });
     const steered: Array<ProviderAdapter.ProviderAdapterV2SteerInput> = [];
     const runtime = {
       instanceId: providerInstanceId,
@@ -421,6 +430,7 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
                 createdBy: "agent",
                 creationSource: "mcp",
                 senderThreadId: ThreadId.make("thread:steer-sender"),
+                createdAt: now,
               } as unknown as NonNullable<
                 ProjectionStore.ProjectionProviderControlContext["message"]
               >,
@@ -433,6 +443,7 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
           ),
           layerSessions(sessionId, runtime),
           Layer.mock(EventSink.EventSinkV2)({}),
+          ServerSettings.layerTest(),
           Layer.mock(McpAppModelContext.McpAppModelContext)({
             forThread: () =>
               Effect.succeed([
@@ -463,7 +474,7 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
     assert.equal(steered.length, 1);
     assert.equal(
       steered[0]!.message.text,
-      '[T3 Code: the agent in T3 thread "thread:steer-sender" sent this message, not the user.]\n\nWhat did the app report?',
+      `[${formatMessageTimestamp(now)}] [T3 Code: the agent in T3 thread "thread:steer-sender" sent this message, not the user.]\n\nWhat did the app report?`,
     );
     assert.deepEqual("appContext" in steered[0]! ? steered[0].appContext : undefined, [
       {

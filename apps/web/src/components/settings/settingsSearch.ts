@@ -809,6 +809,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("output token paragraph buffered wait turn legacy")],
   },
   {
+    id: "message-timestamps-for-agents",
+    title: msg("Message times for agents"),
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    searchTerms: [msg("timestamp date clock time zone sent delivered queued prompt agent context")],
+  },
+  {
     id: "hide-whitespace-changes",
     title: msg("Hide whitespace changes"),
     to: "/settings/diffs",

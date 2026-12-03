@@ -24009,5 +24009,9 @@
     ]
   ],
   "50286ab26881d018": "Wątek: Twoja poprzednia wiadomość",
-  "b2bf3662f1e7442d": "Wątek: Twoja następna wiadomość"
+  "b2bf3662f1e7442d": "Wątek: Twoja następna wiadomość",
+  "226a0474063357ff": "Czas wiadomości dla agentów",
+  "19a1be0f6fe8e817": "Zresetuj czas wiadomości dla agentów do domyślnego",
+  "c4705c79ba828590": "Każda wiadomość, którą otrzymuje agent, zaczyna się od czasu jej wysłania w strefie czasowej tego komputera, aby agent wiedział, ile czasu minęło. Wiadomości są wyświetlane i zapisywane dokładnie tak, jak zostały napisane.",
+  "9fe89850ce180a1e": "znacznik czasu data godzina zegar strefa czasowa wysłano dostarczono kolejka prompt agent kontekst timestamp"
 }
