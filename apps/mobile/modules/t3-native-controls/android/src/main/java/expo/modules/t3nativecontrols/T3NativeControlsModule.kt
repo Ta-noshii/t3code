@@ -79,6 +79,36 @@ class T3NativeControlsModule : Module() {
       }
     }
 
+    Events("onMediaTransferProgress")
+
+    OnCreate {
+      T3MediaTransferService.emitter = { sendEvent("onMediaTransferProgress", it) }
+    }
+
+    OnDestroy {
+      T3MediaTransferService.emitter = null
+    }
+
+    AsyncFunction("startMediaTransfer") {
+        id: String,
+        source: String,
+        destination: String,
+        name: String,
+        mimeType: String,
+        labels: Map<String, String>,
+        promise: Promise ->
+      val context = appContext.reactContext ?: error("The app is not active.")
+      T3MediaTransferService.start(context, id, source, destination, name, mimeType, labels, promise)
+    }
+
+    Function("cancelMediaTransfer") { id: String ->
+      T3MediaTransferService.cancel(id)
+    }
+
+    Function("dismissMediaTransfer") { id: String ->
+      appContext.reactContext?.let { T3MediaTransferService.dismiss(it, id) }
+    }
+
     OnActivityResult { _, (requestCode) ->
       if (requestCode == 7343) {
         filePreviewPromise?.resolve(null)

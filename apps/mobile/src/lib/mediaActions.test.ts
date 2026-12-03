@@ -17,6 +17,11 @@ const state = vi.hoisted(() => ({
   shareDraft: vi.fn(),
   navigate: vi.fn(),
   copy: vi.fn(),
+  background: false,
+  nativeTransfer: vi.fn(),
+  dismissTransfer: vi.fn(),
+  downloadTarget: vi.fn(),
+  haptic: vi.fn(),
 }));
 
 vi.mock("react", () => ({
@@ -59,24 +64,34 @@ vi.mock("../state/atom-registry", () => ({
   },
 }));
 vi.mock("./attachmentDownload", () => ({
+  createAttachmentDownloadTarget: state.downloadTarget,
   downloadAndShareAttachment: state.download,
   downloadAttachmentForPreview: state.downloadPreview,
   shareLocalAttachment: state.shareLocal,
 }));
 vi.mock("./saveImageToLibrary", () => ({
   canSaveImageToLibrary: (mimeType: string) => mimeType === "image/png",
+  canSaveVideoToLibrary: (mimeType: string) => mimeType === "video/mp4",
   saveImageToLibrary: state.saveImage,
 }));
 vi.mock("expo-haptics", () => ({
-  notificationAsync: async () => {},
+  notificationAsync: async () => state.haptic(),
   NotificationFeedbackType: { Success: "success" },
 }));
+vi.mock("./mediaTransferNative", () => ({
+  backgroundTransfersAvailable: () => state.background,
+  runNativeMediaTransfer: state.nativeTransfer,
+  dismissMediaTransferNotification: state.dismissTransfer,
+  requestTransferNotificationPermission: async () => {},
+}));
+vi.mock("./appState", () => ({ isAppActive: () => true, subscribeAppActive: () => () => {} }));
 vi.mock("./copyTextWithHaptic", () => ({ copyTextWithHaptic: state.copy }));
 vi.mock("./localAttachmentPreview", () => ({
   loadLocalAttachmentPreview: async () => ({ share: state.shareDraft, dispose: vi.fn() }),
 }));
 
 import { useMediaActions } from "../state/mediaActions";
+import { cancelMediaTransfer, closeMediaTransfer, getMediaTransfer } from "./mediaTransfer";
 import type { MediaActionsSource } from "./mediaActionsSource";
 
 const environmentId = EnvironmentId.make("media-environment");
@@ -113,6 +128,13 @@ beforeEach(() => {
   state.shareDraft.mockReset().mockResolvedValue(undefined);
   state.navigate.mockReset();
   state.copy.mockReset();
+  state.background = false;
+  state.nativeTransfer.mockReset();
+  state.dismissTransfer.mockReset();
+  state.downloadTarget.mockReset();
+  state.haptic.mockReset();
+  const transfer = getMediaTransfer();
+  if (transfer) cancelMediaTransfer(transfer.id);
 });
 
 it.each(["workspace-file", "media-file"] as const)(
@@ -216,4 +238,107 @@ it("saves a host image from its downloaded file, then removes the file", async (
     expect.objectContaining({ url: "https://host.test/image.png" }),
   );
   expect(state.saveImage).toHaveBeenCalledWith("file:///cache/image.png", "image/png", "image.png");
+});
+
+function hostVideoSource(): MediaActionsSource {
+  return {
+    environmentId,
+    threadId,
+    resource: { _tag: "media-file", threadId, path: "/repo/clip.mp4" },
+    reference: { kind: "file", path: "/repo/clip.mp4", relativePath: "clip.mp4" },
+    name: "clip.mp4",
+    mimeType: "video/mp4",
+  };
+}
+
+it("offers Save video only where background transfers exist", () => {
+  state.sessions.set(environmentId, granted);
+  const ids = () => useMediaActions(hostVideoSource()).actions.map(({ id }) => id);
+
+  expect(ids()).not.toContain("save-video");
+  state.background = true;
+  expect(ids()).toEqual(expect.arrayContaining(["save-video", "save"]));
+});
+
+it("saves a host video straight into the gallery and confirms it", async () => {
+  state.sessions.set(environmentId, granted);
+  state.background = true;
+  state.refresh.mockResolvedValue("https://host.test/clip.mp4");
+  const saved = Promise.withResolvers<void>();
+  state.haptic.mockImplementation(saved.resolve);
+  state.nativeTransfer.mockImplementation(async (input) => {
+    input.onProgress(40, 80);
+    expect(getMediaTransfer()?.view).toEqual({ phase: "running", received: 40, total: 80 });
+    return "content://media/external/video/media/7";
+  });
+
+  useMediaActions(hostVideoSource())
+    .actions.find(({ id }) => id === "save-video")!
+    .run();
+  await saved.promise;
+
+  expect(state.nativeTransfer).toHaveBeenCalledWith(
+    expect.objectContaining({
+      source: "https://host.test/clip.mp4",
+      destination: "gallery-video",
+      name: "clip.mp4",
+      mimeType: "video/mp4",
+    }),
+  );
+  expect(getMediaTransfer()).toMatchObject({
+    kind: "save-video",
+    view: { phase: "done", location: "Movies/T3 Code" },
+  });
+  closeMediaTransfer(getMediaTransfer()!.id);
+});
+
+it("cancels a background share download and removes its partial file", async () => {
+  state.sessions.set(environmentId, granted);
+  state.background = true;
+  const target = { uri: "file:///cache/clip.mp4", share: vi.fn(), dispose: vi.fn() };
+  state.downloadTarget.mockResolvedValue(target);
+  const started = Promise.withResolvers<AbortSignal>();
+  state.nativeTransfer.mockImplementation(
+    (input: { signal: AbortSignal; onStarted: (id: string) => void }) =>
+      new Promise((resolve) => {
+        input.onStarted("transfer-1");
+        input.signal.addEventListener("abort", () => resolve(null));
+        started.resolve(input.signal);
+      }),
+  );
+
+  const sharing = useMediaActions(hostVideoSource()).share();
+  const signal = await started.promise;
+  expect(state.nativeTransfer).toHaveBeenCalledWith(
+    expect.objectContaining({ destination: { fileUri: "file:///cache/clip.mp4" } }),
+  );
+  cancelMediaTransfer(getMediaTransfer()!.id);
+  await sharing;
+
+  expect(signal.aborted).toBe(true);
+  expect(target.share).not.toHaveBeenCalled();
+  expect(target.dispose).toHaveBeenCalledOnce();
+  expect(state.dismissTransfer).toHaveBeenCalledWith("transfer-1");
+  expect(getMediaTransfer()).toBeNull();
+  expect(state.haptic).not.toHaveBeenCalled();
+});
+
+it("closes the dialog before opening the share sheet for a finished download", async () => {
+  state.sessions.set(environmentId, granted);
+  state.background = true;
+  const target = {
+    uri: "file:///cache/clip.mp4",
+    share: vi.fn(async () => {
+      expect(getMediaTransfer()).toBeNull();
+    }),
+    dispose: vi.fn(),
+  };
+  state.downloadTarget.mockResolvedValue(target);
+  state.nativeTransfer.mockResolvedValue("file:///cache/clip.mp4");
+
+  await useMediaActions(hostVideoSource()).share();
+
+  expect(target.share).toHaveBeenCalledOnce();
+  expect(target.dispose).toHaveBeenCalledOnce();
+  expect(state.download).not.toHaveBeenCalled();
 });

@@ -115,6 +115,7 @@ function OpenVideoPreviewModal(props: {
   const { playback } = props;
   const insets = useSafeAreaInsets();
   const mediaActions = useMediaActions(playback.actionsSource, props.onRequestClose);
+  const saveVideo = mediaActions.actions.find(({ id }) => id === "save-video");
 
   return (
     <Modal
@@ -160,17 +161,40 @@ function OpenVideoPreviewModal(props: {
             {playback.error}
           </AppText>
         ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={gt`Save or share video`}
-          disabled={playback.uri === null || mediaActions.sharing}
-          onPress={mediaActions.share}
-          className="mx-4 my-3 min-h-12 items-center justify-center rounded-xl bg-white/15 px-4"
-        >
-          <AppText className="font-t3-medium text-base text-white">
-            {mediaActions.sharing ? gt`Opening share sheet...` : gt`Save or share video`}
-          </AppText>
-        </Pressable>
+        {saveVideo ? (
+          <View className="mx-4 my-3 flex-row gap-3">
+            <Pressable
+              accessibilityRole="button"
+              disabled={playback.uri === null || saveVideo.disabled}
+              onPress={saveVideo.run}
+              className="min-h-12 flex-1 items-center justify-center rounded-xl bg-white/15 px-4"
+            >
+              <AppText className="font-t3-medium text-base text-white">{saveVideo.title}</AppText>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={playback.uri === null || mediaActions.sharing}
+              onPress={mediaActions.share}
+              className="min-h-12 flex-1 items-center justify-center rounded-xl bg-white/15 px-4"
+            >
+              <AppText className="font-t3-medium text-base text-white">
+                {gt({ context: "verb, opens the system share sheet" })`Share`}
+              </AppText>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={gt`Save or share video`}
+            disabled={playback.uri === null || mediaActions.sharing}
+            onPress={mediaActions.share}
+            className="mx-4 my-3 min-h-12 items-center justify-center rounded-xl bg-white/15 px-4"
+          >
+            <AppText className="font-t3-medium text-base text-white">
+              {mediaActions.sharing ? gt`Opening share sheet...` : gt`Save or share video`}
+            </AppText>
+          </Pressable>
+        )}
       </View>
     </Modal>
   );

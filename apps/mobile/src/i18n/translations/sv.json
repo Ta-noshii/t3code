@@ -12774,5 +12774,18 @@
   "729aee320c60dae6": "Dölj alla",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+  "dd9d2b582d4110bb": "Laddar ned",
+  "9be1345b7ba1d646": "Redo att dela",
+  "ccb54d49185a150a": ["Tryck för att dela ", ["name"]],
+  "5b1c5de444b1e917": "Det gick inte att ladda ned filen",
+  "804c131be3fb970b": "Sparar video",
+  "abe760f49b70c1b1": "Sparar bild",
+  "c1b5c655b25e5127": "Sparad i galleriet",
+  "adf5b34fa8c2558e": "Det gick inte att spara videon",
+  "aaa8d2ef5b9ce1ab": "Spara video",
+  "995a5076db5c95ec": [["received"], " av ", ["total"], " · ", ["percent"], " %"],
+  "09488473de9ee67e": [["received"], " nedladdat"],
+  "3d22cc62a7f94ca0": ["I ", ["location"]],
+  "d60fa9108029d016": "Dölj"
 }

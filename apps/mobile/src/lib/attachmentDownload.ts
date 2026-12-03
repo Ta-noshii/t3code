@@ -235,6 +235,13 @@ export async function downloadAttachmentForPreview(input: {
   }
 }
 
+/** An empty cache file for a native download to fill; dispose removes it unless it was shared. */
+export async function createAttachmentDownloadTarget(
+  attachment: AttachmentFileMetadata,
+): Promise<AttachmentPreviewFile> {
+  return (await createCachedAttachmentFile(attachment)).preview;
+}
+
 export async function downloadAndShareAttachment(input: {
   readonly url: string;
   readonly attachment: AttachmentFileMetadata;

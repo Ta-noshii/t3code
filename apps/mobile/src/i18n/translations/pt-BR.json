@@ -12901,5 +12901,18 @@
   "729aee320c60dae6": "Ocultar todas",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Chamadas de ferramentas no chat",
-  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem."
+  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
+  "dd9d2b582d4110bb": "Baixando",
+  "9be1345b7ba1d646": "Pronto para compartilhar",
+  "ccb54d49185a150a": ["Toque para compartilhar ", ["name"]],
+  "5b1c5de444b1e917": "Não foi possível baixar o arquivo",
+  "804c131be3fb970b": "Salvando vídeo",
+  "abe760f49b70c1b1": "Salvando imagem",
+  "c1b5c655b25e5127": "Salvo na Galeria",
+  "adf5b34fa8c2558e": "Não foi possível salvar o vídeo",
+  "aaa8d2ef5b9ce1ab": "Salvar vídeo",
+  "995a5076db5c95ec": [["received"], " de ", ["total"], " · ", ["percent"], "%"],
+  "09488473de9ee67e": [["received"], " baixados"],
+  "3d22cc62a7f94ca0": ["Em ", ["location"]],
+  "d60fa9108029d016": "Ocultar"
 }

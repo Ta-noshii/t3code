@@ -15,6 +15,17 @@ export function canSaveImageToLibrary(mimeType: string): boolean {
   );
 }
 
+const SAVABLE_VIDEO_MIME_TYPE = /^video\/(mp4|webm|quicktime|3gpp|x-matroska)$/i;
+
+// Only Android saves videos, through the background transfer service.
+export function canSaveVideoToLibrary(mimeType: string): boolean {
+  return (
+    SAVABLE_VIDEO_MIME_TYPE.test(baseMimeType(mimeType)) &&
+    Platform.OS === "android" &&
+    Platform.Version >= 29
+  );
+}
+
 /** Adds a local image file to Photos on iOS or Pictures/T3 Code on Android. */
 export function saveImageToLibrary(uri: string, mimeType: string, name: string): Promise<void> {
   return requireNativeModule<{

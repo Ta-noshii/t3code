@@ -13945,5 +13945,18 @@
   "729aee320c60dae6": "Ukryj wszystko",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Wywołania narzędzi na czacie",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
+  "dd9d2b582d4110bb": "Pobieranie",
+  "9be1345b7ba1d646": "Gotowe do udostępnienia",
+  "ccb54d49185a150a": ["Dotknij, aby udostępnić ", ["name"]],
+  "5b1c5de444b1e917": "Nie udało się pobrać pliku",
+  "804c131be3fb970b": "Zapisywanie filmu",
+  "abe760f49b70c1b1": "Zapisywanie obrazu",
+  "c1b5c655b25e5127": "Zapisano w galerii",
+  "adf5b34fa8c2558e": "Nie udało się zapisać filmu",
+  "aaa8d2ef5b9ce1ab": "Zapisz film",
+  "995a5076db5c95ec": [["received"], " z ", ["total"], " · ", ["percent"], "%"],
+  "09488473de9ee67e": ["Pobrano ", ["received"]],
+  "3d22cc62a7f94ca0": ["W ", ["location"]],
+  "d60fa9108029d016": "Ukryj"
 }

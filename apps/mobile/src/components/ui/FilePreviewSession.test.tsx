@@ -10,11 +10,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
-import { requireNativeModule } from "expo";
-import type {
-  AttachmentPreviewFile,
-  downloadAttachmentForPreview,
-} from "../../lib/attachmentDownload";
+import type { downloadAttachmentForPreview } from "../../lib/attachmentDownload";
 import type { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import type { useMediaActions } from "../../state/mediaActions";
 
@@ -25,6 +21,8 @@ const harness = vi.hoisted(() => ({
   share: vi.fn<typeof downloadAndShareAttachment>(),
   download: vi.fn<typeof downloadAttachmentForPreview>(),
   previews: [] as unknown[],
+  background: false,
+  nativeTransfer: vi.fn(),
   mounts: 0,
   presentationFinished: false,
 }));
@@ -40,6 +38,12 @@ vi.mock("../../lib/attachmentDownload", () => ({
   downloadAttachmentForPreview: harness.download,
   nativeViewerErrorMessage: () => "",
   shareLocalAttachment: vi.fn(),
+}));
+vi.mock("../../lib/mediaTransferNative", () => ({
+  backgroundTransfersAvailable: () => harness.background,
+  runNativeMediaTransfer: harness.nativeTransfer,
+  dismissMediaTransferNotification: vi.fn(),
+  requestTransferNotificationPermission: async () => {},
 }));
 vi.mock("../../lib/previewPresentation", () => ({ usePreviewPresentation: () => {} }));
 vi.mock("./Dialog", () => ({ alert: harness.alert }));
@@ -75,7 +79,10 @@ vi.mock("../../state/atom-registry", () => ({
 }));
 vi.mock("expo", () => ({ requireNativeModule: vi.fn() }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
-vi.mock("expo-haptics", () => ({ notificationAsync: vi.fn() }));
+vi.mock("expo-haptics", () => ({
+  notificationAsync: vi.fn(async () => {}),
+  NotificationFeedbackType: { Success: "success" },
+}));
 vi.mock("react-native", () => ({
   Modal: () => null,
   Platform: { OS: "android", Version: 35 },
@@ -111,6 +118,7 @@ vi.mock("react-native-image-viewing", () => ({
 import { FilePreviewModal as AndroidFilePreviewModal } from "./FilePreviewModal.android";
 import type { FilePreviewItem, FilePreviewViewerProps } from "./FilePreviewModal.types";
 import { FilePreviewSession } from "./FilePreviewSession";
+import { closeMediaTransfer, getMediaTransfer } from "../../lib/mediaTransfer";
 
 function Viewer(props: FilePreviewViewerProps) {
   useState(() => harness.mounts++);
@@ -217,7 +225,7 @@ it.each(["completes", "fails"] as const)(
   },
 );
 
-it("hands the previous Android gallery image to the photo library after a swipe", async () => {
+it("keeps saving the previous Android gallery image after a swipe", async () => {
   const remoteImage = (name: string): FilePreviewItem => {
     const uri = `https://assets.test/${name}`;
     return { ...image(uri), name, actionsSource: { uri, name, mimeType: "image/png" } };
@@ -225,29 +233,36 @@ it("hands the previous Android gallery image to the photo library after a swipe"
   const first = remoteImage("first.png");
   const second = remoteImage("second.png");
   harness.refreshAssetUrl.mockImplementation(async (_environmentId, resource) => resource.url);
-  const pending = Promise.withResolvers<AttachmentPreviewFile>();
-  harness.download.mockReset().mockReturnValueOnce(pending.promise);
-  const saveImageToLibrary = vi.fn().mockRejectedValue(new Error("Library full"));
-  vi.mocked(requireNativeModule).mockReturnValueOnce({ saveImageToLibrary });
-  await using preview = await openGallery(first, [first, second], false);
+  harness.background = true;
+  const started = Promise.withResolvers<AbortSignal>();
+  const saved = Promise.withResolvers<string | null>();
+  harness.nativeTransfer.mockReset().mockImplementation((input: { signal: AbortSignal }) => {
+    started.resolve(input.signal);
+    return saved.promise;
+  });
+  try {
+    await using preview = await openGallery(first, [first, second], false);
 
-  await act(async () =>
-    preview.container.querySelector<HTMLButtonElement>("[data-action=save-image]")!.click(),
-  );
-  expect(harness.download).toHaveBeenCalledWith(
-    expect.objectContaining({ url: "https://assets.test/first.png" }),
-  );
-  await act(async () =>
-    preview.container.querySelector<HTMLButtonElement>("[data-page='1']")!.click(),
-  );
-  expect(preview.container.querySelector<HTMLButtonElement>("[data-action=share]")!.disabled).toBe(
-    false,
-  );
-  const uri = "file:///cache/first.png";
-  await act(async () => pending.resolve({ uri, share: vi.fn(), dispose: vi.fn() }));
-
-  expect(saveImageToLibrary).toHaveBeenCalledWith(uri, "image/png", "first.png");
-  expect(harness.alert).toHaveBeenCalledWith("Could not save image", "Library full");
+    await act(async () =>
+      preview.container.querySelector<HTMLButtonElement>("[data-action=save-image]")!.click(),
+    );
+    const signal = await started.promise;
+    expect(harness.nativeTransfer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: "https://assets.test/first.png",
+        destination: "gallery-image",
+      }),
+    );
+    await act(async () =>
+      preview.container.querySelector<HTMLButtonElement>("[data-page='1']")!.click(),
+    );
+    expect(signal.aborted).toBe(false);
+    await act(async () => saved.resolve("content://media/external/images/media/3"));
+    expect(getMediaTransfer()?.view).toEqual({ phase: "done", location: "Pictures/T3 Code" });
+    closeMediaTransfer(getMediaTransfer()!.id);
+  } finally {
+    harness.background = false;
+  }
 });
 
 it.each([true, false])(

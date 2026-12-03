@@ -12954,5 +12954,18 @@
   "729aee320c60dae6": "Tout masquer",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
+  "dd9d2b582d4110bb": "Téléchargement",
+  "9be1345b7ba1d646": "Prêt à partager",
+  "ccb54d49185a150a": ["Touchez pour partager ", ["name"]],
+  "5b1c5de444b1e917": "Impossible de télécharger le fichier",
+  "804c131be3fb970b": "Enregistrement de la vidéo",
+  "abe760f49b70c1b1": "Enregistrement de l’image",
+  "c1b5c655b25e5127": "Enregistré dans la galerie",
+  "adf5b34fa8c2558e": "Impossible d’enregistrer la vidéo",
+  "aaa8d2ef5b9ce1ab": "Enregistrer la vidéo",
+  "995a5076db5c95ec": [["received"], " sur ", ["total"], " · ", ["percent"], " %"],
+  "09488473de9ee67e": [["received"], " téléchargés"],
+  "3d22cc62a7f94ca0": ["Dans ", ["location"]],
+  "d60fa9108029d016": "Masquer"
 }
