@@ -388,13 +388,13 @@ describe("threadRepositorySections", () => {
 describe("rewindFileRestore", () => {
   const projection = { checkpointScopes: scopes, checkpoints };
   const missingRoot = (appRunOrdinal: number | null) =>
-    ({ status: "missing", appRunOrdinal }) as const;
+    ({ status: "missing", appRunOrdinal, ordinalWithinScope: appRunOrdinal ?? 0 }) as const;
   const linkedProjectFolder = { projectIsWorktree: false };
 
   it.each([
     {
       why: "a ready snapshot restores every file",
-      checkpoint: { status: "ready", appRunOrdinal: 1 } as const,
+      checkpoint: { status: "ready", appRunOrdinal: 1, ordinalWithinScope: 1 } as const,
       taskFolder: null,
       restores: "files",
     },
@@ -430,7 +430,7 @@ describe("rewindFileRestore", () => {
     },
     {
       why: "a stale snapshot restores nothing",
-      checkpoint: { status: "stale", appRunOrdinal: 1 } as const,
+      checkpoint: { status: "stale", appRunOrdinal: 1, ordinalWithinScope: 1 } as const,
       taskFolder: linkedProjectFolder,
       restores: null,
     },

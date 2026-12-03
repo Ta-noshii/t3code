@@ -1,5 +1,6 @@
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import {
+  threadCheckpointRunOrdinal,
   applyOrchestrationV2ThreadVisit,
   needsReplyForShell,
   OrchestrationV2SubagentCount,
@@ -6713,7 +6714,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             )
               return context;
 
-            const targetOrdinal = checkpoint.appRunOrdinal ?? 0;
+            const targetOrdinal = threadCheckpointRunOrdinal(checkpoint);
             const [attemptRows, runRows, sessionRows, rolledBackAttempts, staleRows] =
               yield* Effect.all([
                 sql`SELECT attempt.attempt_id AS id, attempt.provider_turn_id AS "providerTurnId"
@@ -6739,7 +6740,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               AND attempt.thread_id = ${threadId}`,
                 sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_checkpoints
             WHERE thread_id = ${threadId} AND status = 'ready'
-              AND ((scope_id = ${scope.id} AND app_run_ordinal > ${targetOrdinal})
+              AND ((scope_id = ${scope.id} AND ordinal_within_scope > ${targetOrdinal})
                 -- Repository checkpoints carry no app run ordinal; theirs is the run's ordinal.
                 OR (ordinal_within_scope > ${targetOrdinal} AND scope_id IN (
                   SELECT scope_id FROM orchestration_v2_projection_checkpoint_scopes

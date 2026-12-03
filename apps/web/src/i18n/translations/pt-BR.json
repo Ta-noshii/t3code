@@ -22390,5 +22390,6 @@
   "aae526bce499ec45": "Remover a partir daqui",
   "937d37a6b49d61db": "O turno em execução não parou. Tente novamente.",
   "c735e4a6fa8711c7": "Não foi possível abrir esta mensagem para edição.",
-  "6012e6f231b32b0a": "Esta mensagem não está mais na conversa."
+  "6012e6f231b32b0a": "Esta mensagem não está mais na conversa.",
+  "0630444f96c14a7b": "Ao enviar, esta mensagem e tudo o que vem depois dela serão substituídos. Os arquivos ficam como estão: não há snapshot para restaurá-los."
 }

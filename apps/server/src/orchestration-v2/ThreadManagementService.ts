@@ -17,6 +17,7 @@ import {
   isOrchestrationV2WorkActive,
   isSubagentOf,
   MessageId,
+  subagentDetachMode,
   OrchestrationV2StopWorkflowError,
   type OrchestrationV2StopWorkflowInput,
   OrchestrationV2ForceStopThreadError,
@@ -563,6 +564,18 @@ export interface ThreadManagementServiceShape {
     void,
     Orchestrator.OrchestratorV2Error | ThreadManagementProviderInstanceDisabledError
   >;
+  /**
+   * Detaches the subagent threads that only rolled-back runs of `threadId` started, then stops
+   * the ones still working. Rewound turns no longer exist in the parent's conversation, so their
+   * children must not report back to it; they stay visible as their own threads.
+   */
+  readonly releaseRolledBackChildren: (input: {
+    readonly threadId: ThreadId;
+    readonly commandId: CommandId;
+  }) => Effect.Effect<
+    void,
+    Orchestrator.OrchestratorV2Error | ThreadManagementProviderInstanceDisabledError
+  >;
   readonly getThreadEventSequence: Orchestrator.OrchestratorV2["Service"]["getThreadEventSequence"];
   readonly recoverDelegatedTask: Orchestrator.OrchestratorV2["Service"]["recoverDelegatedTask"];
   readonly cancelDelegatedTask: Orchestrator.OrchestratorV2["Service"]["cancelDelegatedTask"];
@@ -571,6 +584,78 @@ export interface ThreadManagementServiceShape {
   readonly streamStoredEventsFrom: Orchestrator.OrchestratorV2["Service"]["streamStoredEventsFrom"];
   readonly streamDomainEvents: Orchestrator.OrchestratorV2["Service"]["streamDomainEvents"];
 }
+
+export const makeReleaseRolledBackChildren = (orchestrator: {
+  readonly getThreadRecords: Orchestrator.OrchestratorV2["Service"]["getThreadRecords"];
+  readonly dispatch: (
+    command: OrchestrationV2ServerCommand,
+  ) => Effect.Effect<
+    unknown,
+    Orchestrator.OrchestratorV2Error | ThreadManagementProviderInstanceDisabledError
+  >;
+}): ThreadManagementServiceShape["releaseRolledBackChildren"] =>
+  Effect.fn("ThreadManagementService.releaseRolledBackChildren")(function* (input) {
+    const { runs } = yield* orchestrator.getThreadRecords(input.threadId, ["runs"], {
+      runStatuses: ["rolled_back"],
+    });
+    const rolledBackRunIds = runs.flatMap((run) => (run.status === "rolled_back" ? [run.id] : []));
+    if (rolledBackRunIds.length === 0) return;
+    const { subagents: rolledBackTasks } = yield* orchestrator.getThreadRecords(
+      input.threadId,
+      ["subagents"],
+      { subagentRunIds: rolledBackRunIds },
+    );
+    const childThreadIds = [
+      ...new Set(
+        rolledBackTasks.flatMap((task) =>
+          task.origin === "app_owned" && task.childThreadId !== null ? [task.childThreadId] : [],
+        ),
+      ),
+    ];
+    if (childThreadIds.length === 0) return;
+    const rolledBack = new Set(rolledBackRunIds);
+    // A follow-up from a kept run reuses the child, which then still works for this thread.
+    const { subagents: childTasks } = yield* orchestrator.getThreadRecords(
+      input.threadId,
+      ["subagents"],
+      { subagentChildThreadIds: childThreadIds },
+    );
+    const failures: Array<
+      Orchestrator.OrchestratorV2Error | ThreadManagementProviderInstanceDisabledError
+    > = [];
+    for (const childThreadId of childThreadIds) {
+      const tasks = childTasks.filter((task) => task.childThreadId === childThreadId);
+      if (tasks.some((task) => task.runId === null || !rolledBack.has(task.runId))) continue;
+      yield* Effect.gen(function* () {
+        const { thread } = yield* orchestrator.getThreadRecords(childThreadId, []);
+        if (!isSubagentOf(thread, input.threadId) || subagentDetachMode(thread) !== "move") {
+          return;
+        }
+        // Detach first: it ends the tasks without a wake, so the Stop's result reaches no one.
+        yield* orchestrator.dispatch({
+          type: "thread.subagent.detach",
+          commandId: CommandId.make(`${input.commandId}:rewind-detach:${childThreadId}`),
+          threadId: childThreadId,
+        });
+        if (!tasks.some((task) => isOrchestrationV2WorkActive(task.status))) return;
+        yield* orchestrator.dispatch({
+          type: "thread.stop",
+          commandId: CommandId.make(`${input.commandId}:rewind-stop:${childThreadId}`),
+          threadId: childThreadId,
+          reason: "The turn that started it was rewound.",
+        });
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("Unable to release a rewound turn's subagent", {
+            parentThreadId: input.threadId,
+            childThreadId,
+            error,
+          }).pipe(Effect.andThen(Effect.sync(() => failures.push(error)))),
+        ),
+      );
+    }
+    if (failures[0] !== undefined) return yield* failures[0];
+  });
 
 export class ThreadManagementService extends Context.Service<
   ThreadManagementService,
@@ -1940,6 +2025,11 @@ const make = Effect.gen(function* () {
     if (failures[0] !== undefined) return yield* failures[0];
   });
 
+  const releaseRolledBackChildren = makeReleaseRolledBackChildren({
+    getThreadRecords: orchestrator.getThreadRecords,
+    dispatch,
+  });
+
   return ThreadManagementService.of({
     ensureLegacyTranscript,
     searchThreadStream: (input) =>
@@ -2042,6 +2132,7 @@ const make = Effect.gen(function* () {
     settleThread,
     interruptThread,
     stopDelegatedTasks,
+    releaseRolledBackChildren,
     stopWorkflow,
     forceStopThread,
     awaitBackgroundTasks,

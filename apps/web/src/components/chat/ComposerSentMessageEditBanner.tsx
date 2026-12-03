@@ -24,7 +24,14 @@ export function sentMessageEditBannerItem(
     variant: "info",
     icon: <PencilIcon aria-hidden="true" />,
     title: resolve(msg("Editing a sent message")),
-    description: resolve(msg("Sending replaces it and everything after it.")),
+    description:
+      input.restoreFiles === null
+        ? resolve(
+            msg(
+              "Sending replaces it and everything after it. Files stay as they are: there is no snapshot to restore them from.",
+            ),
+          )
+        : resolve(msg("Sending replaces it and everything after it.")),
     ...(input.restoreFiles === null
       ? {}
       : {

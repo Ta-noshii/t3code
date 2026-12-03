@@ -6,6 +6,7 @@ import {
   CommandId,
   CheckpointId,
   CheckpointScopeId,
+  threadCheckpointRunOrdinal,
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2CheckpointUnavailableError,
   WS_METHODS,
@@ -1131,9 +1132,7 @@ export const revertThreadCheckpoint = Effect.fn("EnvironmentCommands.revertThrea
       projection.checkpoints.findLast(
         (candidate) =>
           !repositoryScopeIds.has(candidate.scopeId) &&
-          (input.turnCount === 0
-            ? candidate.ordinalWithinScope === 0 && candidate.appRunOrdinal === null
-            : candidate.appRunOrdinal === input.turnCount),
+          threadCheckpointRunOrdinal(candidate) === input.turnCount,
       );
     if (
       checkpoint === undefined ||

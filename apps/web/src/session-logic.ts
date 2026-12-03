@@ -16,6 +16,7 @@ import {
   type ToolActivitySource,
   type ThreadId,
   type TurnItemId,
+  threadCheckpointRunOrdinal,
 } from "@t3tools/contracts";
 import { extractToolActivityPresentation } from "@t3tools/client-runtime/work-log/tool-presentation";
 import { classifyToolActivity, collectToolFilePaths } from "@t3tools/shared/toolActivity";
@@ -1149,9 +1150,11 @@ export function deriveRevertTurnCountByUserMessageId(input: {
   readonly historyGaps?: ReadonlyArray<ThreadHistoryGapSeam> | undefined;
   readonly threadStartCheckpointAvailable: boolean;
   readonly availableRevertTurnCounts?: ReadonlySet<number> | undefined;
+  /** From `deriveRecoveredRewindPositions`: run ends no checkpoint summary names. */
+  readonly recoveredRewindPositions?: ReadonlyMap<RunId, number> | undefined;
   readonly unsettledRunId?: RunId | null;
 }): Map<ChatMessage["id"], number> {
-  const turnCountByRunId = new Map<RunId, number>();
+  const turnCountByRunId = new Map<RunId, number>(input.recoveredRewindPositions);
   for (const checkpoint of input.checkpoints) {
     if (isRewindableCheckpoint(checkpoint)) {
       turnCountByRunId.set(checkpoint.runId, checkpoint.checkpointTurnCount);
@@ -1234,6 +1237,41 @@ function isRewindableCheckpoint(checkpoint: Pick<OrchestrationV2Checkpoint, "sta
   return checkpoint.status !== "stale";
 }
 
+/**
+ * Runs whose end only an unattributed checkpoint of the thread's own scope marks. Older captures
+ * let the next run's baseline replace a run's missing end checkpoint, keeping its slot but not
+ * its run; the slot still pins the conversation after that run.
+ */
+export function deriveRecoveredRewindPositions(
+  projection: Pick<
+    OrchestrationV2ThreadProjection,
+    "checkpoints" | "checkpointScopes" | "runs"
+  > | null,
+): ReadonlyMap<RunId, number> {
+  const positions = new Map<RunId, number>();
+  if (projection == null) return positions;
+  const repositoryScopeIds = repositoryCheckpointScopeIds(projection.checkpointScopes);
+  let runIdByOrdinal: Map<number, RunId> | undefined;
+  for (const checkpoint of projection.checkpoints) {
+    if (
+      checkpoint.runId !== null ||
+      checkpoint.appRunOrdinal !== null ||
+      checkpoint.ordinalWithinScope === 0 ||
+      !isRewindableCheckpoint(checkpoint) ||
+      repositoryScopeIds.has(checkpoint.scopeId)
+    )
+      continue;
+    runIdByOrdinal ??= new Map(
+      projection.runs.flatMap((run) =>
+        run.status === "rolled_back" ? [] : [[run.ordinal, run.id] as const],
+      ),
+    );
+    const runId = runIdByOrdinal.get(checkpoint.ordinalWithinScope);
+    if (runId !== undefined) positions.set(runId, checkpoint.ordinalWithinScope);
+  }
+  return positions;
+}
+
 export function findRevertCheckpoint(
   projection:
     | Pick<OrchestrationV2ThreadProjection, "checkpoints" | "checkpointScopes">
@@ -1248,9 +1286,7 @@ export function findRevertCheckpoint(
     (checkpoint) =>
       !repositoryScopeIds.has(checkpoint.scopeId) &&
       isRewindableCheckpoint(checkpoint) &&
-      (turnCount === 0
-        ? checkpoint.ordinalWithinScope === 0 && checkpoint.appRunOrdinal === null
-        : checkpoint.appRunOrdinal === turnCount),
+      threadCheckpointRunOrdinal(checkpoint) === turnCount,
   );
 }
 

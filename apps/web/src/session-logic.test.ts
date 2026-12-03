@@ -28,6 +28,7 @@ import {
   deriveCanInterruptRunningThread,
   deriveTimelineEntriesFromVisibleTurnItems,
   deriveTimelineEntriesFromVisibleTurnItemsWithState,
+  deriveRecoveredRewindPositions,
   deriveRevertTurnCountByUserMessageId,
   deriveUnsettledMessageTurnCount,
   derivePhase,
@@ -307,7 +308,11 @@ describe("V2 session presentation", () => {
     const targets = (
       ordinals: ReadonlyArray<number>,
       checkpoints: ReadonlyArray<ReturnType<typeof checkpoint>>,
-      options: { threadStartCheckpointAvailable?: boolean; unsettledRunId?: RunId } = {},
+      options: {
+        threadStartCheckpointAvailable?: boolean;
+        unsettledRunId?: RunId;
+        recoveredRewindPositions?: ReadonlyMap<RunId, number>;
+      } = {},
     ) =>
       Object.fromEntries(
         deriveRevertTurnCountByUserMessageId({
@@ -315,6 +320,7 @@ describe("V2 session presentation", () => {
           checkpoints,
           threadStartCheckpointAvailable: options.threadStartCheckpointAvailable ?? true,
           unsettledRunId: options.unsettledRunId ?? null,
+          recoveredRewindPositions: options.recoveredRewindPositions,
         }),
       );
 
@@ -415,6 +421,69 @@ describe("V2 session presentation", () => {
       expect(targets([1, 2], [checkpoint(1), checkpoint(2)], { unsettledRunId: runId(2) })).toEqual(
         { "user-1": 0 },
       );
+      // A run whose end checkpoint lost its run still pins the conversation; a stale one does not.
+      expect(
+        targets([1, 2, 3], [checkpoint(2)], {
+          recoveredRewindPositions: new Map([[runId(1), 1]]),
+        }),
+      ).toEqual({ "user-1": 0, "user-2": 1, "user-3": 2 });
+      expect(
+        targets([1, 2], [checkpoint(1, "stale")], {
+          recoveredRewindPositions: new Map([[runId(3), 3]]),
+        }),
+      ).toEqual({ "user-1": 0 });
+    });
+
+    it("recovers run ends from unattributed checkpoints of the thread's own scope", () => {
+      const now = DateTime.makeUnsafe("2026-11-10T00:00:00.000Z");
+      const entry = (
+        scope: string,
+        ordinal: number,
+        fields: { appRunOrdinal?: number; runId?: RunId; status?: "missing" | "stale" } = {},
+      ) => ({
+        id: CheckpointId.make(`${scope}-${ordinal}`),
+        threadId: ThreadId.make("thread"),
+        scopeId: CheckpointScopeId.make(scope),
+        runId: fields.runId ?? null,
+        nodeId: NodeId.make("node"),
+        parentCheckpointId: null,
+        ordinalWithinScope: ordinal,
+        appRunOrdinal: fields.appRunOrdinal ?? null,
+        ref: CheckpointRef.make(`refs/t3/${scope}-${ordinal}`),
+        status: fields.status ?? ("missing" as const),
+        files: [],
+        capturedAt: now,
+      });
+      const run = (ordinal: number, status: "completed" | "rolled_back" = "completed") =>
+        ({ id: runId(ordinal), ordinal, status }) as never;
+      const positions = deriveRecoveredRewindPositions({
+        checkpoints: [
+          entry("root", 0),
+          entry("root", 1),
+          entry("root", 2, { appRunOrdinal: 2, runId: runId(2) }),
+          entry("root", 3, { status: "stale" }),
+          entry("root", 4),
+          entry("api", 5),
+        ],
+        checkpointScopes: [
+          {
+            id: CheckpointScopeId.make("api"),
+            threadId: ThreadId.make("thread"),
+            runId: null,
+            nodeId: NodeId.make("node"),
+            parentScopeId: CheckpointScopeId.make("root"),
+            providerThreadId: null,
+            kind: "manual" as const,
+            ordinalWithinParent: 1,
+            advancesAppRunCount: false,
+            cwd: "/work/api",
+            repositoryPath: "/work/api",
+            createdAt: now,
+          },
+        ],
+        runs: [run(1), run(2), run(3), run(4, "rolled_back"), run(5)],
+      });
+      expect([...positions]).toEqual([[runId(1), 1]]);
     });
 
     it("finds the unsettled message's target from the run before it", () => {
@@ -504,6 +573,7 @@ describe("V2 session presentation", () => {
           entry("root-start", "root", 0, null),
           entry("api-start", "api", 0, null),
           entry("root-1", "root", 1, 1),
+          entry("root-2", "root", 2, null),
         ],
         checkpointScopes: [
           {
@@ -524,6 +594,7 @@ describe("V2 session presentation", () => {
       };
       expect(findRevertCheckpoint(projection, 0)?.id).toBe("root-start");
       expect(findRevertCheckpoint(projection, 1)?.id).toBe("root-1");
+      expect(findRevertCheckpoint(projection, 2)?.id).toBe("root-2");
       expect(findRevertCheckpoint(null, 0)).toBeUndefined();
     });
 
