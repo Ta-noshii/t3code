@@ -12714,5 +12714,10 @@
   "995a5076db5c95ec": [["received"], " of ", ["total"], " · ", ["percent"], "%"],
   "09488473de9ee67e": [["received"], " so far"],
   "3d22cc62a7f94ca0": ["In ", ["location"]],
-  "d60fa9108029d016": "Hide"
+  "d60fa9108029d016": "Hide",
+  "49af81fe572734b1": [
+    ["label"],
+    " · ",
+    ["count", "plural", { "one": [["count"], " message"], "other": [["count"], " messages"] }]
+  ]
 }

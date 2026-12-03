@@ -11826,5 +11826,6 @@
   "995a5076db5c95ec": [["received"], "/", ["total"], " · ", ["percent"], "%"],
   "09488473de9ee67e": ["已下载 ", ["received"]],
   "3d22cc62a7f94ca0": ["位于 ", ["location"]],
-  "d60fa9108029d016": "隐藏"
+  "d60fa9108029d016": "隐藏",
+  "49af81fe572734b1": [["label"], " · ", ["count", "plural", { "other": [["count"], " 条消息"] }]]
 }

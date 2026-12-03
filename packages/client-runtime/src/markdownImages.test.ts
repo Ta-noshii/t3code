@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { classifyMarkdownImageSource } from "./markdownImages.js";
+import { classifyMarkdownImageSource, messageCarriesMedia } from "./markdownImages.js";
 
 describe("classifyMarkdownImageSource", () => {
   it.each([
@@ -40,5 +40,22 @@ describe("classifyMarkdownImageSource", () => {
     expect(classifyMarkdownImageSource(source, "\\\\server\\share\\project")).toEqual({
       _tag: "Blocked",
     });
+  });
+});
+
+describe("messageCarriesMedia", () => {
+  it.each([
+    ["![demo](/home/user/project/demo.mp4)", true],
+    ["See ![chart](https://example.com/chart.png) above", true],
+    ["[the log](/home/user/project/out.log) and some prose", false],
+    ["Plain progress note.", false],
+    ["```md\n![demo](demo.mp4)\n```", false],
+    ["`![demo](demo.mp4)`", false],
+  ])("%s -> %s", (text, expected) => {
+    expect(messageCarriesMedia({ text })).toBe(expected);
+  });
+
+  it("counts attached files", () => {
+    expect(messageCarriesMedia({ text: "Done.", attachments: [{}] })).toBe(true);
   });
 });

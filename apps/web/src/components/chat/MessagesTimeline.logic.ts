@@ -6,6 +6,7 @@ import {
   worktreeSetupSettledTurn,
 } from "@t3tools/client-runtime/worktree-setup";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import { messageCarriesMedia } from "@t3tools/client-runtime/markdown-images";
 import {
   isLiveSubagentTurnItem,
   waitingOnSubagentsLabel,
@@ -1358,7 +1359,8 @@ function deriveTurnFolds(input: {
         entry.id === visibleCompactionId ||
         timelineEntryIsPersistentResourceCard(entry) ||
         input.liveSubagentEntryIds.has(entry.id) ||
-        input.retainedAssistantReplyEntryIds.has(entry.id)
+        input.retainedAssistantReplyEntryIds.has(entry.id) ||
+        (entry.kind === "message" && messageCarriesMedia(entry.message))
       ) {
         continue;
       }
@@ -1408,6 +1410,19 @@ function deriveTurnFolds(input: {
               lastEntryEnd,
           );
     const { resolve } = input;
+    const withHiddenMessageCount = (label: string, entries: ReadonlyArray<TimelineEntry>) => {
+      const count = entries.filter(
+        (entry) => entry.kind === "message" && hiddenEntryIds.has(entry.id),
+      ).length;
+      return count === 0
+        ? label
+        : resolve(
+            msg`${{ label }} · ${plural(
+              { count },
+              { one: part`${{ count }} message`, other: part`${{ count }} messages` },
+            )}`,
+          );
+    };
     const duration = elapsedMs !== null ? formatDuration(elapsedMs, resolve) : null;
     const label = isStoppedTurn
       ? duration
@@ -1429,7 +1444,7 @@ function deriveTurnFolds(input: {
       createdAt: group.startBoundary ?? firstEntry.createdAt,
       hiddenEntryIds: segmentHiddenIds(firstSegment),
       entryIds: new Set(firstSegment.map((entry) => entry.id)),
-      label,
+      label: withHiddenMessageCount(label, firstSegment),
     });
     for (const [index, { startIndex, steer }] of group.steerSegments.entries()) {
       const entries = group.entries.slice(startIndex, group.steerSegments[index + 1]?.startIndex);
@@ -1448,10 +1463,12 @@ function deriveTurnFolds(input: {
         createdAt: steer.createdAt,
         hiddenEntryIds: segmentHiddenIds(entries),
         entryIds: new Set(entries.map((entry) => entry.id)),
-        label:
+        label: withHiddenMessageCount(
           segmentMs !== null
             ? resolve(msg`Continued for ${{ duration: formatDuration(segmentMs, resolve) }}`)
             : resolve(msg("Continued")),
+          entries,
+        ),
       });
     }
   }

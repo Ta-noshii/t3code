@@ -1220,7 +1220,7 @@ describe("deriveMessagesTimelineRows", () => {
     ]);
   });
 
-  it("folds the first assistant message and settled work before the terminal response", () => {
+  it("folds prose progress and settled work but keeps a mid-turn video embed visible", () => {
     const timelineEntries = [
       {
         id: "user-entry",
@@ -1247,6 +1247,20 @@ describe("deriveMessagesTimelineRows", () => {
           runId: "turn-1" as never,
           createdAt: "2026-01-01T00:00:05Z",
           updatedAt: "2026-01-01T00:00:06Z",
+          streaming: false,
+        },
+      },
+      {
+        id: "assistant-video-entry",
+        kind: "message" as const,
+        createdAt: "2026-01-01T00:00:07Z",
+        message: {
+          id: "assistant-video" as never,
+          role: "assistant" as const,
+          text: "Here is the recording:\n\n![demo](/home/user/project/demo.mp4)\n\nStill checking the logs.",
+          runId: "turn-1" as never,
+          createdAt: "2026-01-01T00:00:07Z",
+          updatedAt: "2026-01-01T00:00:07Z",
           streaming: false,
         },
       },
@@ -1292,10 +1306,11 @@ describe("deriveMessagesTimelineRows", () => {
     );
     expect(foldRow?.runId).toBe("turn-1");
     expect(foldRow?.expanded).toBe(false);
-    expect(foldRow?.label).toBe("Worked for 22s");
+    expect(foldRow?.label).toBe("Worked for 22s · 1 message");
     expect(collapsedRows.map((row) => row.id)).toEqual([
       "user-entry",
       "turn-fold:turn-1",
+      "assistant-video-entry",
       "assistant-final-entry",
     ]);
 
@@ -1312,6 +1327,7 @@ describe("deriveMessagesTimelineRows", () => {
       "user-entry",
       "turn-fold:turn-1",
       "assistant-first-entry",
+      "assistant-video-entry",
       "work-entry-1",
       "assistant-final-entry",
     ]);
@@ -3116,7 +3132,7 @@ describe("v2 run and attempt history", () => {
     );
     expect(foldRow?.runId).toBe("turn-1");
     expect(foldRow?.expanded).toBe(false);
-    expect(foldRow?.label).toBe("Worked for 22s");
+    expect(foldRow?.label).toBe("Worked for 22s · 1 message");
     expect(collapsedRows.map((row) => row.id)).toEqual([
       "user-entry",
       "turn-fold:turn-1",

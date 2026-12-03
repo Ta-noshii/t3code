@@ -941,7 +941,10 @@ function blankCodeBlocks(text: string): string {
 
 // Labels may nest balanced brackets (`[the [docs] guide](...)`), and the composer escapes them
 // (`[\[id\].tsx](...)`), so `\[` and `\]` never count. A blank line ends the paragraph and its labels.
-function visitLinkTails(text: string, visit: (href: string, from: number, to: number) => void) {
+function visitLinkTails(
+  text: string,
+  visit: (href: string, from: number, to: number, image: boolean) => void,
+) {
   const markdown = blankCodeBlocks(text);
   const scanDestination = markdownLinkDestinationScanner(markdown);
   const paragraphEnd = markdownRunEndFinder(markdown, /\n[ \t\r]*\n/g);
@@ -977,7 +980,7 @@ function visitLinkTails(text: string, visit: (href: string, from: number, to: nu
       if (!image) openers.length = 0;
       bracket.lastIndex = destination.end;
       const href = markdown.slice(destination.hrefStart, destination.hrefEnd);
-      visit(href, match.index + 1, destination.end);
+      visit(href, match.index + 1, destination.end, image === true);
     }
   }
 }
@@ -988,6 +991,16 @@ export function extractMarkdownLinkHrefs(text: string): string[] {
     if (href) hrefs.push(href);
   });
   return hrefs;
+}
+
+/** True when the text embeds an image, video or other media with `![alt](src)` outside code. */
+export function markdownHasMediaEmbed(text: string): boolean {
+  if (!text.includes("![")) return false;
+  let found = false;
+  visitLinkTails(normalizeLoneCarriageReturns(text), (href, _from, _to, image) => {
+    if (image && href) found = true;
+  });
+  return found;
 }
 
 export function resolveMarkdownFileLinkTarget(

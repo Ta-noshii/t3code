@@ -12967,5 +12967,10 @@
   "995a5076db5c95ec": [["received"], " sur ", ["total"], " · ", ["percent"], " %"],
   "09488473de9ee67e": [["received"], " téléchargés"],
   "3d22cc62a7f94ca0": ["Dans ", ["location"]],
-  "d60fa9108029d016": "Masquer"
+  "d60fa9108029d016": "Masquer",
+  "49af81fe572734b1": [
+    ["label"],
+    " · ",
+    ["count", "plural", { "one": [["count"], " message"], "other": [["count"], " messages"] }]
+  ]
 }

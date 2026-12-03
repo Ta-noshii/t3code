@@ -12787,5 +12787,10 @@
   "995a5076db5c95ec": [["received"], " av ", ["total"], " · ", ["percent"], " %"],
   "09488473de9ee67e": [["received"], " nedladdat"],
   "3d22cc62a7f94ca0": ["I ", ["location"]],
-  "d60fa9108029d016": "Dölj"
+  "d60fa9108029d016": "Dölj",
+  "49af81fe572734b1": [
+    ["label"],
+    " · ",
+    ["count", "plural", { "one": [["count"], " meddelande"], "other": [["count"], " meddelanden"] }]
+  ]
 }

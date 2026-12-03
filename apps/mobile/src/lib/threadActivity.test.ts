@@ -970,7 +970,7 @@ describe("buildThreadFeed", () => {
     ).toBe(null);
   });
 
-  it("folds progress messages while keeping the final assistant answer visible", () => {
+  it("folds progress messages but keeps media messages and the final answer visible", () => {
     const opening = {
       ...assistantMessage("2026-06-20T00:00:01.500Z"),
       id: TurnItemId.make("item-opening"),
@@ -983,12 +983,19 @@ describe("buildThreadFeed", () => {
       messageId: MessageId.make("message-middle"),
       text: "The configuration is valid; checking the build next.",
     };
+    const media = {
+      ...assistantMessage("2026-06-20T00:00:02.000Z"),
+      id: TurnItemId.make("item-media"),
+      messageId: MessageId.make("message-media"),
+      text: "Recording of the bug:\n\n![bug](https://example.com/bug.mp4)",
+    };
     const feed = buildThreadFeed([
       projected(userMessage(), 0),
       projected(opening, 1),
       projected(command(), 2),
-      projected(middle, 3),
-      projected(assistantMessage(), 4),
+      projected(media, 3),
+      projected(middle, 4),
+      projected(assistantMessage(), 5),
     ]);
     const latestRun = {
       runId,
@@ -1001,12 +1008,14 @@ describe("buildThreadFeed", () => {
     expect(collapsed.map((entry) => entry.id)).toEqual([
       "message-user",
       "run-fold:run-1",
+      "message-media",
       "message-assistant",
     ]);
+    expect(collapsed[2]).toMatchObject({ message: { text: media.text } });
     expect(collapsed[1]).toMatchObject({
       type: "run-fold",
       createdAt: "2026-06-20T00:00:01.500Z",
-      label: "Worked for 2s",
+      label: "Worked for 2s · 2 messages",
     });
 
     const expanded = deriveThreadFeedPresentation(feed, latestRun, new Set([runId]));
@@ -1015,6 +1024,7 @@ describe("buildThreadFeed", () => {
       "run-fold",
       "message",
       "activity-group",
+      "message",
       "message",
       "message",
     ]);
@@ -1033,7 +1043,7 @@ describe("buildThreadFeed", () => {
         (entry) => entry.type === "activity-group",
       ),
     ).toBe(true);
-    expect(expanded[4]).toMatchObject({ message: { id: middle.messageId, text: middle.text } });
+    expect(expanded[5]).toMatchObject({ message: { id: middle.messageId, text: middle.text } });
 
     const active = deriveThreadFeedPresentation(
       feed,
@@ -1043,6 +1053,7 @@ describe("buildThreadFeed", () => {
     expect(active.filter((entry) => entry.type === "message").map((entry) => entry.id)).toEqual([
       "message-user",
       "message-opening",
+      "message-media",
       "message-middle",
       "message-assistant",
     ]);

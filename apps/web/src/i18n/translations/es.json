@@ -22377,5 +22377,10 @@
   "937d37a6b49d61db": "El turno en curso no se detuvo. Inténtalo de nuevo.",
   "c735e4a6fa8711c7": "No se pudo abrir este mensaje para editarlo.",
   "6012e6f231b32b0a": "Este mensaje ya no está en el hilo.",
-  "0630444f96c14a7b": "Al enviar, se reemplaza este mensaje y todo lo que viene después. Los archivos se quedan como están: no hay ninguna instantánea desde la que restaurarlos."
+  "0630444f96c14a7b": "Al enviar, se reemplaza este mensaje y todo lo que viene después. Los archivos se quedan como están: no hay ninguna instantánea desde la que restaurarlos.",
+  "49af81fe572734b1": [
+    ["label"],
+    " · ",
+    ["count", "plural", { "one": [["count"], " mensaje"], "other": [["count"], " mensajes"] }]
+  ]
 }

@@ -13958,5 +13958,19 @@
   "995a5076db5c95ec": [["received"], " z ", ["total"], " · ", ["percent"], "%"],
   "09488473de9ee67e": ["Pobrano ", ["received"]],
   "3d22cc62a7f94ca0": ["W ", ["location"]],
-  "d60fa9108029d016": "Ukryj"
+  "d60fa9108029d016": "Ukryj",
+  "49af81fe572734b1": [
+    ["label"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " wiadomość"],
+        "few": [["count"], " wiadomości"],
+        "many": [["count"], " wiadomości"],
+        "other": [["count"], " wiadomości"]
+      }
+    ]
+  ]
 }

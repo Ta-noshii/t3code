@@ -86,6 +86,7 @@ import {
   mcpAppFromToolItem,
 } from "@t3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
+import { messageCarriesMedia } from "@t3tools/client-runtime/markdown-images";
 import { msg, plural, part, type Msg } from "gt-react-native";
 import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -1471,6 +1472,21 @@ function deriveThreadFeedRunFolds(
       }),
     ];
     for (const segment of segments) {
+      const hiddenMessageCount = segment.entries.filter(
+        (entry) => entry.type === "message" && hiddenEntryIds.has(entry.id),
+      ).length;
+      const label =
+        hiddenMessageCount === 0
+          ? segment.label
+          : resolve(
+              msg`${{ label: segment.label }} · ${plural(
+                { count: hiddenMessageCount },
+                {
+                  one: part`${{ count: hiddenMessageCount }} message`,
+                  other: part`${{ count: hiddenMessageCount }} messages`,
+                },
+              )}`,
+            );
       const firstHiddenEntry = segment.entries.find((entry) => hiddenEntryIds.has(entry.id));
       if (!firstHiddenEntry || !hidesNonCompactionWork(segment.entries)) continue;
       const lastHiddenEntry = segment.entries.findLast((entry) => hiddenEntryIds.has(entry.id));
@@ -1491,7 +1507,7 @@ function deriveThreadFeedRunFolds(
         hiddenEntryIds: new Set(
           segment.entries.flatMap((entry) => (hiddenEntryIds.has(entry.id) ? [entry.id] : [])),
         ),
-        label: segment.label,
+        label,
       });
     }
   }
@@ -1587,6 +1603,9 @@ function staysOutOfFold(entry: ThreadFeedEntry): boolean {
     entry.type === "html-render" ||
     entry.type === "sent-message" ||
     entry.type === "mcp-app" ||
+    (entry.type === "message" &&
+      entry.message.role === "assistant" &&
+      messageCarriesMedia(entry.message)) ||
     (entry.type === "activity-group" &&
       entry.activities.some(
         (activity) =>
