@@ -35,6 +35,8 @@ const withRoute = <A, E>(
   body: (input: {
     readonly cli: (args: Array<string>, token?: string) => Effect.Effect<CliResult>;
     readonly progress: Effect.Effect<OrchestrationV2AgentProgress | null | undefined>;
+    readonly childProgress: Effect.Effect<OrchestrationV2AgentProgress | null | undefined>;
+    readonly declareOnRoot: (ids: ReadonlyArray<string>) => Effect.Effect<void>;
     readonly dispatchedTo: Effect.Effect<ReadonlyArray<ThreadId>>;
   }) => Effect.Effect<A, E>,
 ) =>
@@ -72,6 +74,13 @@ const withRoute = <A, E>(
                 ? null
                 : { ...shell, progressSummary: summarizeAgentProgress(byId.get(threadId)) };
             }),
+          ),
+        getThreadRecords: (threadId) =>
+          Ref.get(progress).pipe(
+            Effect.map(
+              (byId) =>
+                ({ thread: { id: threadId, progress: byId.get(threadId) ?? null } }) as never,
+            ),
           ),
         dispatch: (command) =>
           Effect.gen(function* () {
@@ -123,6 +132,16 @@ const withRoute = <A, E>(
     return yield* body({
       cli,
       progress: Ref.get(progress).pipe(Effect.map((byId) => byId.get(ROOT))),
+      childProgress: Ref.get(progress).pipe(Effect.map((byId) => byId.get(CHILD))),
+      declareOnRoot: (ids) =>
+        Ref.update(progress, (byId) => {
+          const result = applyAgentProgressUpdate(
+            byId.get(ROOT),
+            { title: "Release", items: ids.map((id) => ({ id })) },
+            "2026-12-01T00:00:00.000Z",
+          );
+          return result._tag === "applied" ? new Map(byId).set(ROOT, result.progress) : byId;
+        }),
       dispatchedTo: Ref.get(commands).pipe(
         Effect.map((recorded) =>
           recorded.flatMap((command) => ("threadId" in command ? [command.threadId] : [])),
@@ -137,9 +156,10 @@ interface CliResult {
   readonly stderr: string;
 }
 
-it.effect("puts a delegated child's shell updates on the orchestrating thread's tracker", () =>
-  withRoute(({ cli, progress, dispatchedTo }) =>
+it.effect("marks an item the orchestrating thread handed a delegated child on its tracker", () =>
+  withRoute(({ cli, progress, childProgress, declareOnRoot, dispatchedTo }) =>
     Effect.gen(function* () {
+      yield* declareOnRoot(["build"]);
       const set = yield* cli(["set", "build", "--label", "Build", "--count", "3/12"]);
       assert.deepEqual(set, {
         exitCode: 0,
@@ -158,7 +178,22 @@ it.effect("puts a delegated child's shell updates on the orchestrating thread's 
       assert.deepEqual((yield* progress)?.items, [
         { id: "build", label: "Build", status: "done", completed: 12, total: 12 },
       ]);
+      assert.isNull((yield* childProgress) ?? null);
       assert.isTrue((yield* dispatchedTo).every((threadId) => threadId === ROOT));
+    }),
+  ),
+);
+
+it.effect("puts a delegated child's own item on the child's tracker", () =>
+  withRoute(({ cli, progress, childProgress, dispatchedTo }) =>
+    Effect.gen(function* () {
+      const set = yield* cli(["set", "tests", "--count", "4/10"]);
+      assert.deepEqual(set, { exitCode: 0, stdout: "0/1 finished, 0 running.\n", stderr: "" });
+      assert.deepEqual((yield* childProgress)?.items, [
+        { id: "tests", status: "pending", completed: 4, total: 10 },
+      ]);
+      assert.isNull((yield* progress) ?? null);
+      assert.deepEqual(yield* dispatchedTo, [CHILD]);
     }),
   ),
 );

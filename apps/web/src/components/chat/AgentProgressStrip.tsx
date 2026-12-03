@@ -79,7 +79,7 @@ function runningFill(
     : summary.partial / summary.running;
 }
 
-function ProgressBar({
+export function ProgressBar({
   summary,
   items,
 }: {

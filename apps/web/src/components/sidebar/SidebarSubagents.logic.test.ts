@@ -4,6 +4,7 @@ import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  activeSubagentTrackers,
   buildSubagentTree,
   runningSubagentTree,
   type SubagentTreeNode,
@@ -106,5 +107,39 @@ describe("runningSubagentTree", () => {
       "awaiting",
       "asking",
     ]);
+  });
+});
+
+describe("activeSubagentTrackers", () => {
+  const summary = (done: number, total: number) =>
+    ({
+      title: "Work",
+      total,
+      done,
+      failed: 0,
+      skipped: 0,
+      running: 0,
+      segments: "d".repeat(done) + "p".repeat(total - done),
+      updatedAt: "2026-12-03T00:00:00.000Z",
+    }) as OrchestrationV2ThreadShell["progressSummary"];
+
+  it("lists active subagents with an unfinished tracker of their own, nested ones included", () => {
+    const running = { activityRunStatus: "running" } as Partial<OrchestrationV2ThreadShell>;
+    const threads = [
+      shell("root", null, 0),
+      shell("tracked", "root", 10, { ...running, progressSummary: summary(1, 4) }),
+      shell("finished-list", "root", 20, { ...running, progressSummary: summary(4, 4) }),
+      shell("idle-tracked", "root", 30, {
+        activityRunStatus: null,
+        progressSummary: summary(0, 2),
+      }),
+      shell("plain", "root", 40, running),
+      shell("nested", "plain", 50, { ...running, progressSummary: summary(0, 3) }),
+    ];
+    expect(
+      activeSubagentTrackers(buildSubagentTree(threads, ThreadId.make("root"))).map(
+        (thread) => thread.id,
+      ),
+    ).toEqual(["tracked", "nested"]);
   });
 });

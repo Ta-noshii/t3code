@@ -395,6 +395,7 @@ import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { AgentProgressStrip } from "./chat/AgentProgressStrip";
+import { SubagentProgressStrips, useSubagentTrackers } from "./chat/SubagentProgressStrips";
 import { useThreadRecap } from "./chat/useThreadRecap";
 import { ComposerSurface } from "./chat/ComposerSurface";
 import { resolveThreadSyncPhase } from "../threadSync";
@@ -3049,9 +3050,14 @@ export default function ChatView(props: ChatViewProps) {
           dismissLabel: gt`Dismiss recap`,
           onDismiss: threadRecap.dismiss,
         };
-  // Subagents report to the topmost parent, so a child thread has no tracker of its own.
+  // A subagent marks its parent's items on the parent's tracker and keeps its own list on its own.
   const progressSummary = activeThreadShell?.progressSummary ?? null;
-  const progressStrip =
+  const subagentTrackers = useSubagentTrackers({
+    environmentId,
+    threadId: activeThreadShell?.id ?? null,
+    rootThreadId: activeThreadShell?.lineage.rootThreadId ?? null,
+  });
+  const ownProgressStrip =
     activeThreadShell && progressSummary !== null ? (
       <AgentProgressStrip
         key={activeThreadShell.id}
@@ -3066,6 +3072,15 @@ export default function ChatView(props: ChatViewProps) {
         }
       />
     ) : null;
+  const progressStrip =
+    subagentTrackers.length === 0 ? (
+      ownProgressStrip
+    ) : (
+      <>
+        {ownProgressStrip}
+        <SubagentProgressStrips environmentId={environmentId} subagents={subagentTrackers} />
+      </>
+    );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
   const composerBannerItems = (() => {
     const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];

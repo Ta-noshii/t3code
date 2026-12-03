@@ -1,4 +1,5 @@
 import type { OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
+import { isAgentProgressComplete } from "@t3tools/shared/agentProgress";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
 export interface SubagentTreeNode {
@@ -72,4 +73,28 @@ export function runningSubagentTree(
     }
   }
   return kept;
+}
+
+/**
+ * Subagents anywhere under the thread that are still working or waiting and have an unfinished
+ * tracker of their own, in tree order.
+ */
+export function activeSubagentTrackers(
+  nodes: ReadonlyArray<SubagentTreeNode>,
+): ReadonlyArray<OrchestrationV2ThreadShell> {
+  const found: OrchestrationV2ThreadShell[] = [];
+  const visit = (level: ReadonlyArray<SubagentTreeNode>) => {
+    for (const { thread, children } of level) {
+      if (
+        subagentActivity(thread) !== "idle" &&
+        thread.progressSummary != null &&
+        !isAgentProgressComplete(thread.progressSummary)
+      ) {
+        found.push(thread);
+      }
+      visit(children);
+    }
+  };
+  visit(nodes);
+  return found;
 }

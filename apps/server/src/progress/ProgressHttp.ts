@@ -1,6 +1,7 @@
 /**
  * The route behind `t3 progress`: one progress_update payload, authorized by the shell
- * credential, applied to the tracker the tool would use (the orchestrator's, for a subagent).
+ * credential, applied to the tracker the tool would use (for a subagent, the orchestrator's when it
+ * already has the item, else the subagent's own).
  */
 import { OrchestrationV2AgentProgressUpdate } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -14,7 +15,12 @@ import { updateAgentProgress } from "../mcp/toolkits/progress/updateAgentProgres
 export const PROGRESS_ROUTE = "/api/agent-shell/progress";
 
 const decodeBody = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(OrchestrationV2AgentProgressUpdate),
+  Schema.fromJsonString(
+    Schema.Struct({
+      ...OrchestrationV2AgentProgressUpdate.fields,
+      tracker: Schema.optional(Schema.Literals(["own", "orchestrator"])),
+    }),
+  ),
 );
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
@@ -42,7 +48,8 @@ const handler = Effect.gen(function* () {
   if (Option.isNone(update)) {
     return reply(400, { status: "error", error: "The update does not match progress_update." });
   }
-  return yield* updateAgentProgress(caller.scope.thread.threadId, update.value).pipe(
+  const { tracker, ...fields } = update.value;
+  return yield* updateAgentProgress(caller.scope.thread.threadId, fields, tracker).pipe(
     Effect.map((result) => reply(200, { status: "ok", ...result })),
     Effect.catch((failure) =>
       Effect.succeed(
