@@ -59,8 +59,10 @@ describe("AgentDesktopList", () => {
     await expect.element(screen.getByText("No agent desktops are open.")).toBeVisible();
     const card = screen.getByRole("button", { name: "Watch task-8" });
     await expect.element(card).toBeVisible();
-    expect(card.element().querySelector("img")?.getAttribute("src")).toBe(
-      "http://host/api/agent-desktops/task-8/still.jpg?wsTicket=ticket&frame=0",
+    await vi.waitFor(() =>
+      expect(card.element().querySelector("img")?.getAttribute("src")).toBe(
+        "http://host/api/agent-desktops/task-8/still.jpg?wsTicket=ticket&frame=0",
+      ),
     );
     await card.click();
     expect(appAtomRegistry.get(agentDesktopViewerAtom)).toEqual({ environmentId, name: "task-8" });

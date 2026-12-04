@@ -13,7 +13,7 @@ const lost = { type: "failed", reason: "network" } as const;
 describe("nextAgentDesktopConnection", () => {
   it("retries a lost stream with a backoff that doubles up to 8 s", () => {
     const delays: number[] = [];
-    let current = streaming;
+    let current: AgentDesktopConnection = streaming;
     for (let attempt = 0; attempt < MAX_AUTOMATIC_RETRIES; attempt += 1) {
       const step = nextAgentDesktopConnection(current, lost, false);
       expect(step.next.type).toBe("retry");
@@ -44,13 +44,13 @@ describe("nextAgentDesktopConnection", () => {
     });
   });
 
-  it("mints a new media ticket instead of waiting when the server rejects the old one", () => {
+  it("mints a new media ticket before retrying when the server rejects the old one", () => {
     for (const status of [401, 403]) {
       expect(
         nextAgentDesktopConnection(connecting, { type: "failed", reason: "http", status }, false),
       ).toEqual({
         connection: { type: "retrying", failures: 1 },
-        next: { type: "refresh-access" },
+        next: { type: "retry", delayMs: 1_000, refreshAccess: true },
       });
     }
   });
@@ -67,6 +67,7 @@ describe("nextAgentDesktopConnection", () => {
     expect(nextAgentDesktopConnection(streaming, { type: "ended" }, false).next).toEqual({
       type: "retry",
       delayMs: 1_000,
+      refreshAccess: false,
     });
     expect(nextAgentDesktopConnection(streaming, { type: "ended" }, true)).toEqual({
       connection: streaming,

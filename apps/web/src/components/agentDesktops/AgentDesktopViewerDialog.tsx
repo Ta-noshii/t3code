@@ -54,6 +54,10 @@ import {
 } from "./agentDesktopViewer.logic";
 
 const readDocumentVisible = () => getDocumentActivity().visible;
+// Older iPhone Safari has no element fullscreen at all.
+const canFullscreen = () =>
+  document.fullscreenEnabled === true &&
+  typeof HTMLElement.prototype.requestFullscreen === "function";
 
 export function AgentDesktopViewerHost() {
   const request = useAtomValue(agentDesktopViewerAtom);
@@ -74,7 +78,7 @@ export function AgentDesktopViewerDialog({
   const desktop = state.data?.desktops.find((entry) => entry.name === name) ?? null;
   const closed = state.data !== null && desktop === null;
   const [quality, setQuality] = useAgentDesktopVideoQuality(environmentId);
-  const { access, error: accessError, refresh } = useAgentDesktopAccess(environmentId);
+  const { access, error: accessError, refresh } = useAgentDesktopAccess(environmentId, messages);
   const documentVisible = useSyncExternalStore(
     subscribeDocumentActivity,
     readDocumentVisible,
@@ -119,8 +123,8 @@ export function AgentDesktopViewerDialog({
   const onStatus = (status: AgentDesktopVideoStatus) => {
     const step = nextAgentDesktopConnection(connection, status, closed);
     setConnection(step.connection);
-    if (step.next.type === "refresh-access") refresh();
     if (step.next.type !== "retry") return;
+    if (step.next.refreshAccess) refresh();
     clearRetry();
     retryTimer.current = setTimeout(() => {
       retryTimer.current = null;
@@ -128,6 +132,7 @@ export function AgentDesktopViewerDialog({
     }, step.next.delayMs);
   };
   const toggleFullscreen = () => {
+    if (!canFullscreen()) return;
     if (fullscreen) {
       void document.exitFullscreen().catch(() => undefined);
       return;
@@ -140,6 +145,7 @@ export function AgentDesktopViewerDialog({
       ? null
       : withDeviceHubQuery(agentDesktopVideoUrl(access.httpBase, name, quality), access);
   const unsupported =
+    !closed &&
     connection.type === "failed" &&
     connection.status.type === "failed" &&
     connection.status.reason === "unsupported";
@@ -249,14 +255,16 @@ export function AgentDesktopViewerDialog({
           >
             <ScanIcon aria-hidden />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={fullscreen ? gt`Exit full screen` : gt`Full screen`}
-            onClick={toggleFullscreen}
-          >
-            {fullscreen ? <Minimize2Icon aria-hidden /> : <Maximize2Icon aria-hidden />}
-          </Button>
+          {canFullscreen() ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={fullscreen ? gt`Exit full screen` : gt`Full screen`}
+              onClick={toggleFullscreen}
+            >
+              {fullscreen ? <Minimize2Icon aria-hidden /> : <Maximize2Icon aria-hidden />}
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             size="icon-sm"
@@ -283,12 +291,14 @@ export function AgentDesktopViewerDialog({
               className={cn("flex min-h-0 min-w-0 flex-1", zoom === "actual" && "overflow-auto")}
             >
               <AgentDesktopVideo
-                key={`${url}#${attempt}`}
+                // Not keyed by URL: a renewed media ticket must not restart a healthy stream.
+                key={`${quality}#${attempt}#${access?.credentials === true}`}
                 url={url}
                 credentials={access?.credentials ?? false}
                 zoom={zoom}
                 size={connection.type === "streaming" ? connection : null}
                 onStatus={onStatus}
+                onStop={clearRetry}
               />
             </div>
           ) : null}
@@ -319,10 +329,15 @@ function AgentDesktopVideo(props: {
   readonly zoom: "fit" | "actual";
   readonly size: { readonly width: number; readonly height: number } | null;
   readonly onStatus: (status: AgentDesktopVideoStatus) => void;
+  /** A retry scheduled for this stream must not outlive it and restart its replacement. */
+  readonly onStop: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const onStatus = useStableCallback(props.onStatus);
-  const { url, credentials } = props;
+  const onStop = useStableCallback(props.onStop);
+  // The ticket in the URL is checked only when the request starts, so the first one is kept.
+  const [url] = useState(props.url);
+  const { credentials } = props;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the WebCodecs player is an external stream bound to this canvas
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -333,8 +348,11 @@ function AgentDesktopVideo(props: {
       credentials: credentials ? "include" : "same-origin",
       onStatus,
     });
-    return () => player.stop();
-  }, [url, credentials, onStatus]);
+    return () => {
+      player.stop();
+      onStop();
+    };
+  }, [url, credentials, onStatus, onStop]);
   // Actual size maps one video pixel to one screen pixel, so text stays sharp on scaled displays.
   const actualWidth =
     props.zoom === "actual" && props.size !== null

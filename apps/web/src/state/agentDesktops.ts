@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
+import type { MessageResolver } from "../i18n/messages";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentAtomList } from "./environmentAtomList";
@@ -73,13 +74,21 @@ const threadAgentDesktopNamesAtom = Atom.family((key: string) => {
   });
 });
 
-/** The desktops the thread's agents and subagents have open, by name. */
+const NO_NAMES_ATOM = Atom.make("").pipe(Atom.withLabel("web-agent-desktop-names:none"));
+
+/**
+ * The desktops the thread's agents and subagents have open, by name. Disabled, it lets go of the
+ * list subscription, which keeps the server listing desktops every few seconds.
+ */
 export function useThreadAgentDesktopNames(
   environmentId: EnvironmentId,
   threadId: ThreadId,
+  enabled = true,
 ): ReadonlyArray<string> {
   const names = useAtomValue(
-    threadAgentDesktopNamesAtom(JSON.stringify([environmentId, threadId])),
+    enabled
+      ? threadAgentDesktopNamesAtom(JSON.stringify([environmentId, threadId]))
+      : NO_NAMES_ATOM,
   );
   return names === "" ? [] : names.split("\n");
 }
@@ -99,12 +108,15 @@ const agentDesktopAccessAtom = Atom.family((environmentId: EnvironmentId) =>
     .pipe(Atom.setIdleTTL(60_000), Atom.withLabel(`web-agent-desktop-access:${environmentId}`)),
 );
 
-export function useAgentDesktopAccess(environmentId: EnvironmentId): {
+export function useAgentDesktopAccess(
+  environmentId: EnvironmentId,
+  resolve?: MessageResolver,
+): {
   readonly access: DeviceHubAccess | null;
   readonly error: string | null;
   readonly refresh: () => void;
 } {
-  const query = useEnvironmentQuery(agentDesktopAccessAtom(environmentId));
+  const query = useEnvironmentQuery(agentDesktopAccessAtom(environmentId), resolve);
   return {
     access: query.error === null ? query.data : null,
     error: query.error,
