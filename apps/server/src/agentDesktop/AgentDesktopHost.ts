@@ -137,9 +137,9 @@ const STILL_TIMEOUT = "3 seconds";
 const MAX_STILL_BYTES = 4 * 1024 * 1024;
 
 /**
- * Captures with grim and feeds raw RGB frames to ffmpeg, one grim at a time. A grim that hangs is
- * killed after 3 s; one that fails (the desktop closed) ends the loop, and ffmpeg then ends the
- * stream. Raw frames skip the image2pipe parser, which holds each frame until the next arrives.
+ * Feeds grim's raw RGB frames to ffmpeg; image2pipe would hold each frame until the next one.
+ * A hung grim is killed after 3 s. A failed grim (desktop closed) or a frame of a new size ends
+ * the stream, and viewers reconnect to an encoder of the right size.
  * Arguments: fps, filter, then ffmpeg's encoder arguments.
  */
 const VIDEO_SCRIPT = `
@@ -147,11 +147,15 @@ set -o pipefail
 fps=$1; filter=$2; shift 2
 read -r magic width height _ < <(timeout -k 1 3 grim -t ppm - | head -c 32 | tr '\\n' ' ')
 [[ $magic == P6 && $width =~ ^[0-9]+$ && $height =~ ^[0-9]+$ ]] || exit 3
-skip=$(( 3 + \${#width} + 1 + \${#height} + 1 + 4 + 1 ))
+header="P6 $width $height 255 "
 interval=$(( 1000000 / fps ))
 while :; do
   start=\${EPOCHREALTIME/./}
-  timeout -k 1 3 grim -t ppm - | tail -c +$skip || exit 0
+  # dd reads the header byte by byte, so cat gets exactly the pixels that follow it.
+  timeout -k 1 3 grim -t ppm - | {
+    [[ $(dd bs=1 count=\${#header} status=none | tr '\\n' ' ') == "$header" ]] || exit 4
+    cat
+  } || exit 0
   left=$(( interval - (\${EPOCHREALTIME/./} - start) ))
   (( left > 0 )) && sleep "0.$(printf '%06d' "$left")"
 done | ffmpeg -hide_banner -loglevel error -fflags nobuffer -f rawvideo -pix_fmt rgb24 -video_size "\${width}x\${height}" -framerate "$fps" -i - -vf "$filter,format=yuv420p" "$@" -f flv -flvflags no_duration_filesize -flush_packets 1 -
@@ -202,7 +206,7 @@ const encoderArguments = (
 const videoFilter = (profile: AgentDesktopVideoProfile) =>
   profile.maxWidth === null
     ? "scale=trunc(iw/2)*2:trunc(ih/2)*2"
-    : `scale='min(${profile.maxWidth},iw)':-2:flags=fast_bilinear`;
+    : `scale='trunc(min(${profile.maxWidth},iw)/2)*2':-2:flags=fast_bilinear`;
 
 const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;

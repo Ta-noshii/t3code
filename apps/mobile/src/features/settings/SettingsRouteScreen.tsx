@@ -231,7 +231,6 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
 
 function useSettingsIndexSections(): SettingsListSection[] {
   const gt = useGT();
-  const navigation = useNavigation();
   const servesAgentDesktops = [...useServerConfigs().values()].some(
     (config) => config.environment.capabilities.agentDesktops === true,
   );
@@ -292,14 +291,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
         serverPage("SettingsThreads", "text.bubble", gt`Threads`),
         page("SettingsScheduledTasks", "clock", gt`Scheduled tasks`),
         ...(servesAgentDesktops
-          ? [
-              {
-                id: "agent-desktops",
-                icon: "desktopcomputer" as const,
-                label: gt`Agent desktops`,
-                onPress: () => navigation.navigate("AgentDesktops"),
-              },
-            ]
+          ? [page("SettingsAgentDesktops", "desktopcomputer", gt`Agent desktops`)]
           : []),
       ],
     },
