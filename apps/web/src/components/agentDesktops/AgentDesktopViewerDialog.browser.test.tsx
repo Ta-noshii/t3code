@@ -1,5 +1,6 @@
 import "~/index.css";
 import type { AgentDesktopVideoStatus } from "@t3tools/client-runtime/agent-desktop/video-player";
+import type { DeviceHubAccess } from "@t3tools/client-runtime/state/deviceHubAccess";
 import { type AgentDesktop, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
@@ -12,7 +13,7 @@ const mock = vi.hoisted(() => ({
   httpBase: "http://host/api/agent-desktops",
   refreshes: 0,
   // The real hook hands back the same access object until a lookup replaces it.
-  access: new WeakMap<object, object>(),
+  access: new WeakMap<object, DeviceHubAccess>(),
   players: [] as Array<{ url: string; onStatus: (status: AgentDesktopVideoStatus) => void }>,
 }));
 
