@@ -43,8 +43,8 @@ export function AgentDesktopThumbnail(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retries a failed media ticket lookup while the still is on screen
   useEffect(() => {
     if (!visible || error === null) return;
-    const timer = setTimeout(refresh, ACCESS_REFRESH_INTERVAL_MS);
-    return () => clearTimeout(timer);
+    const timer = setInterval(refresh, ACCESS_REFRESH_INTERVAL_MS);
+    return () => clearInterval(timer);
   }, [visible, error, refresh]);
   const src =
     access === null

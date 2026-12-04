@@ -3,22 +3,38 @@ import { type AgentDesktop, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
-import { render } from "../../../test/render";
+import { act, fakeTimers, render } from "../../../test/render";
 
-const mock = vi.hoisted(() => ({ names: [] as string[] }));
+const mock = vi.hoisted(() => ({
+  names: [] as string[],
+  accessError: null as string | null,
+  refreshes: 0,
+}));
 
+// On screen at once, so the thumbnail's timers start without waiting for the browser's observer.
+vi.mock(import("~/lib/observeIntersection"), () => ({
+  observeIntersection: (_element, callback) => {
+    callback({ isIntersecting: true } as IntersectionObserverEntry);
+    return () => {};
+  },
+}));
 vi.mock(import("~/state/agentDesktops"), async (original) => ({
   ...(await original()),
   useThreadAgentDesktopNames: () => mock.names,
   useAgentDesktopAccess: () => ({
-    access: {
-      httpBase: "http://host/api/agent-desktops",
-      wsBase: "",
-      query: { wsTicket: "ticket" },
-      credentials: false,
+    access:
+      mock.accessError === null
+        ? {
+            httpBase: "http://host/api/agent-desktops",
+            wsBase: "",
+            query: { wsTicket: "ticket" },
+            credentials: false,
+          }
+        : null,
+    error: mock.accessError,
+    refresh: () => {
+      mock.refreshes += 1;
     },
-    error: null,
-    refresh: () => {},
   }),
 }));
 
@@ -26,6 +42,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { agentDesktopViewerAtom, closeAgentDesktopViewer } from "~/state/agentDesktops";
 import { AgentDesktopList } from "./AgentDesktopsSettings";
 import { AgentDesktopThreadButton } from "./AgentDesktopThreadButton";
+import { AgentDesktopThumbnail } from "./AgentDesktopThumbnail";
 
 const environmentId = EnvironmentId.make("env-1");
 const threadId = ThreadId.make("thread-1");
@@ -41,6 +58,8 @@ const desktop = (name: string): AgentDesktop => ({
 
 function setup(names: string[] = []) {
   mock.names = names;
+  mock.accessError = null;
+  mock.refreshes = 0;
   closeAgentDesktopViewer();
   return { [Symbol.dispose]: closeAgentDesktopViewer };
 }
@@ -66,6 +85,20 @@ describe("AgentDesktopList", () => {
     );
     await card.click();
     expect(appAtomRegistry.get(agentDesktopViewerAtom)).toEqual({ environmentId, name: "task-8" });
+  });
+});
+
+describe("AgentDesktopThumbnail", () => {
+  it("keeps asking for a media ticket while the lookup keeps failing", async () => {
+    using _state = setup();
+    mock.accessError = "The server could not be reached.";
+    using _timers = fakeTimers();
+    await using _screen = await render(
+      <AgentDesktopThumbnail environmentId={environmentId} name="task-7" className="size-20" />,
+    );
+    // The lookup fails the same way each time, which must not stop the next attempt.
+    await act(() => vi.advanceTimersByTime(30_000));
+    expect(mock.refreshes).toBe(3);
   });
 });
 

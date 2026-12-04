@@ -9,6 +9,10 @@ import { act, fakeTimers, render } from "../../../test/render";
 const mock = vi.hoisted(() => ({
   desktops: [] as AgentDesktop[],
   query: {} as Record<string, string>,
+  httpBase: "http://host/api/agent-desktops",
+  refreshes: 0,
+  // The real hook hands back the same access object until a lookup replaces it.
+  access: new WeakMap<object, object>(),
   players: [] as Array<{ url: string; onStatus: (status: AgentDesktopVideoStatus) => void }>,
 }));
 
@@ -30,16 +34,25 @@ vi.mock(import("~/state/agentDesktops"), async (original) => ({
     isSuccess: true,
     refresh: () => {},
   }),
-  useAgentDesktopAccess: () => ({
-    access: {
-      httpBase: "http://host/api/agent-desktops",
-      wsBase: "",
-      query: mock.query,
-      credentials: Object.keys(mock.query).length === 0,
-    },
-    error: null,
-    refresh: () => {},
-  }),
+  useAgentDesktopAccess: () => {
+    let access = mock.access.get(mock.query);
+    if (access?.httpBase !== mock.httpBase) {
+      access = {
+        httpBase: mock.httpBase,
+        wsBase: "",
+        query: mock.query,
+        credentials: Object.keys(mock.query).length === 0,
+      };
+      mock.access.set(mock.query, access);
+    }
+    return {
+      access,
+      error: null,
+      refresh: () => {
+        mock.refreshes += 1;
+      },
+    };
+  },
 }));
 
 import { AgentDesktopViewerDialog } from "./AgentDesktopViewerDialog";
@@ -59,6 +72,8 @@ function setup(desktops: AgentDesktop[] = [desktop]) {
   mock.desktops = desktops;
   mock.players = [];
   mock.query = {};
+  mock.httpBase = "http://host/api/agent-desktops";
+  mock.refreshes = 0;
   localStorage.removeItem("t3code:agent-desktop-video-quality");
 }
 
@@ -102,6 +117,40 @@ describe("AgentDesktopViewerDialog", () => {
     await report({ type: "failed", reason: "network" });
     await act(() => vi.advanceTimersByTime(1_000));
     expect(lastPlayer().url).toMatch(/wsTicket=second$/);
+  });
+
+  it("waits for a renewed ticket after the server rejects the old one", async () => {
+    setup();
+    mock.query = { wsTicket: "expired" };
+    await using screen = await render(
+      <AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />,
+    );
+    using _timers = fakeTimers();
+    await report({ type: "failed", reason: "http", status: 401 });
+    expect(mock.refreshes).toBe(1);
+    await act(() => vi.advanceTimersByTime(1_000));
+    expect(mock.players).toHaveLength(1);
+    await expect.element(page.getByText("Reconnecting…")).toBeVisible();
+
+    mock.query = { wsTicket: "renewed" };
+    await screen.rerender(<AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />);
+    expect(mock.players.map((player) => player.url)).toEqual([
+      "http://host/api/agent-desktops/task-7/video.avcc?quality=high&wsTicket=expired",
+      "http://host/api/agent-desktops/task-7/video.avcc?quality=high&wsTicket=renewed",
+    ]);
+  });
+
+  it("moves the stream when the connection switches to another route", async () => {
+    setup();
+    await using screen = await render(
+      <AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />,
+    );
+    await report({ type: "streaming", width: 1280, height: 720 });
+    mock.httpBase = "http://direct/api/agent-desktops";
+    await screen.rerender(<AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />);
+    expect(lastPlayer().url).toBe(
+      "http://direct/api/agent-desktops/task-7/video.avcc?quality=high",
+    );
   });
 
   it("asks before reconnecting once the automatic retries run out", async () => {

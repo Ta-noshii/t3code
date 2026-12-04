@@ -20,6 +20,8 @@ export function createAgentDesktopEnvironmentAtoms<R, E>(
     state: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:agent-desktops:state",
       tag: WS_METHODS.subscribeAgentDesktops,
+      // The server lists desktops every few seconds for as long as anyone subscribes.
+      idleTtlMs: 5_000,
     }),
   };
 }

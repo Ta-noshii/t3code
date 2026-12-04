@@ -7,7 +7,10 @@ import {
   agentDesktopVideoQualityDetail,
   agentDesktopVideoQualityLabel,
 } from "@t3tools/client-runtime/state/agentDesktops";
-import { withDeviceHubQuery } from "@t3tools/client-runtime/state/deviceHubAccess";
+import {
+  type DeviceHubAccess,
+  withDeviceHubQuery,
+} from "@t3tools/client-runtime/state/deviceHubAccess";
 import {
   AGENT_DESKTOP_VIDEO_QUALITIES,
   agentDesktopVideoUrl,
@@ -86,6 +89,8 @@ export function AgentDesktopViewerDialog({
   );
   const [attempt, setAttempt] = useState(0);
   const [connection, setConnection] = useState<AgentDesktopConnection>({ type: "connecting" });
+  // A ticket the server turned down; the retry waits until the renewal replaces it.
+  const [rejectedAccess, setRejectedAccess] = useState<DeviceHubAccess | null>(null);
   const [zoom, setZoom] = useState<"fit" | "actual">("fit");
   const stageRef = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -124,10 +129,12 @@ export function AgentDesktopViewerDialog({
     const step = nextAgentDesktopConnection(connection, status, closed);
     setConnection(step.connection);
     if (step.next.type !== "retry") return;
+    const rejected = step.next.refreshAccess && access?.credentials === false ? access : null;
     if (step.next.refreshAccess) refresh();
     clearRetry();
     retryTimer.current = setTimeout(() => {
       retryTimer.current = null;
+      if (rejected !== null) setRejectedAccess(rejected);
       setAttempt((value) => value + 1);
     }, step.next.delayMs);
   };
@@ -149,7 +156,12 @@ export function AgentDesktopViewerDialog({
     connection.type === "failed" &&
     connection.status.type === "failed" &&
     connection.status.reason === "unsupported";
-  const playing = url !== null && !closed && documentVisible && connection.type !== "failed";
+  const playing =
+    url !== null &&
+    access !== rejectedAccess &&
+    !closed &&
+    documentVisible &&
+    connection.type !== "failed";
   const title = desktop?.threadTitle ? `${name} · ${desktop.threadTitle}` : name;
   const apps = desktop?.apps.map((app) => app.title || app.className).join(", ") ?? "";
   const subtitle = [desktop?.projectTitle, apps].filter(Boolean).join(" · ");
@@ -291,8 +303,8 @@ export function AgentDesktopViewerDialog({
               className={cn("flex min-h-0 min-w-0 flex-1", zoom === "actual" && "overflow-auto")}
             >
               <AgentDesktopVideo
-                // Not keyed by URL: a renewed media ticket must not restart a healthy stream.
-                key={`${quality}#${attempt}#${access?.credentials === true}`}
+                // Not keyed by the ticket: a renewed one must not restart a healthy stream.
+                key={`${quality}#${attempt}#${access?.credentials === true}#${access?.httpBase}`}
                 url={url}
                 credentials={access?.credentials ?? false}
                 zoom={zoom}
