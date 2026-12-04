@@ -207,6 +207,7 @@ describe("AgentDesktopViewerDialog", () => {
 
   it("asks before reconnecting once the automatic retries run out", async () => {
     setup();
+    using visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     await using _screen = await render(
       <AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />,
     );
@@ -215,6 +216,16 @@ describe("AgentDesktopViewerDialog", () => {
       .element(page.getByText("The desktop's video could not load (HTTP 502)."))
       .toBeVisible();
     const players = mock.players.length;
+    await act(() => {
+      visibility.mockReturnValue("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(() => {
+      visibility.mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(mock.players).toHaveLength(players);
+
     await page.getByRole("button", { name: "Reconnect" }).click();
     await vi.waitFor(() => expect(mock.players.length).toBe(players + 1));
   });
@@ -233,28 +244,6 @@ describe("AgentDesktopViewerDialog", () => {
     await report({ type: "failed", reason: "network" });
     await act(() => vi.advanceTimersByTime(1_000));
     expect(mock.players).toHaveLength(players + 1);
-  });
-
-  it("keeps the retry limit when the tab is hidden and shown", async () => {
-    setup();
-    using visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
-    await using _screen = await render(
-      <AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />,
-    );
-    await exhaustAutomaticRetries();
-    const players = mock.players.length;
-
-    await act(() => {
-      visibility.mockReturnValue("hidden");
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await act(() => {
-      visibility.mockReturnValue("visible");
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-
-    expect(mock.players).toHaveLength(players);
-    await expect.element(page.getByRole("button", { name: "Reconnect" })).toBeVisible();
   });
 
   it("falls back to stills when the browser cannot decode the video", async () => {
