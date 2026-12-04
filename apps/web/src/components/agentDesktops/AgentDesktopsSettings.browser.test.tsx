@@ -1,0 +1,97 @@
+import "~/index.css";
+import { type AgentDesktop, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
+
+import { render } from "../../../test/render";
+
+const mock = vi.hoisted(() => ({ names: [] as string[] }));
+
+vi.mock(import("~/state/agentDesktops"), async (original) => ({
+  ...(await original()),
+  useThreadAgentDesktopNames: () => mock.names,
+  useAgentDesktopAccess: () => ({
+    access: {
+      httpBase: "http://host/api/agent-desktops",
+      wsBase: "",
+      query: { wsTicket: "ticket" },
+      credentials: false,
+    },
+    error: null,
+    refresh: () => {},
+  }),
+}));
+
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { agentDesktopViewerAtom, closeAgentDesktopViewer } from "~/state/agentDesktops";
+import { AgentDesktopList } from "./AgentDesktopsSettings";
+import { AgentDesktopThreadButton } from "./AgentDesktopThreadButton";
+
+const environmentId = EnvironmentId.make("env-1");
+const threadId = ThreadId.make("thread-1");
+const desktop = (name: string): AgentDesktop => ({
+  name,
+  threadId,
+  threadIds: [threadId],
+  threadTitle: "Fix the login form",
+  projectTitle: "website",
+  apps: [{ className: "chromium", title: "Login - Chromium" }],
+  createdAt: 0,
+});
+
+function setup(names: string[] = []) {
+  mock.names = names;
+  closeAgentDesktopViewer();
+  return { [Symbol.dispose]: closeAgentDesktopViewer };
+}
+
+describe("AgentDesktopList", () => {
+  it("shows each desktop's live still and opens the viewer for the one clicked", async () => {
+    using _state = setup();
+    await using screen = await render(
+      <AgentDesktopList
+        groups={[
+          { environmentId, label: "Workstation", desktops: [desktop("task-7"), desktop("task-8")] },
+          { environmentId: EnvironmentId.make("env-2"), label: "Laptop", desktops: [] },
+        ]}
+      />,
+    );
+    await expect.element(screen.getByText("No agent desktops are open.")).toBeVisible();
+    const card = screen.getByRole("button", { name: "Watch task-8" });
+    await expect.element(card).toBeVisible();
+    expect(card.element().querySelector("img")?.getAttribute("src")).toBe(
+      "http://host/api/agent-desktops/task-8/still.jpg?wsTicket=ticket&frame=0",
+    );
+    await card.click();
+    expect(appAtomRegistry.get(agentDesktopViewerAtom)).toEqual({ environmentId, name: "task-8" });
+  });
+});
+
+describe("AgentDesktopThreadButton", () => {
+  it("renders nothing while the thread has no desktop open", async () => {
+    using _state = setup();
+    await using screen = await render(
+      <AgentDesktopThreadButton environmentId={environmentId} threadId={threadId} />,
+    );
+    expect(screen.container.childElementCount).toBe(0);
+  });
+
+  it("opens the only desktop directly", async () => {
+    using _state = setup(["task-7"]);
+    await using screen = await render(
+      <AgentDesktopThreadButton environmentId={environmentId} threadId={threadId} />,
+    );
+    await screen.getByRole("button", { name: "Watch agent desktop" }).click();
+    expect(appAtomRegistry.get(agentDesktopViewerAtom)).toEqual({ environmentId, name: "task-7" });
+  });
+
+  it("lets the user pick when several are open", async () => {
+    using _state = setup(["task-7", "task-8"]);
+    await using screen = await render(
+      <AgentDesktopThreadButton environmentId={environmentId} threadId={threadId} />,
+    );
+    await screen.getByRole("button", { name: "Watch 2 agent desktops" }).click();
+    await page.getByRole("menuitem", { name: "task-8" }).click();
+    expect(appAtomRegistry.get(agentDesktopViewerAtom)).toEqual({ environmentId, name: "task-8" });
+  });
+});

@@ -24056,5 +24056,28 @@
     }
   ],
   "6f99dd6e76f4b773": "Ta aplikacja sprawdza aktualizacje…",
-  "61892f18ad230314": ["Nie udało się sprawdzić aktualizacji tej aplikacji: ", ["reason"]]
+  "61892f18ad230314": ["Nie udało się sprawdzić aktualizacji tej aplikacji: ", ["reason"]],
+  "5c74c47acedd4468": [
+    [
+      "count",
+      "plural",
+      { "=1": "Oglądaj pulpit agenta", "other": ["Oglądaj pulpity agentów (", ["count"], ")"] }
+    ]
+  ],
+  "2544d65e060397b9": ["Nie udało się wczytać wideo z pulpitu (HTTP ", ["status"], ")."],
+  "028a35201af44dfd": "Utracono połączenie z pulpitem.",
+  "03004458f843ef8d": "Ten pulpit został zamknięty.",
+  "04d726045597b112": "Zamknij",
+  "154bb452476d20a7": "Łączenie z pulpitem…",
+  "5eac9aa5fac00f5e": ["Jakość wideo: ", ["quality"]],
+  "70751242da1d1894": "Jakość wideo",
+  "c62df0d409e7c1c1": "Pokaż w rzeczywistym rozmiarze",
+  "3209db2d77f23810": "Dopasuj do okna",
+  "6c2d7560f06ab8b3": "Pełny ekran",
+  "2f6f34f2517fa960": "Zamknij podgląd pulpitu",
+  "2074db2bcf81159e": "Ta aplikacja nie może zdekodować wideo H.264 z pulpitu, więc co sekundę pokazuje nieruchomy obraz.",
+  "573c5a2f4a4780ee": "Pulpity agentów",
+  "b5c0c51599bf6fe6": "Nie ma otwartych pulpitów agentów.",
+  "0001ea9fbc7099c9": ["Oglądaj ", ["desktop"]],
+  "08c6e048f1288f01": "oglądaj na żywo wideo ekran agent-desktop hyprland linux"
 }
