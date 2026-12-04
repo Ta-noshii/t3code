@@ -159,6 +159,7 @@ import {
 import { editPendingThreadMessage } from "../../state/edit-pending-thread-message";
 import { environmentCatalog } from "../../connection/catalog";
 import { useThreadDevicePreviewCount } from "../../state/device";
+import { useThreadAgentDesktopNames } from "../../state/agentDesktops";
 import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
 import { previewEnvironment, useThreadServerBrowserTabCount } from "../../state/preview";
 import { useHtmlRenderTheme } from "./HtmlRenderWebView";
@@ -479,6 +480,24 @@ function ThreadDetailBody(
     props.environmentId,
     props.selectedThread.id,
   );
+  const agentDesktopNames = useThreadAgentDesktopNames(
+    props.environmentId,
+    props.selectedThread.id,
+  );
+  const openAgentDesktops = () => {
+    Keyboard.dismiss();
+    if (agentDesktopNames.length === 1) {
+      navigation.navigate("AgentDesktopViewer", {
+        environmentId: props.environmentId,
+        desktop: agentDesktopNames[0]!,
+      });
+    } else {
+      navigation.navigate("AgentDesktops", {
+        environmentId: props.environmentId,
+        threadId: props.selectedThread.id,
+      });
+    }
+  };
   const openDevicePreview = () => {
     Keyboard.dismiss();
     if (
@@ -1009,6 +1028,7 @@ function ThreadDetailBody(
     queuedCount > 0 ||
     agentsSegment !== null ||
     devicePreviewCount > 0 ||
+    agentDesktopNames.length > 0 ||
     browserTabCount > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
   // A palette message result opens the thread at that message: earlier
@@ -1794,6 +1814,15 @@ function ThreadDetailBody(
                     devicePreview={
                       devicePreviewCount > 0
                         ? { count: devicePreviewCount, onPress: openDevicePreview }
+                        : null
+                    }
+                    agentDesktopPreview={
+                      agentDesktopNames.length > 0
+                        ? {
+                            environmentId: props.environmentId,
+                            names: agentDesktopNames,
+                            onPress: openAgentDesktops,
+                          }
                         : null
                     }
                     browserPreview={

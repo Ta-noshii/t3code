@@ -3049,6 +3049,25 @@
   ],
   "0c2ec130fcde3ee4": [["host"], " skickade en inkompatibel serverkonfiguration."],
   "e64a058cde21bcdc": "Uppdatera klienten och servern till kompatibla versioner.",
+  "c00d58819d27c203": "Original",
+  "6ce3f9798b539467": "Hög",
+  "635ffab8cf340ec3": "Medel",
+  "44dba9cfdc88dd00": "Datasparläge",
+  "b822a2c7800b2ebe": [
+    "Full storlek, upp till ",
+    ["fps"],
+    " bild/s, upp till ",
+    ["megabits"],
+    " Mbit/s"
+  ],
+  "bf5c951c3a6a8574": [
+    ["width"],
+    " px bred, ",
+    ["fps"],
+    " bild/s, upp till ",
+    ["megabits"],
+    " Mbit/s"
+  ],
   "2682ac8c9cb59733": "Uppladdningen misslyckades. Tryck för att försöka igen.",
   "e8e07f50232cd188": "0 byte",
   "afdd4f7405c2b82b": [["size"], " MB"],
@@ -6751,6 +6770,10 @@
   "6a23e2b2e563f467": "Agentaviseringar",
   "69da2e5010a95425": "Agentarbete pågår",
   "9d9c18268cdf1faf": "Ansluter",
+  "b9bf41549c41e2f3": "Den här enheten kan inte spela upp skrivbordets video.",
+  "2544d65e060397b9": ["Skrivbordets video kunde inte läsas in (HTTP ", ["status"], ")."],
+  "028a35201af44dfd": "Anslutningen till skrivbordet bröts.",
+  "03004458f843ef8d": "Det här skrivbordet stängdes.",
   "3ef2f40a87c9dfca": "Arkiverade trådar",
   "a1cf50ddc345b7f3": "Sök arkiverade trådar",
   "8483b7ab8af1d10a": "Alternativ för arkiverade trådar",
@@ -11519,6 +11542,31 @@
   "17b875b68b15c9d7": "Rulla till slutet",
   "0670e7f30dbecd48": "Väntar på godkännande av enheten",
   "54749e4dbf685fcb": "Återansluter…",
+  "154bb452476d20a7": "Ansluter till skrivbordet…",
+  "2f6f34f2517fa960": "Stäng skrivbordsvisningen",
+  "56a64b58d8ccf18b": "Rotera bilden",
+  "70751242da1d1894": "Videokvalitet",
+  "5eac9aa5fac00f5e": ["Videokvalitet: ", ["quality"]],
+  "a9220b34c7c2f779": "Dölj skrivbordskontroller",
+  "fea06107abbda1a9": "Visa skrivbordskontroller",
+  "573c5a2f4a4780ee": "Agentskrivbord",
+  "3e08ea624c0cc86b": "Inga agentskrivbord",
+  "1b5f510446751580": "Agentskrivbord visas här när en agent öppnar ett på en Linux-dator som har verktyget agent-desktop.",
+  "b5c0c51599bf6fe6": "Inga agentskrivbord är öppna.",
+  "3a504c434a1e4800": "Den här datorn kan inte visa agentskrivbord. De kräver Linux och verktyget agent-desktop.",
+  "0001ea9fbc7099c9": ["Titta på ", ["desktop"]],
+  "5c74c47acedd4468": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Titta på agentskrivbordet",
+        "one": ["Titta på ", ["count"], " agentskrivbord"],
+        "other": ["Titta på ", ["count"], " agentskrivbord"]
+      }
+    ]
+  ],
+  "e460abeab4b9f9cc": "Visar skrivborden som den här trådens agenter öppnade",
   "20973d6691a119af": "Försöker ansluta igen…",
   "fc316c5cb7f4a88f": ["Kunde inte ansluta till ", ["environmentLabel"], ": ", ["connectionError"]],
   "a30f05c0c2a88f23": ["Kunde inte ansluta till ", ["environmentLabel"]],
