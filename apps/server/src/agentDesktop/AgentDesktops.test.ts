@@ -13,11 +13,13 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpRouter } from "effect/http";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { afterEach } from "vite-plus/test";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import * as AgentDesktopHost from "./AgentDesktopHost.ts";
 import * as AgentDesktopHttp from "./AgentDesktopHttp.ts";
 import * as AgentDesktops from "./AgentDesktops.ts";
@@ -142,6 +144,58 @@ const serviceLayer = (host: AgentDesktopHost.AgentDesktopHost["Service"]) =>
       }),
     ),
   );
+
+describe("AgentDesktopHost", () => {
+  it.effect("probes the encoder once, even when the first viewer leaves mid-probe", () => {
+    let probes = 0;
+    let spawns = 0;
+    const runner = ProcessRunner.ProcessRunner.of({
+      run: () =>
+        Effect.sync(() => {
+          probes += 1;
+        }).pipe(
+          Effect.andThen(Effect.sleep("2 seconds")),
+          Effect.as({
+            stdout: "",
+            stderr: "",
+            code: ChildProcessSpawner.ExitCode(0),
+            timedOut: false,
+            stdoutTruncated: false,
+            stderrTruncated: false,
+            stdoutInvalidUtf8: false,
+            stderrInvalidUtf8: false,
+          }),
+        ),
+    });
+    const spawner = ChildProcessSpawner.make(() => {
+      spawns += 1;
+      return Effect.die("this test runs no encoder");
+    });
+    return Effect.gen(function* () {
+      const host = yield* AgentDesktopHost.AgentDesktopHost;
+      const desktop = entry("one", "root-thread");
+      const profile = AgentDesktopHost.videoProfile("low");
+      const first = yield* Stream.runDrain(host.video(desktop, profile)).pipe(Effect.forkChild);
+      yield* TestClock.adjust("1 second");
+      yield* Fiber.interrupt(first);
+      const second = yield* Stream.runDrain(host.video(desktop, profile)).pipe(
+        Effect.exit,
+        Effect.forkChild,
+      );
+      yield* TestClock.adjust("1 second");
+      yield* Fiber.join(second);
+      expect(probes).toBe(1);
+      expect(spawns).toBe(1);
+    }).pipe(
+      Effect.provide(
+        AgentDesktopHost.layer.pipe(
+          Layer.provide(Layer.succeed(ProcessRunner.ProcessRunner, runner)),
+          Layer.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner)),
+        ),
+      ),
+    );
+  });
+});
 
 describe("AgentDesktops", () => {
   it.effect("lists desktops with the threads they run under", () =>

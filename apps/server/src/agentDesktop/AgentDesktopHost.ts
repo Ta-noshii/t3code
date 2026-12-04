@@ -10,6 +10,7 @@ import {
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -278,11 +279,25 @@ const make = Effect.gen(function* () {
     }),
   );
 
-  const nvencProbe = yield* Effect.cached(
-    runner.run({ command: "ffmpeg", args: NVENC_PROBE, timeout: "15 seconds" }).pipe(
-      Effect.map((result): "nvenc" | "x264" => (result.code === 0 ? "nvenc" : "x264")),
-      Effect.orElseSucceed(() => "x264" as const),
-    ),
+  // Probed once in the service's scope: a viewer that gives up early must not cancel it, and it
+  // falls back to x264 before a viewer's 6 s startup deadline.
+  const scope = yield* Effect.scope;
+  const probed = yield* Deferred.make<"nvenc" | "x264">();
+  let probeStarted = false;
+  const runProbe = runner.run({ command: "ffmpeg", args: NVENC_PROBE, timeout: "4 seconds" }).pipe(
+    Effect.map((result): "nvenc" | "x264" => (result.code === 0 ? "nvenc" : "x264")),
+    Effect.orElseSucceed(() => "x264" as const),
+  );
+  const nvencProbe = Effect.uninterruptibleMask((restore) =>
+    Effect.suspend(() => {
+      if (probeStarted) return restore(Deferred.await(probed));
+      probeStarted = true;
+      return restore(runProbe).pipe(
+        Deferred.into(probed),
+        Effect.forkIn(scope),
+        Effect.andThen(restore(Deferred.await(probed))),
+      );
+    }),
   );
 
   const video = (desktop: AgentDesktopEntry, profile: AgentDesktopVideoProfile) =>
