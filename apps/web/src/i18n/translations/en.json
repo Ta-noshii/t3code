@@ -22172,5 +22172,6 @@
   "573c5a2f4a4780ee": "Agent desktops",
   "b5c0c51599bf6fe6": "No agent desktops are open.",
   "0001ea9fbc7099c9": ["Watch ", ["desktop"]],
-  "08c6e048f1288f01": "watch live video screen agent-desktop hyprland linux"
+  "08c6e048f1288f01": "watch live video screen agent-desktop hyprland linux",
+  "1b5f510446751580": "Agent desktops show up here when an agent opens one on a Linux machine that has the agent-desktop tool."
 }

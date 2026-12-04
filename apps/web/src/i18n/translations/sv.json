@@ -22346,5 +22346,6 @@
   "573c5a2f4a4780ee": "Agentskrivbord",
   "b5c0c51599bf6fe6": "Inga agentskrivbord är öppna.",
   "0001ea9fbc7099c9": ["Titta på ", ["desktop"]],
-  "08c6e048f1288f01": "titta live video skärm agent-desktop hyprland linux"
+  "08c6e048f1288f01": "titta live video skärm agent-desktop hyprland linux",
+  "1b5f510446751580": "Agentskrivbord visas här när en agent öppnar ett på en Linux-dator som har verktyget agent-desktop."
 }

@@ -8,7 +8,7 @@ import { environmentIdsKey } from "~/state/environmentAtomList";
 import { agentDesktopStatesAtom, openAgentDesktopViewer } from "~/state/agentDesktops";
 import { AgentDesktopThumbnail } from "./AgentDesktopThumbnail";
 
-/** Every connected machine's agent desktops; hidden while none of them can show any. */
+/** Every connected machine's agent desktops. */
 export function AgentDesktopsSettings() {
   const gt = useGT();
   const ids = useConnectedEnvironmentIds();
@@ -20,19 +20,24 @@ export function AgentDesktopsSettings() {
       (member): member is { environmentId: EnvironmentId; state: AgentDesktopState } =>
         member.state?.supported === true,
     );
-  if (members.length === 0) return null;
   const labelOf = (environmentId: EnvironmentId) =>
     environments.find((environment) => environment.environmentId === environmentId)?.label ??
     environmentId;
   return (
     <SettingsSection id="agent-desktops" title={gt`Agent desktops`} variant="plain">
-      <AgentDesktopList
-        groups={members.map(({ environmentId, state }) => ({
-          environmentId,
-          label: members.length > 1 ? labelOf(environmentId) : null,
-          desktops: state.desktops,
-        }))}
-      />
+      {members.length === 0 ? (
+        <p className="px-3 text-sm text-muted-foreground sm:px-4">
+          {gt`Agent desktops show up here when an agent opens one on a Linux machine that has the agent-desktop tool.`}
+        </p>
+      ) : (
+        <AgentDesktopList
+          groups={members.map(({ environmentId, state }) => ({
+            environmentId,
+            label: members.length > 1 ? labelOf(environmentId) : null,
+            desktops: state.desktops,
+          }))}
+        />
+      )}
     </SettingsSection>
   );
 }

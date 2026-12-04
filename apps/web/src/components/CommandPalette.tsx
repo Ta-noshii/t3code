@@ -1,4 +1,7 @@
-import { useCommandPaletteAgentDesktopItem } from "./agentDesktops/CommandPaletteAgentDesktopItems";
+import {
+  AGENT_DESKTOP_PALETTE_GROUP,
+  useCommandPaletteAgentDesktopItem,
+} from "./agentDesktops/CommandPaletteAgentDesktopItems";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -2010,11 +2013,13 @@ function OpenCommandPaletteDialog(props: {
             ]
           : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) && portForwardItem
             ? portForwardItem.groups
-            : currentView?.groups[0]?.value === "themes"
-              ? changeThemeItem.groups
-              : currentView?.groups[0]?.value === "appearance"
-                ? changeAppearanceItem.groups
-                : (currentView?.groups ?? rootGroups);
+            : currentView?.groups[0]?.value === AGENT_DESKTOP_PALETTE_GROUP
+              ? (agentDesktopItem?.groups ?? [])
+              : currentView?.groups[0]?.value === "themes"
+                ? changeThemeItem.groups
+                : currentView?.groups[0]?.value === "appearance"
+                  ? changeAppearanceItem.groups
+                  : (currentView?.groups ?? rootGroups);
 
   const isLinkedThreadSearch =
     linkedThreadSearch?.linkedThreads !== undefined && deferredQuery === linkedThreadSearch.query;

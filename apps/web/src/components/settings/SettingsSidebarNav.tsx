@@ -405,8 +405,12 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                       <h3
                         id={`settings-nav-group-${index}`}
                         className={cn(
-                          "px-2 text-xs font-medium text-sidebar-muted-foreground/80",
-                          group.headingHidden ? "sr-only" : !compactSearchOpen && "max-md:sr-only",
+                          "text-xs font-medium text-sidebar-muted-foreground/80",
+                          group.headingHidden
+                            ? "sr-only"
+                            : compactSearchOpen
+                              ? "px-2"
+                              : "max-md:sr-only md:px-2",
                         )}
                       >
                         {m(group.heading)}

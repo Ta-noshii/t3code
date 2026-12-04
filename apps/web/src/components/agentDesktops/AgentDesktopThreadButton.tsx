@@ -1,7 +1,8 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { plural, part, useGT } from "gt-react";
-import { useSyncExternalStore } from "react";
+import { use, useSyncExternalStore } from "react";
 
+import { HiddenThreadContext } from "~/components/chat/backgroundThread";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { getDocumentActivity, subscribeDocumentActivity } from "~/lib/documentActivity";
@@ -19,12 +20,17 @@ export function AgentDesktopThreadButton(props: {
   readonly threadId: ThreadId;
 }) {
   const gt = useGT();
+  const hidden = use(HiddenThreadContext);
   const documentVisible = useSyncExternalStore(
     subscribeDocumentActivity,
     readDocumentVisible,
     readDocumentVisible,
   );
-  const names = useThreadAgentDesktopNames(props.environmentId, props.threadId, documentVisible);
+  const names = useThreadAgentDesktopNames(
+    props.environmentId,
+    props.threadId,
+    documentVisible && !hidden,
+  );
   const first = names[0];
   if (first === undefined) return null;
   const count = names.length;

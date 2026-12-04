@@ -20980,5 +20980,6 @@
   "573c5a2f4a4780ee": "智能体桌面",
   "b5c0c51599bf6fe6": "没有打开的智能体桌面。",
   "0001ea9fbc7099c9": ["观看 ", ["desktop"]],
-  "08c6e048f1288f01": "观看 实时 视频 屏幕 agent-desktop hyprland linux"
+  "08c6e048f1288f01": "观看 实时 视频 屏幕 agent-desktop hyprland linux",
+  "1b5f510446751580": "当智能体在装有 agent-desktop 工具的 Linux 机器上打开桌面时，桌面会显示在这里。"
 }

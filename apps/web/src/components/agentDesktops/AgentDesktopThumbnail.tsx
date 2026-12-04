@@ -30,7 +30,7 @@ export function AgentDesktopThumbnail(props: {
   );
   const [inView, setInView] = useState(false);
   const visible = documentVisible && inView;
-  const live = visible && access !== null;
+  const live = visible && access !== null && error === null;
   const [frame, setFrame] = useState(0);
   const [settled, setSettled] = useState(-1);
   const refreshedAt = useRef(0);

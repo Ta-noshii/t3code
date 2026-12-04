@@ -20,7 +20,7 @@ vi.mock(import("~/lib/observeIntersection"), () => ({
 }));
 vi.mock(import("~/state/agentDesktops"), async (original) => ({
   ...(await original()),
-  useThreadAgentDesktopNames: () => mock.names,
+  useThreadAgentDesktopNames: (_environmentId, _threadId, enabled) => (enabled ? mock.names : []),
   useAgentDesktopAccess: () => ({
     access:
       mock.accessError === null
@@ -39,8 +39,9 @@ vi.mock(import("~/state/agentDesktops"), async (original) => ({
 }));
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { HiddenThreadContext } from "~/components/chat/backgroundThread";
 import { agentDesktopViewerAtom, closeAgentDesktopViewer } from "~/state/agentDesktops";
-import { AgentDesktopList } from "./AgentDesktopsSettings";
+import { AgentDesktopList, AgentDesktopsSettings } from "./AgentDesktopsSettings";
 import { AgentDesktopThreadButton } from "./AgentDesktopThreadButton";
 import { AgentDesktopThumbnail } from "./AgentDesktopThumbnail";
 
@@ -64,7 +65,14 @@ function setup(names: string[] = []) {
   return { [Symbol.dispose]: closeAgentDesktopViewer };
 }
 
-describe("AgentDesktopList", () => {
+describe("Agent desktops settings", () => {
+  it("explains the host requirements at the settings search target", async () => {
+    using _state = setup();
+    await using screen = await render(<AgentDesktopsSettings />);
+    const section = screen.container.querySelector("#agent-desktops");
+    expect(section?.textContent).toContain("on a Linux machine that has the agent-desktop tool");
+  });
+
   it("shows each desktop's live still and opens the viewer for the one clicked", async () => {
     using _state = setup();
     await using screen = await render(
@@ -103,6 +111,20 @@ describe("AgentDesktopThumbnail", () => {
 });
 
 describe("AgentDesktopThreadButton", () => {
+  it("releases the desktop list and thumbnail when the thread is hidden", async () => {
+    using _state = setup(["task-7"]);
+    await using screen = await render(
+      <AgentDesktopThreadButton environmentId={environmentId} threadId={threadId} />,
+    );
+    await expect.element(screen.getByRole("button", { name: "Watch agent desktop" })).toBeVisible();
+    await screen.rerender(
+      <HiddenThreadContext value={true}>
+        <AgentDesktopThreadButton environmentId={environmentId} threadId={threadId} />
+      </HiddenThreadContext>,
+    );
+    expect(screen.container.childElementCount).toBe(0);
+  });
+
   it("renders nothing while the thread has no desktop open", async () => {
     using _state = setup();
     await using screen = await render(

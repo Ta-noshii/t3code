@@ -21509,5 +21509,6 @@
   "573c5a2f4a4780ee": "エージェントのデスクトップ",
   "b5c0c51599bf6fe6": "開いているエージェントのデスクトップはありません。",
   "0001ea9fbc7099c9": [["desktop"], " を見る"],
-  "08c6e048f1288f01": "見る ライブ 動画 画面 agent-desktop hyprland linux"
+  "08c6e048f1288f01": "見る ライブ 動画 画面 agent-desktop hyprland linux",
+  "1b5f510446751580": "agent-desktop ツールがある Linux マシンでエージェントがデスクトップを開くと、ここに表示されます。"
 }

@@ -118,7 +118,7 @@ export function useAgentDesktopAccess(
 } {
   const query = useEnvironmentQuery(agentDesktopAccessAtom(environmentId), resolve);
   return {
-    access: query.error === null ? query.data : null,
+    access: query.data,
     error: query.error,
     refresh: query.refresh,
   };
