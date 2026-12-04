@@ -162,6 +162,7 @@ while :; do
 done | ffmpeg -hide_banner -loglevel error -fflags nobuffer -f rawvideo -pix_fmt rgb24 -video_size "\${width}x\${height}" -framerate "$fps" -i - -vf "$filter,format=yuv420p" "$@" -f flv -flvflags no_duration_filesize -flush_packets 1 -
 `;
 
+const PROBE_DEADLINE = "4 seconds";
 const NVENC_PROBE = [
   "-hide_banner",
   "-loglevel",
@@ -279,22 +280,26 @@ const make = Effect.gen(function* () {
     }),
   );
 
-  // Probed once in the service's scope: a viewer that gives up early must not cancel it, and it
-  // falls back to x264 before a viewer's 6 s startup deadline.
+  // Probed once in the service's scope: a viewer that gives up early must not cancel it. The
+  // deadline answers x264 on its own timer, before a viewer's 6 s startup deadline, even when an
+  // ffmpeg stuck in the GPU driver keeps the probe from returning.
   const scope = yield* Effect.scope;
   const probed = yield* Deferred.make<"nvenc" | "x264">();
   let probeStarted = false;
-  const runProbe = runner.run({ command: "ffmpeg", args: NVENC_PROBE, timeout: "4 seconds" }).pipe(
-    Effect.map((result): "nvenc" | "x264" => (result.code === 0 ? "nvenc" : "x264")),
-    Effect.orElseSucceed(() => "x264" as const),
-  );
+  const runProbe = runner
+    .run({ command: "ffmpeg", args: NVENC_PROBE, timeout: PROBE_DEADLINE })
+    .pipe(
+      Effect.map((result): "nvenc" | "x264" => (result.code === 0 ? "nvenc" : "x264")),
+      Effect.orElseSucceed(() => "x264" as const),
+      Deferred.into(probed),
+    );
+  const probeDeadline = Deferred.succeed(probed, "x264").pipe(Effect.delay(PROBE_DEADLINE));
   const nvencProbe = Effect.uninterruptibleMask((restore) =>
     Effect.suspend(() => {
       if (probeStarted) return restore(Deferred.await(probed));
       probeStarted = true;
-      return restore(runProbe).pipe(
-        Deferred.into(probed),
-        Effect.forkIn(scope),
+      return Effect.forkIn(runProbe, scope).pipe(
+        Effect.andThen(Effect.forkIn(probeDeadline, scope)),
         Effect.andThen(restore(Deferred.await(probed))),
       );
     }),
