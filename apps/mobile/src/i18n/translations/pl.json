@@ -3650,6 +3650,19 @@
   ],
   "0c2ec130fcde3ee4": [["host"], " wysłał niezgodną konfigurację serwera."],
   "e64a058cde21bcdc": "Zaktualizuj klienta i serwer do zgodnych wersji.",
+  "c00d58819d27c203": "Oryginał",
+  "6ce3f9798b539467": "Wysoka",
+  "635ffab8cf340ec3": "Średnia",
+  "44dba9cfdc88dd00": "Oszczędzanie danych",
+  "b822a2c7800b2ebe": ["Pełny rozmiar, do ", ["fps"], " kl./s, do ", ["megabits"], " Mbit/s"],
+  "bf5c951c3a6a8574": [
+    ["width"],
+    " px szerokości, ",
+    ["fps"],
+    " kl./s, do ",
+    ["megabits"],
+    " Mbit/s"
+  ],
   "2682ac8c9cb59733": "Nie udało się wysłać. Dotknij, aby spróbować ponownie.",
   "e8e07f50232cd188": "0 bajtów",
   "afdd4f7405c2b82b": [["size"], " MB"],
@@ -7656,6 +7669,10 @@
   "6a23e2b2e563f467": "Alerty agentów",
   "69da2e5010a95425": "Praca agenta w toku",
   "9d9c18268cdf1faf": "Łączenie",
+  "b9bf41549c41e2f3": "To urządzenie nie może odtworzyć wideo z pulpitu.",
+  "2544d65e060397b9": ["Nie udało się wczytać wideo z pulpitu (HTTP ", ["status"], ")."],
+  "028a35201af44dfd": "Utracono połączenie z pulpitem.",
+  "03004458f843ef8d": "Ten pulpit został zamknięty.",
   "3ef2f40a87c9dfca": "Zarchiwizowane wątki",
   "a1cf50ddc345b7f3": "Przeszukaj zarchiwizowane wątki",
   "8483b7ab8af1d10a": "Opcje zarchiwizowanego wątku",
@@ -12621,6 +12638,30 @@
   "17b875b68b15c9d7": "Przewiń na koniec",
   "0670e7f30dbecd48": "Oczekiwanie na zatwierdzenie urządzenia",
   "54749e4dbf685fcb": "Łączenie ponownie…",
+  "154bb452476d20a7": "Łączenie z pulpitem…",
+  "2f6f34f2517fa960": "Zamknij podgląd pulpitu",
+  "56a64b58d8ccf18b": "Obróć obraz",
+  "70751242da1d1894": "Jakość wideo",
+  "5eac9aa5fac00f5e": ["Jakość wideo: ", ["quality"]],
+  "a9220b34c7c2f779": "Ukryj sterowanie pulpitem",
+  "fea06107abbda1a9": "Pokaż sterowanie pulpitem",
+  "573c5a2f4a4780ee": "Pulpity agentów",
+  "3e08ea624c0cc86b": "Brak pulpitów agentów",
+  "1b5f510446751580": "Pulpity agentów pojawiają się tutaj, gdy agent otworzy pulpit na maszynie z Linuksem, która ma narzędzie agent-desktop.",
+  "b5c0c51599bf6fe6": "Nie ma otwartych pulpitów agentów.",
+  "3a504c434a1e4800": "Ta maszyna nie może pokazywać pulpitów agentów. Potrzebny jest Linux i narzędzie agent-desktop.",
+  "0001ea9fbc7099c9": ["Oglądaj ", ["desktop"]],
+  "5c74c47acedd4468": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Oglądaj pulpit agenta",
+        "other": ["Oglądaj pulpity agentów (", ["count"], ")"]
+      }
+    ]
+  ],
+  "e460abeab4b9f9cc": "Pokazuje pulpity otwarte przez agentów tego wątku",
   "20973d6691a119af": "Ponawianie połączenia…",
   "fc316c5cb7f4a88f": [
     "Nie udało się połączyć z ",

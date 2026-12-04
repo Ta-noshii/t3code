@@ -3048,6 +3048,25 @@
   ],
   "0c2ec130fcde3ee4": [["host"], " skickade en inkompatibel serverkonfiguration."],
   "e64a058cde21bcdc": "Uppdatera klienten och servern till kompatibla versioner.",
+  "c00d58819d27c203": "Original",
+  "6ce3f9798b539467": "Hög",
+  "635ffab8cf340ec3": "Medel",
+  "44dba9cfdc88dd00": "Datasparläge",
+  "b822a2c7800b2ebe": [
+    "Full storlek, upp till ",
+    ["fps"],
+    " bild/s, upp till ",
+    ["megabits"],
+    " Mbit/s"
+  ],
+  "bf5c951c3a6a8574": [
+    ["width"],
+    " px bred, ",
+    ["fps"],
+    " bild/s, upp till ",
+    ["megabits"],
+    " Mbit/s"
+  ],
   "2682ac8c9cb59733": "Uppladdningen misslyckades. Tryck för att försöka igen.",
   "e8e07f50232cd188": "0 byte",
   "afdd4f7405c2b82b": [["size"], " MB"],

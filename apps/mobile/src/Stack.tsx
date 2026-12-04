@@ -83,6 +83,8 @@ import {
 } from "./features/threads/ThreadRouteScreen";
 import { McpAppFullscreenScreen } from "./features/threads/McpAppFullscreenScreen";
 import { CanvasLibraryScreen } from "./features/canvas/CanvasLibraryScreen";
+import { AgentDesktopsRouteScreen } from "./features/agent-desktops/AgentDesktopsRouteScreen";
+import { AgentDesktopViewerRouteScreen } from "./features/agent-desktops/AgentDesktopViewerRouteScreen";
 import { CanvasScreen } from "./features/canvas/CanvasScreen";
 import { CANVAS_LIBRARY_LINKING, CANVAS_LINKING } from "./features/canvas/canvasRoutes";
 import { ConnectionsRouteScreen } from "./features/connection/ConnectionsRouteScreen";
@@ -797,6 +799,16 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: McpAppFullscreenScreen,
       linking: `${THREAD_LINKING_PREFIX}/apps/:itemId`,
       options: { ...modalRoute({ header: "solid" }), gestureEnabled: false },
+    }),
+    AgentDesktops: createNativeStackScreen({
+      screen: AgentDesktopsRouteScreen,
+      linking: "agent-desktops",
+      options: pageRoute(),
+    }),
+    AgentDesktopViewer: createNativeStackScreen({
+      screen: AgentDesktopViewerRouteScreen,
+      linking: "environments/:environmentId/agent-desktops/:desktop",
+      options: immersiveRoute({ hideSystemBars: true }),
     }),
     CanvasLibrary: createNativeStackScreen({
       screen: CanvasLibraryScreen,

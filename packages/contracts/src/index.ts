@@ -66,6 +66,7 @@ export * from "./browserImport.ts";
 export * from "./browserProfile.ts";
 export * from "./canvas.ts";
 export * from "./device.ts";
+export * from "./agentDesktop.ts";
 export * from "./preview.ts";
 export * from "./previewAutomation.ts";
 export * from "./previewCapture.ts";

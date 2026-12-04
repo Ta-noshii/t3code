@@ -3059,6 +3059,19 @@
   ],
   "0c2ec130fcde3ee4": [["host"], " enviou uma configuração de servidor incompatível."],
   "e64a058cde21bcdc": "Atualize o cliente e o servidor para versões compatíveis.",
+  "c00d58819d27c203": "Original",
+  "6ce3f9798b539467": "Alta",
+  "635ffab8cf340ec3": "Média",
+  "44dba9cfdc88dd00": "Economia de dados",
+  "b822a2c7800b2ebe": ["Tamanho real, até ", ["fps"], " fps, até ", ["megabits"], " Mbit/s"],
+  "bf5c951c3a6a8574": [
+    ["width"],
+    " px de largura, ",
+    ["fps"],
+    " fps, até ",
+    ["megabits"],
+    " Mbit/s"
+  ],
   "2682ac8c9cb59733": "Falha no envio. Toque para tentar novamente.",
   "e8e07f50232cd188": "0 bytes",
   "afdd4f7405c2b82b": [["size"], " MB"],
@@ -6794,6 +6807,14 @@
   "6a23e2b2e563f467": "Alertas de agentes",
   "69da2e5010a95425": "Trabalho de agentes em andamento",
   "9d9c18268cdf1faf": "Conectando",
+  "b9bf41549c41e2f3": "Este dispositivo não consegue reproduzir o vídeo da área de trabalho.",
+  "2544d65e060397b9": [
+    "Não foi possível carregar o vídeo da área de trabalho (HTTP ",
+    ["status"],
+    ")."
+  ],
+  "028a35201af44dfd": "A conexão com a área de trabalho foi perdida.",
+  "03004458f843ef8d": "Esta área de trabalho foi fechada.",
   "3ef2f40a87c9dfca": "Threads arquivadas",
   "a1cf50ddc345b7f3": "Pesquisar threads arquivadas",
   "8483b7ab8af1d10a": "Opções de threads arquivadas",
@@ -11617,6 +11638,31 @@
   "17b875b68b15c9d7": "Rolar até o fim",
   "0670e7f30dbecd48": "Aguardando aprovação do dispositivo",
   "54749e4dbf685fcb": "Reconectando…",
+  "154bb452476d20a7": "Conectando à área de trabalho…",
+  "2f6f34f2517fa960": "Fechar visualizador da área de trabalho",
+  "56a64b58d8ccf18b": "Girar imagem",
+  "70751242da1d1894": "Qualidade do vídeo",
+  "5eac9aa5fac00f5e": ["Qualidade do vídeo: ", ["quality"]],
+  "a9220b34c7c2f779": "Ocultar controles da área de trabalho",
+  "fea06107abbda1a9": "Mostrar controles da área de trabalho",
+  "573c5a2f4a4780ee": "Áreas de trabalho dos agentes",
+  "3e08ea624c0cc86b": "Nenhuma área de trabalho de agente",
+  "1b5f510446751580": "As áreas de trabalho dos agentes aparecem aqui quando um agente abre uma em uma máquina Linux que tem a ferramenta agent-desktop.",
+  "b5c0c51599bf6fe6": "Nenhuma área de trabalho de agente está aberta.",
+  "3a504c434a1e4800": "Esta máquina não pode mostrar áreas de trabalho de agentes. Elas precisam de Linux e da ferramenta agent-desktop.",
+  "0001ea9fbc7099c9": ["Assistir ", ["desktop"]],
+  "5c74c47acedd4468": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Assistir à área de trabalho do agente",
+        "one": ["Assistir a ", ["count"], " área de trabalho de agente"],
+        "other": ["Assistir a ", ["count"], " áreas de trabalho de agentes"]
+      }
+    ]
+  ],
+  "e460abeab4b9f9cc": "Mostra as áreas de trabalho abertas pelos agentes deste thread",
   "20973d6691a119af": "Tentando conectar novamente…",
   "fc316c5cb7f4a88f": ["Falha ao conectar a ", ["environmentLabel"], ": ", ["connectionError"]],
   "a30f05c0c2a88f23": ["Falha ao conectar a ", ["environmentLabel"]],

@@ -31,6 +31,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
+import { useServerConfigs } from "../../state/entities";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection, SettingsSidebarContext } from "./components/SettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -236,6 +237,10 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
 
 function useSettingsIndexSections(): SettingsListSection[] {
   const gt = useGT();
+  const navigation = useNavigation();
+  const servesAgentDesktops = [...useServerConfigs().values()].some(
+    (config) => config.environment.capabilities.agentDesktops === true,
+  );
   const currentUserStatus = useAtomValue(userStatus.status);
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const noServerTargets = selectedTargets.length === 0;
@@ -292,6 +297,16 @@ function useSettingsIndexSections(): SettingsListSection[] {
         serverPage("SettingsProviderAccounts", "person.crop.circle", gt`Providers`),
         serverPage("SettingsThreads", "text.bubble", gt`Threads`),
         page("SettingsScheduledTasks", "clock", gt`Scheduled tasks`),
+        ...(servesAgentDesktops
+          ? [
+              {
+                id: "agent-desktops",
+                icon: "desktopcomputer" as const,
+                label: gt`Agent desktops`,
+                onPress: () => navigation.navigate("AgentDesktops"),
+              },
+            ]
+          : []),
       ],
     },
     {

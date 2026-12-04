@@ -285,6 +285,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.deviceDetail]: "device",
   [WS_METHODS.deviceAction]: "device",
   [WS_METHODS.subscribeDeviceState]: "device",
+  [WS_METHODS.subscribeAgentDesktops]: "device",
   [WS_METHODS.canvasList]: "canvas",
   [WS_METHODS.canvasRead]: "canvas",
   [WS_METHODS.canvasSave]: "canvas",

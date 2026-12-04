@@ -11,6 +11,7 @@ import {
   type HostPressureDismissals,
 } from "@t3tools/client-runtime/host-pressure-dismissals";
 import {
+  AgentDesktopVideoQuality,
   EnvironmentId,
   IssueInvolvement,
   IssueListSort,
@@ -187,6 +188,8 @@ export interface Preferences {
   readonly workingShelfEnabled?: boolean;
   /** The kind of question the Workflows tab's Needs you list was last narrowed to. */
   readonly workflowQuestionKind?: string;
+  /** The last quality picked in the agent desktop viewer. Unset picks one for the connection. */
+  readonly agentDesktopVideoQuality?: AgentDesktopVideoQuality;
   readonly useLastProjectForNewThreads?: boolean;
   readonly lastThreadProject?: typeof ThreadProject.Type;
   readonly modelFavorites?: ReadonlyArray<{
@@ -244,6 +247,7 @@ export class MobilePreferencesStore extends Context.Service<
 
 const isToolCallVisibility = Schema.is(ToolCallVisibility);
 const isPullRequestMergeMethod = Schema.is(PullRequestMergeMethod);
+const isAgentDesktopVideoQuality = Schema.is(AgentDesktopVideoQuality);
 
 function sanitizePreferences(parsed: Preferences): Preferences {
   const preferences: {
@@ -285,6 +289,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
     workingShelfEnabled?: boolean;
     workflowQuestionKind?: string;
+    agentDesktopVideoQuality?: AgentDesktopVideoQuality;
     useLastProjectForNewThreads?: boolean;
     lastThreadProject?: typeof ThreadProject.Type;
     modelFavorites?: Preferences["modelFavorites"];
@@ -454,6 +459,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (typeof parsed.workflowQuestionKind === "string") {
     preferences.workflowQuestionKind = parsed.workflowQuestionKind;
+  }
+  if (isAgentDesktopVideoQuality(parsed.agentDesktopVideoQuality)) {
+    preferences.agentDesktopVideoQuality = parsed.agentDesktopVideoQuality;
   }
   if (typeof parsed.useLastProjectForNewThreads === "boolean") {
     preferences.useLastProjectForNewThreads = parsed.useLastProjectForNewThreads;

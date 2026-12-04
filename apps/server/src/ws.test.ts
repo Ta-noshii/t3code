@@ -97,6 +97,7 @@ import * as CanvasService from "./canvas/CanvasService.ts";
 import * as ThreadRecapService from "./orchestration-v2/ThreadRecapService.ts";
 import * as ThreadTransferService from "./orchestration-v2/ThreadTransferService.ts";
 import * as DeviceService from "./device/DeviceService.ts";
+import * as AgentDesktops from "./agentDesktop/AgentDesktops.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
@@ -1004,6 +1005,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   ThreadViewers.layer,
   Layer.mock(CodexInstallation.CodexInstallation)({ managedDirectory: "/unused" }),
   Layer.mock(DeviceService.DeviceService)({}),
+  Layer.mock(AgentDesktops.AgentDesktops)({ changes: Stream.empty }),
   Layer.mock(CanvasService.CanvasService)({}),
   Layer.mock(ThreadRecapService.ThreadRecapServiceV2)({}),
   Layer.mock(ThreadTransferService.ThreadTransferServiceV2)({}),

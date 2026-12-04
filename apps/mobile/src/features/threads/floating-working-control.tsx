@@ -1,7 +1,7 @@
 import type { SubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
 import { GlassContainer, GlassView } from "expo-glass-effect";
 import { useGT, plural, part } from "gt-react-native";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentProps, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { type LayoutChangeEvent, Pressable, useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
@@ -23,6 +23,7 @@ import { ControlPill } from "../../components/ui/ControlPill";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { BrowserPreviewButton } from "../browser/browser-preview-button";
 import { DevicePreviewButton } from "../devices/device-preview-button";
+import { AgentDesktopPreviewButton } from "../agent-desktops/agent-desktop-preview-button";
 import { AgentProgressBar } from "./agent-progress";
 import type { FloatingStatusAction, FloatingWorkingStatus } from "./floating-working-status";
 import { ShimmeringWorkContent } from "./thread-work-log";
@@ -66,6 +67,7 @@ export function FloatingWorkingControl(props: {
   readonly extensionStatus?: { readonly label: string; readonly onPress: () => void } | null;
   readonly devicePreview: { readonly count: number; readonly onPress: () => void } | null;
   readonly browserPreview: { readonly count: number; readonly onPress: () => void } | null;
+  readonly agentDesktopPreview?: ComponentProps<typeof AgentDesktopPreviewButton> | null;
   readonly showScrollToEnd: boolean;
   readonly onScrollToEnd: () => void;
   readonly agents: SubagentPillSegment | null;
@@ -93,7 +95,9 @@ export function FloatingWorkingControl(props: {
         : [];
   const [agentsWidth, setAgentsWidth] = useState(0);
   const hasQueue = props.queuedCount > 0;
-  const hasPreview = props.devicePreview !== null || props.browserPreview !== null;
+  const agentDesktopPreview = props.agentDesktopPreview ?? null;
+  const hasPreview =
+    props.devicePreview !== null || props.browserPreview !== null || agentDesktopPreview !== null;
   const [previewWidth, setPreviewWidth] = useState(0);
   const agents = props.agents;
   const hasAgents = agents !== null;
@@ -168,6 +172,7 @@ export function FloatingWorkingControl(props: {
     hasStatus ||
     hasAgents ||
     hasQueue ||
+    agentDesktopPreview !== null ||
     (props.devicePreview !== null && props.browserPreview !== null);
   // Every status kind that renders a Pressable must be listed, or the wrapper's
   // pointerEvents="none" swallows its taps.
@@ -262,6 +267,9 @@ export function FloatingWorkingControl(props: {
           ) : null}
           {props.browserPreview !== null ? (
             <BrowserPreviewButton {...props.browserPreview} compact={previewCompact} />
+          ) : null}
+          {agentDesktopPreview !== null ? (
+            <AgentDesktopPreviewButton {...agentDesktopPreview} />
           ) : null}
         </View>
       ) : null}
