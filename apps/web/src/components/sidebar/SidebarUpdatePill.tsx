@@ -213,6 +213,7 @@ function SidebarUpdateControl() {
   const isCheckingProviders = providerCheck === "button";
   const [isConfirmingEverything, setIsConfirmingEverything] = useState(false);
   const [isAppCheckPending, setIsAppCheckPending] = useState(false);
+  const [appCheckRejection, setAppCheckRejection] = useState<string | null>(null);
   const [checkAnimationKey, setCheckAnimationKey] = useState(0);
   const [releaseNotesPopoverHandle] = useState(() => PopoverCreateHandle());
   const suppressReleaseNotesFocusOpen = useRef(false);
@@ -252,7 +253,11 @@ function SidebarUpdateControl() {
       everything.rows.some((row) => row.skipped !== null));
   // Until this app's own check settles, confirming could leave it behind the machines it lists.
   const appCheckNotice = isConfirmingEverything
-    ? getDesktopUpdateCheckNotice(state, isAppCheckPending, messages)
+    ? getDesktopUpdateCheckNotice(
+        state,
+        { pending: isAppCheckPending, rejection: appCheckRejection },
+        messages,
+      )
     : null;
   const run = useUpdateEverythingRun();
   const isRunningEverything = run !== null;
@@ -315,10 +320,16 @@ function SidebarUpdateControl() {
         bridge && action === "none" && canCheckForUpdate(state)
           ? bridge.checkForUpdate()
           : undefined;
+      setAppCheckRejection(null);
       if (appCheck) {
         setIsAppCheckPending(true);
-        const settle = () => setIsAppCheckPending(false);
-        void appCheck.then(settle, settle);
+        void appCheck.then(
+          () => setIsAppCheckPending(false),
+          (error: unknown) => {
+            setIsAppCheckPending(false);
+            setAppCheckRejection(thrownErrorMessage(error, m) || gt`Update check failed.`);
+          },
+        );
       }
       void Promise.allSettled([appCheck, checkProviderUpdates({ quiet: true })]).then(() =>
         setProviderCheck(null),

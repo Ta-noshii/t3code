@@ -180,11 +180,16 @@ describe("canCheckForUpdate", () => {
 });
 
 describe("getDesktopUpdateCheckNotice", () => {
+  const idle = { pending: false, rejection: null };
+
   it("says this app is still checking until its check settles", () => {
-    expect(getDesktopUpdateCheckNotice({ ...baseState, status: "up-to-date" }, true)).toEqual({
-      kind: "checking",
-    });
-    expect(getDesktopUpdateCheckNotice({ ...baseState, status: "checking" }, false)).toEqual({
+    expect(
+      getDesktopUpdateCheckNotice(
+        { ...baseState, status: "up-to-date" },
+        { ...idle, pending: true },
+      ),
+    ).toEqual({ kind: "checking" });
+    expect(getDesktopUpdateCheckNotice({ ...baseState, status: "checking" }, idle)).toEqual({
       kind: "checking",
     });
   });
@@ -197,10 +202,19 @@ describe("getDesktopUpdateCheckNotice", () => {
       message: "net::ERR_INTERNET_DISCONNECTED",
       canRetry: true,
     };
-    expect(getDesktopUpdateCheckNotice(failed, false)).toEqual({
+    expect(getDesktopUpdateCheckNotice(failed, idle)).toEqual({
       kind: "failed",
       reason: "net::ERR_INTERNET_DISCONNECTED",
     });
+  });
+
+  it("names a check the desktop rejected before it ran", () => {
+    expect(
+      getDesktopUpdateCheckNotice(
+        { ...baseState, status: "up-to-date" },
+        { ...idle, rejection: "IPC handler crashed" },
+      ),
+    ).toEqual({ kind: "failed", reason: "IPC handler crashed" });
   });
 
   it("stays quiet when this app has its own row or nothing to say", () => {
@@ -209,11 +223,11 @@ describe("getDesktopUpdateCheckNotice", () => {
       status: "available",
       availableVersion: "1.1.0",
     };
-    expect(getDesktopUpdateCheckNotice(offered, true)).toBeNull();
-    expect(getDesktopUpdateCheckNotice({ ...baseState, status: "up-to-date" }, false)).toBeNull();
+    expect(getDesktopUpdateCheckNotice(offered, { pending: true, rejection: "x" })).toBeNull();
+    expect(getDesktopUpdateCheckNotice({ ...baseState, status: "up-to-date" }, idle)).toBeNull();
     expect(
-      getDesktopUpdateCheckNotice({ ...baseState, enabled: false, status: "disabled" }, true),
+      getDesktopUpdateCheckNotice({ ...baseState, enabled: false, status: "disabled" }, idle),
     ).toBeNull();
-    expect(getDesktopUpdateCheckNotice(null, true)).toBeNull();
+    expect(getDesktopUpdateCheckNotice(null, idle)).toBeNull();
   });
 });
