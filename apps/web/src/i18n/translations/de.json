@@ -22525,5 +22525,6 @@
   "573c5a2f4a4780ee": "Agenten-Desktops",
   "b5c0c51599bf6fe6": "Es sind keine Agenten-Desktops geöffnet.",
   "0001ea9fbc7099c9": [["desktop"], " ansehen"],
-  "08c6e048f1288f01": "ansehen live video bildschirm agent-desktop hyprland linux"
+  "08c6e048f1288f01": "ansehen live video bildschirm agent-desktop hyprland linux",
+  "1b5f510446751580": "Agenten-Desktops erscheinen hier, wenn ein Agent einen auf einem Linux-Rechner mit dem Tool agent-desktop öffnet."
 }

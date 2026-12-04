@@ -11,7 +11,9 @@ const mock = vi.hoisted(() => ({
   desktops: [] as AgentDesktop[],
   query: {} as Record<string, string>,
   httpBase: "http://host/api/agent-desktops",
+  accessError: null as string | null,
   refreshes: 0,
+  stops: 0,
   // The real hook hands back the same access object until a lookup replaces it.
   access: new WeakMap<object, DeviceHubAccess>(),
   players: [] as Array<{ url: string; onStatus: (status: AgentDesktopVideoStatus) => void }>,
@@ -21,7 +23,11 @@ vi.mock(import("@t3tools/client-runtime/agent-desktop/video-player"), () => ({
   playAgentDesktopVideo: (input) => {
     mock.players.push({ url: input.url, onStatus: input.onStatus });
     input.onStatus({ type: "connecting" });
-    return { stop: () => {} };
+    return {
+      stop: () => {
+        mock.stops += 1;
+      },
+    };
   },
 }));
 vi.mock(import("~/state/agentDesktops"), async (original) => ({
@@ -48,7 +54,7 @@ vi.mock(import("~/state/agentDesktops"), async (original) => ({
     }
     return {
       access,
-      error: null,
+      error: mock.accessError,
       refresh: () => {
         mock.refreshes += 1;
       },
@@ -74,12 +80,23 @@ function setup(desktops: AgentDesktop[] = [desktop]) {
   mock.players = [];
   mock.query = {};
   mock.httpBase = "http://host/api/agent-desktops";
+  mock.accessError = null;
   mock.refreshes = 0;
+  mock.stops = 0;
   localStorage.removeItem("t3code:agent-desktop-video-quality");
 }
 
 const lastPlayer = () => mock.players.at(-1)!;
 const report = (status: AgentDesktopVideoStatus) => act(() => lastPlayer().onStatus(status));
+
+async function exhaustAutomaticRetries() {
+  using _timers = fakeTimers();
+  for (const delay of [1_000, 2_000, 4_000, 8_000, 8_000, 8_000]) {
+    await report({ type: "failed", reason: "http", status: 502 });
+    await act(() => vi.advanceTimersByTime(delay));
+  }
+  await report({ type: "failed", reason: "http", status: 502 });
+}
 
 describe("AgentDesktopViewerDialog", () => {
   it("plays the desktop and restarts the stream at the quality picked from the menu", async () => {
@@ -141,6 +158,40 @@ describe("AgentDesktopViewerDialog", () => {
     ]);
   });
 
+  it("uses a ticket already renewed before the old request was rejected", async () => {
+    setup();
+    mock.query = { wsTicket: "expired" };
+    await using screen = await render(
+      <AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />,
+    );
+    mock.query = { wsTicket: "renewed" };
+    await screen.rerender(<AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />);
+    using _timers = fakeTimers();
+    await report({ type: "failed", reason: "http", status: 401 });
+    await act(() => vi.advanceTimersByTime(1_000));
+    expect(mock.refreshes).toBe(0);
+    expect(lastPlayer().url).toMatch(/wsTicket=renewed$/);
+  });
+
+  it("keeps a streaming player when ticket renewal fails", async () => {
+    setup();
+    mock.query = { wsTicket: "first" };
+    await using screen = await render(
+      <AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />,
+    );
+    await report({ type: "streaming", width: 1280, height: 720 });
+    mock.accessError = "The server could not be reached.";
+    await screen.rerender(<AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />);
+    expect(mock.players).toHaveLength(1);
+    expect(mock.stops).toBe(0);
+    expect(document.querySelector("[data-agent-desktop-stage] canvas")).not.toBeNull();
+    await expect.element(page.getByText(mock.accessError)).not.toBeInTheDocument();
+
+    await report({ type: "failed", reason: "network" });
+    await expect.element(page.getByText(mock.accessError)).toBeVisible();
+    expect(mock.players).toHaveLength(1);
+  });
+
   it("moves the stream when the connection switches to another route", async () => {
     setup();
     await using screen = await render(
@@ -159,15 +210,29 @@ describe("AgentDesktopViewerDialog", () => {
     await using _screen = await render(
       <AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />,
     );
-    for (let failure = 0; failure < 7; failure += 1) {
-      await report({ type: "failed", reason: "http", status: 502 });
-    }
+    await exhaustAutomaticRetries();
     await expect
       .element(page.getByText("The desktop's video could not load (HTTP 502)."))
       .toBeVisible();
     const players = mock.players.length;
     await page.getByRole("button", { name: "Reconnect" }).click();
     await vi.waitFor(() => expect(mock.players.length).toBe(players + 1));
+  });
+
+  it("tries a new route after the old route runs out of retries", async () => {
+    setup();
+    await using screen = await render(
+      <AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />,
+    );
+    await exhaustAutomaticRetries();
+    mock.httpBase = "http://direct/api/agent-desktops";
+    await screen.rerender(<AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />);
+    expect(lastPlayer().url).toMatch(/^http:\/\/direct\//);
+    const players = mock.players.length;
+    using _timers = fakeTimers();
+    await report({ type: "failed", reason: "network" });
+    await act(() => vi.advanceTimersByTime(1_000));
+    expect(mock.players).toHaveLength(players + 1);
   });
 
   it("falls back to stills when the browser cannot decode the video", async () => {

@@ -11,6 +11,8 @@ import { useConnectedEnvironmentIds } from "~/state/environments";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { agentDesktopStatesAtom, openAgentDesktopViewer } from "~/state/agentDesktops";
 
+export const AGENT_DESKTOP_PALETTE_GROUP = "agent-desktops:list";
+
 /** "Agent desktops": one entry per open desktop, which opens the viewer. */
 export function useCommandPaletteAgentDesktopItem(): CommandPaletteSubmenuItem | null {
   const gt = useGT();
@@ -30,7 +32,7 @@ export function useCommandPaletteAgentDesktopItem(): CommandPaletteSubmenuItem |
     addonIcon: <MonitorIcon className={ADDON_ICON_CLASS} />,
     groups: [
       {
-        value: "agent-desktops:list",
+        value: AGENT_DESKTOP_PALETTE_GROUP,
         label: title,
         items: desktops.map(({ environmentId, desktop }) => ({
           kind: "action" as const,

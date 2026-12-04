@@ -22464,5 +22464,6 @@
   "573c5a2f4a4780ee": "Escritorios de agentes",
   "b5c0c51599bf6fe6": "No hay escritorios de agentes abiertos.",
   "0001ea9fbc7099c9": ["Ver ", ["desktop"]],
-  "08c6e048f1288f01": "ver en directo vídeo pantalla agent-desktop hyprland linux"
+  "08c6e048f1288f01": "ver en directo vídeo pantalla agent-desktop hyprland linux",
+  "1b5f510446751580": "Los escritorios de agentes aparecen aquí cuando un agente abre uno en una máquina Linux que tiene la herramienta agent-desktop."
 }

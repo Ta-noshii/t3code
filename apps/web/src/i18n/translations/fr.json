@@ -22582,5 +22582,6 @@
   "573c5a2f4a4780ee": "Bureaux des agents",
   "b5c0c51599bf6fe6": "Aucun bureau d’agent n’est ouvert.",
   "0001ea9fbc7099c9": ["Regarder ", ["desktop"]],
-  "08c6e048f1288f01": "regarder direct vidéo écran agent-desktop hyprland linux"
+  "08c6e048f1288f01": "regarder direct vidéo écran agent-desktop hyprland linux",
+  "1b5f510446751580": "Les bureaux des agents apparaissent ici quand un agent en ouvre un sur une machine Linux qui dispose de l’outil agent-desktop."
 }

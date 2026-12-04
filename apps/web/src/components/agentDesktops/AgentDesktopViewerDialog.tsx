@@ -7,10 +7,7 @@ import {
   agentDesktopVideoQualityDetail,
   agentDesktopVideoQualityLabel,
 } from "@t3tools/client-runtime/state/agentDesktops";
-import {
-  type DeviceHubAccess,
-  withDeviceHubQuery,
-} from "@t3tools/client-runtime/state/deviceHubAccess";
+import { withDeviceHubQuery } from "@t3tools/client-runtime/state/deviceHubAccess";
 import {
   AGENT_DESKTOP_VIDEO_QUALITIES,
   agentDesktopVideoUrl,
@@ -87,21 +84,34 @@ export function AgentDesktopViewerDialog({
     readDocumentVisible,
     readDocumentVisible,
   );
-  const [attempt, setAttempt] = useState(0);
   const [connection, setConnection] = useState<AgentDesktopConnection>({ type: "connecting" });
-  // A ticket the server turned down; the retry waits until the renewal replaces it.
-  const [rejectedAccess, setRejectedAccess] = useState<DeviceHubAccess | null>(null);
+  const [retryDelay, setRetryDelay] = useState<number | null>(null);
+  const [rejectedTicket, setRejectedTicket] = useState<string | null>(null);
+  const route =
+    access !== null && documentVisible && !closed
+      ? JSON.stringify([access.httpBase, access.credentials])
+      : null;
+  const [previousRoute, setPreviousRoute] = useState(route);
+  if (route !== previousRoute) {
+    setPreviousRoute(route);
+    setConnection({ type: "connecting" });
+    setRetryDelay(null);
+  }
+  const ticket =
+    access !== null && !access.credentials ? withDeviceHubQuery(access.httpBase, access) : null;
+  const url =
+    access === null
+      ? null
+      : withDeviceHubQuery(agentDesktopVideoUrl(access.httpBase, name, quality), access);
   const [zoom, setZoom] = useState<"fit" | "actual">("fit");
   const stageRef = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
-  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels a pending reconnect timer when the viewer unmounts
-  useEffect(
-    () => () => {
-      if (retryTimer.current !== null) clearTimeout(retryTimer.current);
-    },
-    [],
-  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- wait before starting the next stream request
+  useEffect(() => {
+    if (retryDelay === null) return;
+    const timer = setTimeout(() => setRetryDelay(null), retryDelay);
+    return () => clearTimeout(timer);
+  }, [retryDelay]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors the browser's fullscreen element, which Escape can change without us
   useEffect(() => {
     const sync = () =>
@@ -110,33 +120,25 @@ export function AgentDesktopViewerDialog({
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
 
-  const clearRetry = () => {
-    if (retryTimer.current !== null) clearTimeout(retryTimer.current);
-    retryTimer.current = null;
-  };
   const reconnect = () => {
-    clearRetry();
     setConnection({ type: "connecting" });
-    setAttempt((value) => value + 1);
+    setRetryDelay(null);
   };
   const chooseQuality = (next: AgentDesktopVideoQuality) => {
     if (next === quality) return;
-    clearRetry();
     setConnection({ type: "connecting" });
+    setRetryDelay(null);
     setQuality(next);
   };
-  const onStatus = (status: AgentDesktopVideoStatus) => {
+  const onStatus = (status: AgentDesktopVideoStatus, playerTicket: string | null) => {
     const step = nextAgentDesktopConnection(connection, status, closed);
     setConnection(step.connection);
     if (step.next.type !== "retry") return;
-    const rejected = step.next.refreshAccess && access?.credentials === false ? access : null;
-    if (step.next.refreshAccess) refresh();
-    clearRetry();
-    retryTimer.current = setTimeout(() => {
-      retryTimer.current = null;
-      if (rejected !== null) setRejectedAccess(rejected);
-      setAttempt((value) => value + 1);
-    }, step.next.delayMs);
+    if (step.next.refreshAccess && playerTicket !== null) {
+      setRejectedTicket(playerTicket);
+      if (playerTicket === ticket) refresh();
+    }
+    setRetryDelay(step.next.delayMs);
   };
   const toggleFullscreen = () => {
     if (!canFullscreen()) return;
@@ -147,10 +149,6 @@ export function AgentDesktopViewerDialog({
     void stageRef.current?.requestFullscreen().catch(() => undefined);
   };
 
-  const url =
-    access === null
-      ? null
-      : withDeviceHubQuery(agentDesktopVideoUrl(access.httpBase, name, quality), access);
   const unsupported =
     !closed &&
     connection.type === "failed" &&
@@ -158,9 +156,10 @@ export function AgentDesktopViewerDialog({
     connection.status.reason === "unsupported";
   const playing =
     url !== null &&
-    access !== rejectedAccess &&
-    !closed &&
-    documentVisible &&
+    (ticket === null || ticket !== rejectedTicket) &&
+    route !== null &&
+    retryDelay === null &&
+    (accessError === null || connection.type === "streaming") &&
     connection.type !== "failed";
   const title = desktop?.threadTitle ? `${name} · ${desktop.threadTitle}` : name;
   const apps = desktop?.apps.map((app) => app.title || app.className).join(", ") ?? "";
@@ -179,7 +178,7 @@ export function AgentDesktopViewerDialog({
         {gt({ context: "button, closes the desktop viewer" })`Close`}
       </Button>
     </>
-  ) : accessError !== null ? (
+  ) : accessError !== null && connection.type !== "streaming" ? (
     <>
       <p className="select-text text-sm text-white/80">{accessError}</p>
       <Button variant="secondary" size="sm" onClick={refresh}>
@@ -304,13 +303,13 @@ export function AgentDesktopViewerDialog({
             >
               <AgentDesktopVideo
                 // Not keyed by the ticket: a renewed one must not restart a healthy stream.
-                key={`${quality}#${attempt}#${access?.credentials === true}#${access?.httpBase}`}
+                key={`${quality}#${route}`}
                 url={url}
+                ticket={ticket}
                 credentials={access?.credentials ?? false}
                 zoom={zoom}
                 size={connection.type === "streaming" ? connection : null}
                 onStatus={onStatus}
-                onStop={clearRetry}
               />
             </div>
           ) : null}
@@ -337,18 +336,16 @@ export function AgentDesktopViewerDialog({
 
 function AgentDesktopVideo(props: {
   readonly url: string;
+  readonly ticket: string | null;
   readonly credentials: boolean;
   readonly zoom: "fit" | "actual";
   readonly size: { readonly width: number; readonly height: number } | null;
-  readonly onStatus: (status: AgentDesktopVideoStatus) => void;
-  /** A retry scheduled for this stream must not outlive it and restart its replacement. */
-  readonly onStop: () => void;
+  readonly onStatus: (status: AgentDesktopVideoStatus, playerTicket: string | null) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const onStatus = useStableCallback(props.onStatus);
-  const onStop = useStableCallback(props.onStop);
   // The ticket in the URL is checked only when the request starts, so the first one is kept.
-  const [url] = useState(props.url);
+  const [{ url, ticket }] = useState({ url: props.url, ticket: props.ticket });
   const { credentials } = props;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the WebCodecs player is an external stream bound to this canvas
   useEffect(() => {
@@ -358,13 +355,10 @@ function AgentDesktopVideo(props: {
       url,
       canvas,
       credentials: credentials ? "include" : "same-origin",
-      onStatus,
+      onStatus: (status) => onStatus(status, ticket),
     });
-    return () => {
-      player.stop();
-      onStop();
-    };
-  }, [url, credentials, onStatus, onStop]);
+    return () => player.stop();
+  }, [url, ticket, credentials, onStatus]);
   // Actual size maps one video pixel to one screen pixel, so text stays sharp on scaled displays.
   const actualWidth =
     props.zoom === "actual" && props.size !== null

@@ -22482,5 +22482,6 @@
   "573c5a2f4a4780ee": "Áreas de trabalho dos agentes",
   "b5c0c51599bf6fe6": "Nenhuma área de trabalho de agente está aberta.",
   "0001ea9fbc7099c9": ["Assistir ", ["desktop"]],
-  "08c6e048f1288f01": "assistir ao vivo vídeo tela agent-desktop hyprland linux"
+  "08c6e048f1288f01": "assistir ao vivo vídeo tela agent-desktop hyprland linux",
+  "1b5f510446751580": "As áreas de trabalho dos agentes aparecem aqui quando um agente abre uma em uma máquina Linux que tem a ferramenta agent-desktop."
 }

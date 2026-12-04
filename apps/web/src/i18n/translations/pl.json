@@ -24070,5 +24070,6 @@
   "573c5a2f4a4780ee": "Pulpity agentów",
   "b5c0c51599bf6fe6": "Nie ma otwartych pulpitów agentów.",
   "0001ea9fbc7099c9": ["Oglądaj ", ["desktop"]],
-  "08c6e048f1288f01": "oglądaj na żywo wideo ekran agent-desktop hyprland linux"
+  "08c6e048f1288f01": "oglądaj na żywo wideo ekran agent-desktop hyprland linux",
+  "1b5f510446751580": "Pulpity agentów pojawiają się tutaj, gdy agent otworzy pulpit na maszynie z Linuksem, która ma narzędzie agent-desktop."
 }

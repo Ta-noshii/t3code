@@ -21346,5 +21346,6 @@
   "573c5a2f4a4780ee": "에이전트 데스크톱",
   "b5c0c51599bf6fe6": "열려 있는 에이전트 데스크톱이 없습니다.",
   "0001ea9fbc7099c9": [["desktop"], " 보기"],
-  "08c6e048f1288f01": "보기 실시간 동영상 화면 agent-desktop hyprland linux"
+  "08c6e048f1288f01": "보기 실시간 동영상 화면 agent-desktop hyprland linux",
+  "1b5f510446751580": "agent-desktop 도구가 있는 Linux 머신에서 에이전트가 데스크톱을 열면 여기에 표시됩니다."
 }
