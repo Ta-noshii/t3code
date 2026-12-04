@@ -14,6 +14,10 @@ Release builds require the public Clerk publishable key, JWT template, and relay
 
 Google/T3 Connect sign-in has been verified by the user in this signed fork. Keep the public upstream cloud settings intact across merges.
 
+## Desktop update feed
+
+Desktop nightlies and Android releases share this repository's releases. Installs look for nightlies in `releases.atom`, which lists only the 10 newest tags of any kind, so a run of Android releases hides every nightly and the updater falls back to the unauthenticated GitHub API (60 requests an hour per address). **Desktop update feed** (`nowbar-update-feed.yml`) keeps the `update-feed` prerelease's `nightly.json` pointing at the newest nightly that carries `nightly.yml`; it runs when a release is published or deleted and every hour. Never delete `update-feed` or mark it latest: the Now Bar workflow numbers its next build from the latest release.
+
 ## Private Android push
 
 The release requires `NOWBAR_GOOGLE_SERVICES_JSON` for `com.tanoshii.t3code.nowbar`. `NOWBAR_PUSH_TRANSPORT=host` enables private sender enrollment and prevents registering this Firebase token against the official relay's different Firebase project. Keep the service-account key only on the sender, with FCM sender permissions.

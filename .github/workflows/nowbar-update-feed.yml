@@ -1,0 +1,63 @@
+name: Desktop update feed
+
+# Desktop installs find nightlies in releases.atom, which lists only the 10 newest tags of any
+# kind. The Android releases this fork publishes several times a day push desktop nightlies out of
+# it, and the updater then falls back to the unauthenticated GitHub API (60 requests an hour per
+# address). The `update-feed` release's nightly.json names the newest nightly at a fixed URL that
+# the patched GitHubProvider reads first. See docs/operations/nowbar-fork.md.
+on:
+  release:
+    types: [published, deleted]
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nowbar-update-feed
+  cancel-in-progress: false
+
+jobs:
+  point:
+    if: github.repository == 'Ta-noshii/t3code'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # Only a release with nightly.yml can update Windows. Linux installs scan the API when the
+      # pointer offers nothing newer, so a Linux-only release is still found.
+      - name: Find the newest desktop nightly
+        id: newest
+        run: |
+          tag=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '
+            [ .[]
+              | select(.draft | not)
+              | select(any(.assets[]; .name == "nightly.yml"))
+              | (.tag_name | capture("^v(?<a>[0-9]+)\\.(?<b>[0-9]+)\\.(?<c>[0-9]+)-nightly\\.(?<d>[0-9]+)\\.(?<e>[0-9]+)$")?) as $v
+              | {tag: .tag_name, key: ([$v.a, $v.b, $v.c, $v.d, $v.e] | map(tonumber))} ]
+            | max_by(.key) | .tag // empty')
+          current=$(gh release download update-feed -p nightly.json -O - 2>/dev/null | jq -r '.tag_name // empty' || true)
+          echo "Newest nightly: ${tag:-none}. Pointer: ${current:-none}."
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "stale=$([[ -n "$tag" && "$tag" != "$current" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Point the update feed at it
+        if: steps.newest.outputs.stale == 'true'
+        env:
+          RELEASE_TAG: ${{ steps.newest.outputs.tag }}
+        run: |
+          gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" --jq '{tag_name, name, body}' > nightly.json
+          gh release view update-feed > /dev/null 2>&1 ||
+            gh release create update-feed --prerelease --latest=false --target nowbar --title "Update feed" \
+              --notes "The desktop updater reads this release to find the newest nightly. Do not delete it. See docs/operations/nowbar-fork.md."
+          gh release upload update-feed nightly.json --clobber
+
+      # A release marked "latest" would become the Android release the Now Bar workflow numbers
+      # its next build from, and a draft's files are not public.
+      - name: Keep the update feed release public and never latest
+        if: steps.newest.outputs.tag != ''
+        run: gh release edit update-feed --draft=false --prerelease --latest=false
