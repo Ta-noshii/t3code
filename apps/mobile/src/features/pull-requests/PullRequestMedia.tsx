@@ -41,16 +41,23 @@ export function usePullRequestMediaUrl(url: string) {
   const asset = useAssetUrlState(context?.environmentId ?? null, resource);
   const refresh = useRefreshAssetUrl(context?.environmentId ?? null, resource);
   const { uri, proxied, unavailable } = pullRequestMediaUri(url, resource !== null, asset);
+  const cacheKey =
+    context && resource && proxied
+      ? assetImageCacheKey(context.environmentId, resource)
+      : undefined;
   return {
     uri,
-    cacheKey:
-      context && resource && proxied
-        ? assetImageCacheKey(context.environmentId, resource)
-        : undefined,
+    cacheKey,
     unavailable,
     // Media the server will not proxy plays and previews from its own URL, as it shows inline.
     source: proxied ? source : { uri: url },
-    resolvePlaybackUri: resource && proxied ? async () => (await refresh()) ?? null : undefined,
+    resolvePlayback:
+      resource && proxied
+        ? async () => {
+            const playbackUri = await refresh();
+            return playbackUri === null ? null : { uri: playbackUri, cacheKey };
+          }
+        : undefined,
   };
 }
 
@@ -126,6 +133,7 @@ export function PullRequestMedia(props: {
           name={name}
           sourceIdentifier={props.url}
           thumbnailSource={visible ? media.uri : null}
+          thumbnailCacheKey={media.cacheKey}
           style={{ width: 176, height: 112, borderRadius: 16 }}
           onPress={() =>
             setVideo({
@@ -146,7 +154,8 @@ export function PullRequestMedia(props: {
           thumbnailKey={props.url}
           thumbnailVisible={visible}
           visible={visible}
-          resolvePlaybackUri={media.resolvePlaybackUri}
+          cacheKey={media.cacheKey}
+          resolvePlayback={media.resolvePlayback}
         />
       )}
       <VideoPreviewModal source={video} onRequestClose={() => setVideo(null)} />

@@ -95,11 +95,11 @@ export function useAssetUrl(
   return state._tag === "Success" ? state.url : null;
 }
 
-/** Explicit playback and sharing must reauthorize files that may have been replaced on disk. */
-export function useRefreshAssetUrl(
+/** {@link useRefreshAssetUrl} with what the server minted alongside the URL, like the file revision. */
+export function useRefreshAsset(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
-): () => Promise<string | null> {
+): () => Promise<Extract<AssetUrlState, { readonly _tag: "Success" }> | null> {
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
   const createUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
@@ -112,8 +112,17 @@ export function useRefreshAssetUrl(
       await createUrl({ environmentId, input: { resource } }),
       httpBaseUrl,
     );
-    return state._tag === "Success" ? state.url : null;
+    return state._tag === "Success" ? state : null;
   };
+}
+
+/** Explicit playback and sharing must reauthorize files that may have been replaced on disk. */
+export function useRefreshAssetUrl(
+  environmentId: EnvironmentId | null,
+  resource: AssetResource | null,
+): () => Promise<string | null> {
+  const refresh = useRefreshAsset(environmentId, resource);
+  return async () => (await refresh())?.url ?? null;
 }
 
 /**

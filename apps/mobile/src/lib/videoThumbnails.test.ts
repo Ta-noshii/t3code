@@ -14,7 +14,7 @@ const player = () => {
       listeners.add(listener);
       return { remove: () => listeners.delete(listener) };
     }),
-    replaceAsync: vi.fn(async (): Promise<void> => queueMicrotask(attach)),
+    replaceAsync: vi.fn(async (_source: unknown): Promise<void> => queueMicrotask(attach)),
     generateThumbnailsAsync: vi.fn(async () => [frame]),
     release: vi.fn(),
   };
@@ -30,6 +30,32 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 describe("video thumbnails", () => {
+  it("buffers a keyed remote video into the playback cache and leaves unkeyed URLs out", async () => {
+    const keyed = player();
+    const unkeyed = player();
+    mocks.createPlayer.mockReturnValueOnce(keyed).mockReturnValueOnce(unkeyed);
+    await thumbnails.loadVideoThumbnail(
+      "keyed",
+      async () => ({ uri: "https://host/a.mp4", cacheKey: "video-key", dispose: vi.fn() }),
+      new AbortController().signal,
+    );
+    await thumbnails.loadVideoThumbnail(
+      "unkeyed",
+      async () => ({ uri: "https://host/b.mp4", dispose: vi.fn() }),
+      new AbortController().signal,
+    );
+    expect(keyed.replaceAsync).toHaveBeenCalledWith({
+      uri: "https://host/a.mp4",
+      contentType: "progressive",
+      useCaching: true,
+      cacheKey: "video-key",
+    });
+    expect(unkeyed.replaceAsync).toHaveBeenCalledWith({
+      uri: "https://host/b.mp4",
+      contentType: "progressive",
+    });
+  });
+
   it("serializes decoding and skips queued requests that scroll out of view", async () => {
     const started = Promise.withResolvers<void>();
     const generated = Promise.withResolvers<(typeof frame)[]>();

@@ -1,6 +1,7 @@
 import type { VideoThumbnail } from "expo-video";
 
 import type { AttachmentPreviewFile } from "./attachmentDownload";
+import { mediaVideoPlayerSource, type MediaVideoPlayback } from "./mediaVideoPlayback";
 
 const thumbnails = new Map<string, VideoThumbnail>();
 const MAX_CACHED_THUMBNAILS = 32;
@@ -10,7 +11,7 @@ export function cachedVideoThumbnail(key: string): VideoThumbnail | null {
   return thumbnails.get(key) ?? null;
 }
 
-async function extractFrame(uri: string) {
+async function extractFrame(source: MediaVideoPlayback) {
   const { createVideoPlayer } = await import("expo-video");
   const player = createVideoPlayer(null);
   let disposed = false;
@@ -30,7 +31,12 @@ async function extractFrame(uri: string) {
       });
     });
     const frame = (async () => {
-      await player.replaceAsync({ uri, contentType: "progressive" });
+      // With a stable key, the bytes buffered here are on disk when the video is played.
+      await player.replaceAsync(
+        source.cacheKey === undefined
+          ? { uri: source.uri, contentType: "progressive" }
+          : mediaVideoPlayerSource(source),
+      );
       await attached;
       if (disposed) return null;
       const [thumbnail] = await player.generateThumbnailsAsync([0], {
@@ -52,7 +58,9 @@ export function loadVideoThumbnail(
   key: string,
   resolveSource: (
     signal: AbortSignal,
-  ) => Promise<Pick<AttachmentPreviewFile, "uri" | "dispose"> | null>,
+  ) => Promise<
+    (Pick<AttachmentPreviewFile, "uri" | "dispose"> & Pick<MediaVideoPlayback, "cacheKey">) | null
+  >,
   signal: AbortSignal,
 ): Promise<VideoThumbnail | null> {
   if (signal.aborted) return Promise.resolve(null);
@@ -70,7 +78,7 @@ export function loadVideoThumbnail(
         if (signal.aborted) return null;
         // A started extraction finishes even if its reader leaves: its requests are already in
         // flight, and a re-signed URL for the same video replaces the reader, not the frame.
-        const thumbnail = await extractFrame(source.uri);
+        const thumbnail = await extractFrame(source);
         if (!thumbnail) return null;
         thumbnails.set(key, thumbnail);
         if (thumbnails.size > MAX_CACHED_THUMBNAILS) {

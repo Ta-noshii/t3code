@@ -43,7 +43,12 @@ import { attachmentTextAtom, noAttachmentText } from "../../lib/attachmentDocume
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
-import type { MediaVideoPreviewSource } from "../../lib/videoPreviewSource";
+import type { MediaVideoPlayback } from "../../lib/mediaVideoPlayback";
+import {
+  mediaVideoCacheKey,
+  mediaVideoPlayback,
+  type MediaVideoPreviewSource,
+} from "../../lib/videoPreviewSource";
 import { useMediaActions } from "../../state/mediaActions";
 import { type MediaActionsSource } from "../../lib/mediaActionsSource";
 import { useThreadSelection } from "../../state/use-thread-selection";
@@ -262,7 +267,8 @@ function FileContent(props: {
   readonly onRetryPreview: () => void;
   readonly videoSource: MediaVideoPreviewSource | null;
   readonly mediaSource?: MediaActionsSource;
-  readonly resolveVideoUri: () => Promise<string | null>;
+  readonly videoCacheKey: string | undefined;
+  readonly resolveVideo: () => Promise<MediaVideoPlayback | null>;
   readonly fileContents: string | null;
   readonly fileError: string | null;
   readonly relativePath: string;
@@ -308,7 +314,8 @@ function FileContent(props: {
         thumbnailKey={`workspace-video:${thumbnailInstanceId}`}
         uri={props.previewUri}
         source={props.videoSource}
-        resolvePlaybackUri={props.resolveVideoUri}
+        cacheKey={props.videoCacheKey}
+        resolvePlayback={props.resolveVideo}
       />
     );
   }
@@ -1169,7 +1176,21 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           onRetryPreview={handleRetryPreview}
           videoSource={videoSource}
           mediaSource={mediaSource}
-          resolveVideoUri={assetPreview.refresh}
+          videoCacheKey={
+            videoSource === null
+              ? undefined
+              : mediaVideoCacheKey(
+                  videoSource,
+                  assetPreview._tag === "Success" ? assetPreview.fileRevision : undefined,
+                )
+          }
+          resolveVideo={async () => {
+            const asset = await assetPreview.refreshAsset();
+            if (asset === null) return null;
+            return videoSource === null
+              ? { uri: asset.url }
+              : mediaVideoPlayback(videoSource, asset);
+          }}
           fileContents={fileContents}
           fileError={decodedTextPending ? null : fileQuery.error}
           initialLine={targetLine}

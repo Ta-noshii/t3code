@@ -98,6 +98,10 @@ vi.mock("../state/mediaActions", () => ({
 vi.mock("../state/assets", () => ({
   useAssetUrlState: () => ({ _tag: "Success", url: "https://media.example/clip.mp4" }),
   useRefreshAssetUrl: () => mocks.refresh,
+  useRefreshAsset: () => async () => {
+    const url = await mocks.refresh();
+    return url === null ? null : { _tag: "Success", url };
+  },
 }));
 vi.mock("./localAttachmentPreview", () => ({ loadLocalAttachmentPreview: vi.fn() }));
 vi.mock("./videoThumbnails", () => ({
@@ -139,7 +143,7 @@ function createPlayer() {
     },
     play: vi.fn(() => setPlaying(true)),
     pause: vi.fn(() => setPlaying(false)),
-    replaceAsync: vi.fn(() => mocks.replace()),
+    replaceAsync: vi.fn((_source: unknown) => mocks.replace()),
     addListener(event: string, listener: (event: { isPlaying: boolean }) => void) {
       if (event === "playingChange") playingListeners.add(listener);
       return { remove: () => playingListeners.delete(listener) };
@@ -179,7 +183,10 @@ function setup(kind: "thread" | "PR" | "files", compact = false) {
                 uri="https://media.example/clip.mp4"
                 fitToVideo
                 visible={visible}
-                resolvePlaybackUri={mocks.refresh}
+                resolvePlayback={async () => {
+                  const uri = await mocks.refresh();
+                  return uri === null ? null : { uri };
+                }}
               />
             ) : kind === "thread" ? (
               <ThreadMediaVisibleContext value={visible}>
@@ -276,6 +283,28 @@ it.each(["thread", "PR"] as const)(
     screen.render(true);
     expect(player.playing).toBe(false);
     expect(player.replaceAsync).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each(["thread", "PR"] as const)(
+  "caches the %s video under one key when it is reopened with a re-signed URL",
+  async (kind) => {
+    const loads: unknown[] = [];
+    for (const url of [
+      "https://media.example/clip.mp4?t=1",
+      "https://media.example/clip.mp4?t=2",
+    ]) {
+      using screen = setup(kind);
+      mocks.refresh.mockResolvedValue(url);
+      screen.render();
+      const player = await screen.open();
+      loads.push(player.replaceAsync.mock.calls[0]?.[0]);
+    }
+    const [first, second] = loads as { uri: string; cacheKey?: string }[];
+    expect(first).toMatchObject({ uri: "https://media.example/clip.mp4?t=1", useCaching: true });
+    expect(second).toMatchObject({ uri: "https://media.example/clip.mp4?t=2", useCaching: true });
+    expect(first?.cacheKey).toEqual(expect.any(String));
+    expect(second?.cacheKey).toBe(first?.cacheKey);
   },
 );
 

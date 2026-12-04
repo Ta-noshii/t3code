@@ -14,6 +14,7 @@ import { cachedVideoThumbnail, loadVideoThumbnail } from "../lib/videoThumbnails
 interface VideoThumbnailTarget {
   readonly cacheKey: string;
   readonly source: string | DraftComposerFileAttachment;
+  readonly videoCacheKey: string | undefined;
 }
 
 // Plain-object keys compare structurally (Effect `Equal`/`Hash`).
@@ -24,7 +25,7 @@ const videoThumbnailAtom = Atom.family((target: VideoThumbnailTarget) =>
         target.cacheKey,
         async (sourceSignal) =>
           typeof target.source === "string"
-            ? { uri: target.source, dispose: () => undefined }
+            ? { uri: target.source, cacheKey: target.videoCacheKey, dispose: () => undefined }
             : loadLocalAttachmentPreview(target.source, sourceSignal),
         signal,
       ),
@@ -39,13 +40,17 @@ const noVideoThumbnail = Atom.make(AsyncResult.initial<VideoThumbnail | null>())
 export function VideoThumbnailImage(props: {
   readonly cacheKey: string;
   readonly source: string | DraftComposerFileAttachment | null;
+  /** Disk cache identity of a URL `source`, so the frame's bytes are reused when it plays. */
+  readonly videoCacheKey?: string | undefined;
   readonly contentFit?: "cover" | "contain";
 }) {
-  const { cacheKey, source } = props;
+  const { cacheKey, source, videoCacheKey } = props;
   // Extraction starts only while the screen is focused; leaving it skips queued loads.
   const isFocused = useIsFocused();
   const loaded = useAtomValue(
-    source && isFocused ? videoThumbnailAtom({ cacheKey, source }) : noVideoThumbnail,
+    source && isFocused
+      ? videoThumbnailAtom({ cacheKey, source, videoCacheKey })
+      : noVideoThumbnail,
   );
   const thumbnail =
     (loaded._tag === "Success" ? loaded.value : null) ?? cachedVideoThumbnail(cacheKey);

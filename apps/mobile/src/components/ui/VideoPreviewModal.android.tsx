@@ -10,13 +10,16 @@ import { usePreviewPresentation, videoPreviewKey } from "../../lib/previewPresen
 import { useMediaActions } from "../../state/mediaActions";
 import { type MediaActionsSource } from "../../lib/mediaActionsSource";
 import {
+  mediaVideoCacheKey,
+  mediaVideoPlayback,
   mediaVideoPreviewUri,
   mediaVideoThumbnailKey,
   type LocalVideoPreviewSource,
   type MediaVideoPreviewSource,
   type VideoPreviewSource,
 } from "../../lib/videoPreviewSource";
-import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
+import { useAssetUrlState, useRefreshAsset } from "../../state/assets";
+import type { MediaVideoPlayback } from "../../lib/mediaVideoPlayback";
 import { usePreparedConnection } from "../../state/session";
 import { AppText } from "./AppText";
 import { MediaPreviewHeader } from "../MediaPreviewHeader";
@@ -26,7 +29,8 @@ export type { VideoPreviewSource } from "../../lib/videoPreviewSource";
 
 interface PlaybackState {
   readonly uri: string | null;
-  readonly resolvePlaybackUri?: () => Promise<string | null>;
+  readonly cacheKey?: string | undefined;
+  readonly resolvePlayback?: () => Promise<MediaVideoPlayback | null>;
   readonly unavailable: boolean;
   readonly unavailableDetail?: string | undefined;
   readonly error: string | null;
@@ -39,12 +43,13 @@ function useMediaPlayback(source: MediaVideoPreviewSource): PlaybackState {
   const connection = usePreparedConnection(environmentId);
   const asset = useAssetUrlState(environmentId, resource);
   const gt = useGT();
-  const refreshAssetUrl = useRefreshAssetUrl(environmentId, resource);
+  const refreshAsset = useRefreshAsset(environmentId, resource);
   const uri = mediaVideoPreviewUri(source, asset._tag === "Success" ? asset.url : null);
   return {
     uri,
+    cacheKey: mediaVideoCacheKey(source, asset._tag === "Success" ? asset.fileRevision : undefined),
     ...(resource !== null
-      ? { resolvePlaybackUri: async () => mediaVideoPreviewUri(source, await refreshAssetUrl()) }
+      ? { resolvePlayback: async () => mediaVideoPlayback(source, await refreshAsset()) }
       : {}),
     unavailable:
       uri === null &&
@@ -146,7 +151,8 @@ function OpenVideoPreviewModal(props: {
         ) : (
           <MediaVideoPlayer
             uri={playback.uri}
-            resolvePlaybackUri={playback.resolvePlaybackUri}
+            cacheKey={playback.cacheKey}
+            resolvePlayback={playback.resolvePlayback}
             name={props.name}
             thumbnailKey={props.thumbnailKey}
             unavailable={playback.unavailable}

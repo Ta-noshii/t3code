@@ -13,13 +13,15 @@ import { useMediaActions } from "../state/mediaActions";
 import { fitVideoFrame } from "../lib/videoFrameFit";
 import { loadVideoThumbnail } from "../lib/videoThumbnails";
 import { type MediaActionsSource } from "../lib/mediaActionsSource";
+import { mediaVideoPlayerSource, type MediaVideoPlayback } from "../lib/mediaVideoPlayback";
 import { useMediaVideoPlayback } from "../lib/useMediaVideoPlayback";
 import { MediaActionsMenu } from "./MediaActionsMenu";
 import { createAudioPlaybackSession } from "../lib/audioSession";
 
 function LoadedMediaVideo(props: {
   readonly uri: string;
-  readonly resolvePlaybackUri?: () => Promise<string | null>;
+  readonly cacheKey: string | undefined;
+  readonly resolvePlayback?: () => Promise<MediaVideoPlayback | null>;
   readonly playRequested: boolean;
   readonly paused: boolean;
   readonly visible: boolean;
@@ -72,18 +74,14 @@ function LoadedMediaVideo(props: {
   const { status } = useEvent(player, "statusChange", { status: player.status });
   const loadSource = useEffectEvent(async (signal: AbortSignal) => {
     const playIfUninterrupted = createPlayRequest();
-    const uri = props.resolvePlaybackUri ? await props.resolvePlaybackUri() : props.uri;
+    const source = props.resolvePlayback
+      ? await props.resolvePlayback()
+      : { uri: props.uri, cacheKey: props.cacheKey };
     if (signal.aborted) return;
-    if (uri === null) throw new Error("Video unavailable");
+    if (source === null) throw new Error("Video unavailable");
     playback.pause();
     previousPlaybackRequested.current = false;
-    // Keep downloaded parts on disk so seeking back plays them without fetching them again.
-    // Local files are already on disk.
-    await player.replaceAsync({
-      uri,
-      contentType: "progressive",
-      useCaching: /^https?:/i.test(uri),
-    });
+    await player.replaceAsync(mediaVideoPlayerSource(source));
     if (!signal.aborted && props.playRequested) await playIfUninterrupted();
   });
 
@@ -145,7 +143,10 @@ function LoadedMediaVideo(props: {
 
 interface MediaVideoPlayerProps {
   readonly uri: string | null;
-  readonly resolvePlaybackUri?: () => Promise<string | null>;
+  /** Disk cache identity of `uri`; see {@link MediaVideoPlayback}. */
+  readonly cacheKey?: string | undefined;
+  /** Mints a fresh URL for each load, since a held one may have expired. */
+  readonly resolvePlayback?: () => Promise<MediaVideoPlayback | null>;
   readonly name: string;
   readonly thumbnailKey: string;
   readonly thumbnailVisible?: boolean;
@@ -183,7 +184,7 @@ function MediaVideoPlayerContent(props: MediaVideoPlayerProps) {
     const controller = new AbortController();
     void loadVideoThumbnail(
       props.thumbnailKey,
-      async () => ({ uri: sizeSource, dispose: () => undefined }),
+      async () => ({ uri: sizeSource, cacheKey: props.cacheKey, dispose: () => undefined }),
       controller.signal,
     ).then((thumbnail) => {
       if (thumbnail && !controller.signal.aborted) {
@@ -191,7 +192,7 @@ function MediaVideoPlayerContent(props: MediaVideoPlayerProps) {
       }
     });
     return () => controller.abort();
-  }, [props.thumbnailKey, sizeSource]);
+  }, [props.thumbnailKey, sizeSource, props.cacheKey]);
   const fittedFrame =
     props.fitToVideo && videoSize && bounds ? fitVideoFrame(videoSize, bounds, 480) : null;
 
@@ -209,7 +210,8 @@ function MediaVideoPlayerContent(props: MediaVideoPlayerProps) {
       {playbackUri ? (
         <LoadedMediaVideo
           uri={props.uri ?? playbackUri}
-          resolvePlaybackUri={props.resolvePlaybackUri}
+          cacheKey={props.uri === null ? undefined : props.cacheKey}
+          resolvePlayback={props.resolvePlayback}
           playRequested={!props.expanded || props.autoPlay === true}
           paused={(props.paused ?? false) || mediaActions.sharing}
           visible={props.visible ?? true}
@@ -241,6 +243,7 @@ function MediaVideoPlayerContent(props: MediaVideoPlayerProps) {
               <VideoThumbnailImage
                 cacheKey={props.thumbnailKey}
                 source={props.thumbnailVisible === false ? null : props.uri}
+                videoCacheKey={props.cacheKey}
                 contentFit="contain"
               />
             ) : null}

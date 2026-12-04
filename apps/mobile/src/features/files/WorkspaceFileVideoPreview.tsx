@@ -2,6 +2,7 @@ import { View } from "react-native";
 
 import { useBarOverlap } from "../../components/ui/useBarInset";
 import { MediaVideoPlayer } from "../../components/MediaVideoPlayer";
+import type { MediaVideoPlayback } from "../../lib/mediaVideoPlayback";
 import type { MediaVideoPreviewSource } from "../../lib/videoPreviewSource";
 
 export function WorkspaceFileVideoPreview(props: {
@@ -9,7 +10,8 @@ export function WorkspaceFileVideoPreview(props: {
   readonly thumbnailKey: string;
   readonly uri: string | null;
   readonly source: MediaVideoPreviewSource | null;
-  readonly resolvePlaybackUri: () => Promise<string | null>;
+  readonly cacheKey: string | undefined;
+  readonly resolvePlayback: () => Promise<MediaVideoPlayback | null>;
 }) {
   const uri = props.uri;
   const barOverlap = useBarOverlap();
@@ -21,7 +23,8 @@ export function WorkspaceFileVideoPreview(props: {
     >
       <MediaVideoPlayer
         uri={uri}
-        resolvePlaybackUri={props.resolvePlaybackUri}
+        cacheKey={props.cacheKey}
+        resolvePlayback={props.resolvePlayback}
         name={props.name}
         thumbnailKey={props.thumbnailKey}
         fitToVideo

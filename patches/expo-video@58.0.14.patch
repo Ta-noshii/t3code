@@ -120,6 +120,39 @@ index bc008063c5d8a0f703907c2bb6e69a9299070f80..bb612a28f9fb6f8c81fefbc0afa4998f
      // The prop `useNativeControls` prop is sometimes applied after the view is created, and sometimes there is a visible
      // flash of controls event when they are set to off. Initially we set it to `false` and apply it in `onAttachedToWindow` to avoid this.
      this.playerView.useController = false
+diff --git a/android/src/main/java/expo/modules/video/cache/ExpoVideoCacheKeyFactory.kt b/android/src/main/java/expo/modules/video/cache/ExpoVideoCacheKeyFactory.kt
+index d64022aed41b6d1baffd9411d93240e709cc6c69..ee75f651f29d1a0fbe0e00592ec3f150f2a440e5 100644
+--- a/android/src/main/java/expo/modules/video/cache/ExpoVideoCacheKeyFactory.kt
++++ b/android/src/main/java/expo/modules/video/cache/ExpoVideoCacheKeyFactory.kt
+@@ -18,19 +18,23 @@ internal class ExpoVideoCacheKeyFactory(
+   private val context: Context,
+   private val requestHeaders: Map<String, String>,
+   private val sourceUrl: String?,
+-  private val sourceStorageKey: String?
++  private val sourceStorageKey: String?,
++  // The source's `cacheIdentity()`: its `cacheKey` when set, so re-signed URLs share one entry.
++  private val sourceCacheIdentity: String? = sourceUrl
+ ) : CacheKeyFactory {
+   override fun buildCacheKey(dataSpec: DataSpec): String {
+     val url = dataSpec.uri.toString()
+-    val variantKey = if (url == sourceUrl && sourceStorageKey != null) {
++    val isSource = url == sourceUrl && sourceCacheIdentity != null
++    val identity = if (isSource) sourceCacheIdentity!! else url
++    val variantKey = if (isSource && sourceStorageKey != null) {
+       sourceStorageKey
+     } else {
+-      CacheVariantIndex.storageKey(context, url, requestHeaders)
++      CacheVariantIndex.storageKey(context, identity, requestHeaders)
+     }
+     return if (variantKey.isEmpty()) {
+-      url
++      identity
+     } else {
+-      "$url#$variantKey"
++      "$identity#$variantKey"
+     }
+   }
+ }
 diff --git a/android/src/main/java/expo/modules/video/player/VideoPlayer.kt b/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
 index 7ccce9681477328701755792fdc3bab09b428e30..b6f30dfeaf1638454a8370656bb761fd4f6e2cd5 100644
 --- a/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
@@ -134,6 +167,114 @@ index 7ccce9681477328701755792fdc3bab09b428e30..b6f30dfeaf1638454a8370656bb761fd
 +
      override fun onIsPlayingChanged(isPlaying: Boolean) {
        this@VideoPlayer.playing = isPlaying
+     }
+diff --git a/android/src/main/java/expo/modules/video/records/VideoSource.kt b/android/src/main/java/expo/modules/video/records/VideoSource.kt
+index b0bfb494a008e02396e01ddb7f4857f0f3f70d7d..1b8b56198348d76f030ecfb3d42c1f17ca42c5c3 100644
+--- a/android/src/main/java/expo/modules/video/records/VideoSource.kt
++++ b/android/src/main/java/expo/modules/video/records/VideoSource.kt
+@@ -28,8 +28,13 @@ class VideoSource(
+   @Field var metadata: VideoMetadata? = null,
+   @Field var headers: Map<String, String>? = null,
+   @Field var useCaching: Boolean = false,
++  // Stands in for the URL as this source's cache identity, so a re-signed URL still hits the cache.
++  @Field var cacheKey: String? = null,
+   @Field val contentType: ContentType = ContentType.AUTO
+ ) : Record, Serializable {
++  /** What cached bytes for this source are stored under: `cacheKey`, or the URL without one. */
++  fun cacheIdentity(): String? = cacheKey ?: uri?.toString()
++
+   private fun toMediaId(): String {
+     return "uri:${this.uri}" +
+       "Headers: ${this.headers}" +
+@@ -41,7 +46,8 @@ class VideoSource(
+       "NotificationDataTitle:${this.metadata?.title}" +
+       "NotificationDataSecondaryText:${this.metadata?.artist}" +
+       "NotificationDataArtwork:${this.metadata?.artwork?.path}" +
+-      "ContentType:${this.contentType.value}"
++      "ContentType:${this.contentType.value}" +
++      "CacheKey:${this.cacheKey}"
+   }
+ 
+   fun toMediaSource(context: Context): MediaSource? {
+diff --git a/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt b/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
+index 0f1207c76c98b17ad835843f9ae5d15951206a81..0b886fe11c2d13155aeab12ddaef7ccfa475034e 100644
+--- a/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
++++ b/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
+@@ -72,25 +72,27 @@ fun buildCacheDataSourceFactory(
+ ): DataSource.Factory {
+   val requestHeaders = videoSource.headers ?: emptyMap()
+   val sourceUrl = videoSource.uri?.toString()
+-  val storageKeyResult = sourceUrl?.let { CacheVariantIndex.storageKeyResult(context, it, requestHeaders) }
++  // Variants, evictions and cache keys all follow the cache identity, not the URL.
++  val cacheIdentity = videoSource.cacheIdentity()
++  val storageKeyResult = cacheIdentity?.let { CacheVariantIndex.storageKeyResult(context, it, requestHeaders) }
+   val storageKey = storageKeyResult?.storageKey
+   if (storageKeyResult?.cacheable == false) {
+     // Non-cacheable URL (e.g. `Vary: *`): bypass the cache so leftover byte spans
+     // an active player locked from eviction are never read, including offline.
+-    if (sourceUrl != null && storageKey != null) {
+-      evictCacheEntry(sourceUrl, storageKey)
++    if (cacheIdentity != null && storageKey != null) {
++      evictCacheEntry(cacheIdentity, storageKey)
+     }
+     return buildBaseDataSourceFactory(context, videoSource, storageKey)
+   }
+   if (storageKeyResult?.canReadFromCache != true) {
+-    if (sourceUrl != null && storageKey != null) {
+-      evictCacheEntry(sourceUrl, storageKey)
++    if (cacheIdentity != null && storageKey != null) {
++      evictCacheEntry(cacheIdentity, storageKey)
+     }
+   }
+   return CacheDataSource.Factory().apply {
+     setCache(VideoManager.cache.instance)
+     setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+-    setCacheKeyFactory(ExpoVideoCacheKeyFactory(context, requestHeaders, sourceUrl, storageKey))
++    setCacheKeyFactory(ExpoVideoCacheKeyFactory(context, requestHeaders, sourceUrl, storageKey, cacheIdentity))
+     setUpstreamDataSourceFactory(buildBaseDataSourceFactory(context, videoSource, storageKey))
+   }
+ }
+@@ -101,10 +103,10 @@ private fun buildCacheVariantRecorder(
+   videoSource: VideoSource,
+   cacheStorageKey: String?
+ ): Interceptor {
+-  // Captured once: the original `videoSource.uri` is what later cache reads
+-  // key against, even if the network response was reached through redirects.
++  // Captured once: the source's cache identity (its `cacheKey`, or the original
++  // `videoSource.uri`) is what later cache reads key against, even through redirects.
+   // `Vary` is intentionally read from the terminal response seen by Media3.
+-  val sourceUrl = videoSource.uri?.toString()
++  val cacheIdentity = videoSource.cacheIdentity()
+   val requestHeaders = videoSource.headers ?: emptyMap()
+   // Media3's `CacheDataSource` issues many partial/range requests for a single
+   // video, all sharing the same URL and response headers. The variant only
+@@ -114,22 +116,22 @@ private fun buildCacheVariantRecorder(
+   val recordedKeys = ConcurrentHashMap.newKeySet<String>()
+   return Interceptor { chain ->
+     val response = chain.proceed(chain.request())
+-    if (sourceUrl != null) {
++    if (cacheIdentity != null) {
+       val responseHeaders = response.headers
+         .toMultimap()
+         .mapValues { it.value.joinToString(separator = ",") }
+       val policy = CachePolicy.evaluate(responseHeaders, response.code)
+-      val storageKey = cacheStorageKey ?: CacheVariantIndex.storageKey(context, sourceUrl, requestHeaders)
++      val storageKey = cacheStorageKey ?: CacheVariantIndex.storageKey(context, cacheIdentity, requestHeaders)
+ 
+       if (recordedKeys.add(storageKey)) {
+-        CacheVariantIndex.recordVariant(context, sourceUrl, storageKey, requestHeaders, policy)
++        CacheVariantIndex.recordVariant(context, cacheIdentity, storageKey, requestHeaders, policy)
+       }
+       if (!policy.isCacheable) {
+         // Best-effort reclaim of any partial bytes Media3 wrote under this key;
+         // the recorded marker is the durable guard if locked spans can't be freed.
+-        evictCacheEntry(sourceUrl, storageKey)
++        evictCacheEntry(cacheIdentity, storageKey)
+         return@Interceptor response.evictAfterClose {
+-          evictCacheEntry(sourceUrl, storageKey)
++          evictCacheEntry(cacheIdentity, storageKey)
+         }
+       }
      }
 diff --git a/android/src/main/res/drawable/expo_video_rotate.xml b/android/src/main/res/drawable/expo_video_rotate.xml
 new file mode 100644
@@ -152,6 +293,24 @@ index 0000000000000000000000000000000000000000..51f64c4e8edbef4f35f06c329b137d9c
 +    android:fillColor="#FFFFFFFF"
 +    android:pathData="M16.48,2.52c3.27,1.55 5.61,4.72 5.97,8.48h1.5C23.44,4.84 18.29,0 12,0l-0.66,0.03 3.81,3.81 1.33,-1.32zM10.23,1.75c-0.59,-0.59 -1.54,-0.59 -2.12,0L1.75,8.11c-0.59,0.59 -0.59,1.54 0,2.12l12.02,12.02c0.59,0.59 1.54,0.59 2.12,0l6.36,-6.36c0.59,-0.59 0.59,-1.54 0,-2.12L10.23,1.75zM14.83,21.19L2.81,9.17l6.36,-6.36 12.02,12.02 -6.36,6.36zM7.52,21.48C4.25,19.94 1.91,16.76 1.55,13L0.05,13C0.56,19.16 5.71,24 12,24l0.66,-0.03 -3.81,-3.81 -1.33,1.32z"/>
 +</vector>
+diff --git a/build/VideoPlayer.types.d.ts b/build/VideoPlayer.types.d.ts
+index cd40efa277a1525d48e3c3c5ab5e7fa9c63a97b9..c564c9f8943a73a72e58963e0e0783b66358cfa3 100644
+--- a/build/VideoPlayer.types.d.ts
++++ b/build/VideoPlayer.types.d.ts
+@@ -352,6 +352,13 @@ export type VideoSourceObject = {
+      * @platform ios
+      */
+     useCaching?: boolean;
++    /**
++     * With `useCaching`, stores and finds this source's cached bytes under this key instead of its URL,
++     * so a URL that changes on every request (a re-signed link) still reuses what was downloaded.
++     * It must change whenever the bytes behind the source change.
++     * @platform android
++     */
++    cacheKey?: string;
+     /**
+      * Specifies the content type of the video source. When set to `'auto'`, the player will try to automatically determine the content type.
+      *
 diff --git a/build/VideoPlayerEvents.types.d.ts b/build/VideoPlayerEvents.types.d.ts
 index 9c7eaeaf9f27ef6735b2e356ec724af5d5ae58f3..25b87998ca01261fb39bf715a8124fe6f6d90da5 100644
 --- a/build/VideoPlayerEvents.types.d.ts
@@ -216,6 +375,25 @@ index adf5820b4848be7da35d212d9cff91172aacdb2a..364483cdf251148d8ea1dd241aee45ef
      // iOS changes timeControlStatus after an error, so we need to check for errors.
      if player.status == .failed || player.currentItem?.status == .failed {
        isPlaying = false
+diff --git a/src/VideoPlayer.types.ts b/src/VideoPlayer.types.ts
+index 07a2cdf7ca129d069102d05071713d5aa4db5004..7e775e50178ee4552e001471586a4797bd703741 100644
+--- a/src/VideoPlayer.types.ts
++++ b/src/VideoPlayer.types.ts
+@@ -410,6 +410,14 @@ export type VideoSourceObject = {
+    */
+   useCaching?: boolean;
+ 
++  /**
++   * With `useCaching`, stores and finds this source's cached bytes under this key instead of its URL,
++   * so a URL that changes on every request (a re-signed link) still reuses what was downloaded.
++   * It must change whenever the bytes behind the source change.
++   * @platform android
++   */
++  cacheKey?: string;
++
+   /**
+    * Specifies the content type of the video source. When set to `'auto'`, the player will try to automatically determine the content type.
+    *
 diff --git a/src/VideoPlayerEvents.types.ts b/src/VideoPlayerEvents.types.ts
 index c53b0821c46601d52d52bab17e2b81d3a2bc22a9..2d5fbcbb2273a8bd5b3375e79a7963a7b901841a 100644
 --- a/src/VideoPlayerEvents.types.ts

@@ -6,7 +6,9 @@ import {
 } from "@t3tools/contracts";
 import { videoMimeType } from "@t3tools/shared/video";
 
+import { assetImageCacheKey } from "./assetImageSource";
 import type { DraftComposerFileAttachment } from "./composerImages";
+import type { MediaVideoPlayback } from "./mediaVideoPlayback";
 import type { MediaActionsSource } from "./mediaActionsSource";
 
 export type MediaVideoPreviewSource = {
@@ -39,6 +41,29 @@ export function mediaVideoPreviewUri(
 ): string | null {
   if ("uri" in source) return source.uri;
   return assetUrl === null ? null : assetUrl + (source.srcFragment ?? "");
+}
+
+/**
+ * Attachments and immutable host media cache by identity, host files by the revision the server
+ * signed the URL for. Without a key the player caches by URL, which only lives one mint.
+ */
+export function mediaVideoCacheKey(
+  source: MediaVideoPreviewSource,
+  fileRevision: string | undefined,
+): string | undefined {
+  return "uri" in source
+    ? undefined
+    : assetImageCacheKey(source.environmentId, source.resource, fileRevision);
+}
+
+export function mediaVideoPlayback(
+  source: MediaVideoPreviewSource,
+  asset: { readonly url: string; readonly fileRevision?: string } | null,
+): MediaVideoPlayback | null {
+  const uri = mediaVideoPreviewUri(source, asset?.url ?? null);
+  if (uri === null) return null;
+  const cacheKey = mediaVideoCacheKey(source, asset?.fileRevision);
+  return cacheKey === undefined ? { uri } : { uri, cacheKey };
 }
 
 export function mediaVideoThumbnailKey(source: MediaVideoPreviewSource): string {
