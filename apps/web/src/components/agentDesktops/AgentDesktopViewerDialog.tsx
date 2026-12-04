@@ -88,14 +88,15 @@ export function AgentDesktopViewerDialog({
   const [retryDelay, setRetryDelay] = useState<number | null>(null);
   const [rejectedTicket, setRejectedTicket] = useState<string | null>(null);
   const route =
-    access !== null && documentVisible && !closed
-      ? JSON.stringify([access.httpBase, access.credentials])
-      : null;
+    access !== null && !closed ? JSON.stringify([access.httpBase, access.credentials]) : null;
   const [previousRoute, setPreviousRoute] = useState(route);
   if (route !== previousRoute) {
     setPreviousRoute(route);
     setConnection({ type: "connecting" });
     setRetryDelay(null);
+  } else if (!documentVisible && connection.type === "streaming") {
+    // Resuming will start a fresh request, which needs usable access.
+    setConnection({ type: "connecting" });
   }
   const ticket =
     access !== null && !access.credentials ? withDeviceHubQuery(access.httpBase, access) : null;
@@ -158,6 +159,7 @@ export function AgentDesktopViewerDialog({
     url !== null &&
     (ticket === null || ticket !== rejectedTicket) &&
     route !== null &&
+    documentVisible &&
     retryDelay === null &&
     (accessError === null || connection.type === "streaming") &&
     connection.type !== "failed";
