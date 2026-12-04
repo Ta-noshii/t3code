@@ -1,3 +1,4 @@
+import { useCommandPaletteAgentDesktopItem } from "./agentDesktops/CommandPaletteAgentDesktopItems";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -594,6 +595,7 @@ function OpenCommandPaletteDialog(props: {
     activeThread: activeThread ?? null,
     query: deferredQuery,
   });
+  const agentDesktopItem = useCommandPaletteAgentDesktopItem();
   const currentView = viewStack.at(-1)?.view ?? null;
   const threadSearchQuery = currentView === null && !isActionsOnly ? deferredQuery : "";
   const [browseGeneration, setBrowseGeneration] = useState(0);
@@ -1558,6 +1560,7 @@ function OpenCommandPaletteDialog(props: {
   }
 
   if (portForwardItem) actionItems.push(portForwardItem);
+  if (agentDesktopItem) actionItems.push(agentDesktopItem);
 
   const promptLinkTarget = paletteRouteTarget
     ? paletteRouteTarget.kind === "server"

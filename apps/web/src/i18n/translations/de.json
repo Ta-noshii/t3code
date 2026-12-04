@@ -22498,5 +22498,32 @@
     }
   ],
   "6f99dd6e76f4b773": "Diese App sucht nach Updates…",
-  "61892f18ad230314": ["Diese App konnte nicht nach Updates suchen: ", ["reason"]]
+  "61892f18ad230314": ["Diese App konnte nicht nach Updates suchen: ", ["reason"]],
+  "5c74c47acedd4468": [
+    [
+      "count",
+      "plural",
+      { "=1": "Agenten-Desktop ansehen", "other": [["count"], " Agenten-Desktops ansehen"] }
+    ]
+  ],
+  "2544d65e060397b9": [
+    "Das Video des Desktops konnte nicht geladen werden (HTTP ",
+    ["status"],
+    ")."
+  ],
+  "028a35201af44dfd": "Die Verbindung zum Desktop wurde unterbrochen.",
+  "03004458f843ef8d": "Dieser Desktop wurde geschlossen.",
+  "04d726045597b112": "Schließen",
+  "154bb452476d20a7": "Verbinde mit Desktop…",
+  "5eac9aa5fac00f5e": ["Videoqualität: ", ["quality"]],
+  "70751242da1d1894": "Videoqualität",
+  "c62df0d409e7c1c1": "In Originalgröße anzeigen",
+  "3209db2d77f23810": "An Fenster anpassen",
+  "6c2d7560f06ab8b3": "Vollbild",
+  "2f6f34f2517fa960": "Desktop-Ansicht schließen",
+  "2074db2bcf81159e": "Diese App kann das H.264-Video des Desktops nicht decodieren und zeigt deshalb einmal pro Sekunde ein Standbild.",
+  "573c5a2f4a4780ee": "Agenten-Desktops",
+  "b5c0c51599bf6fe6": "Es sind keine Agenten-Desktops geöffnet.",
+  "0001ea9fbc7099c9": [["desktop"], " ansehen"],
+  "08c6e048f1288f01": "ansehen live video bildschirm agent-desktop hyprland linux"
 }

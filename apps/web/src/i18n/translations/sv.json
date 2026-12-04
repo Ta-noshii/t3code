@@ -22307,5 +22307,32 @@
     }
   ],
   "6f99dd6e76f4b773": "Den här appen söker efter uppdateringar…",
-  "61892f18ad230314": ["Det gick inte att söka efter uppdateringar för den här appen: ", ["reason"]]
+  "61892f18ad230314": ["Det gick inte att söka efter uppdateringar för den här appen: ", ["reason"]],
+  "5c74c47acedd4468": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Titta på agentskrivbordet",
+        "one": ["Titta på ", ["count"], " agentskrivbord"],
+        "other": ["Titta på ", ["count"], " agentskrivbord"]
+      }
+    ]
+  ],
+  "2544d65e060397b9": ["Skrivbordets video kunde inte läsas in (HTTP ", ["status"], ")."],
+  "028a35201af44dfd": "Anslutningen till skrivbordet bröts.",
+  "03004458f843ef8d": "Det här skrivbordet stängdes.",
+  "04d726045597b112": "Stäng",
+  "154bb452476d20a7": "Ansluter till skrivbordet…",
+  "5eac9aa5fac00f5e": ["Videokvalitet: ", ["quality"]],
+  "70751242da1d1894": "Videokvalitet",
+  "c62df0d409e7c1c1": "Visa i verklig storlek",
+  "3209db2d77f23810": "Anpassa till fönstret",
+  "6c2d7560f06ab8b3": "Helskärm",
+  "2f6f34f2517fa960": "Stäng skrivbordsvisningen",
+  "2074db2bcf81159e": "Den här appen kan inte avkoda skrivbordets H.264-video, så den visar en stillbild en gång per sekund.",
+  "573c5a2f4a4780ee": "Agentskrivbord",
+  "b5c0c51599bf6fe6": "Inga agentskrivbord är öppna.",
+  "0001ea9fbc7099c9": ["Titta på ", ["desktop"]],
+  "08c6e048f1288f01": "titta live video skärm agent-desktop hyprland linux"
 }

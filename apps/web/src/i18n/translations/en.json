@@ -22140,5 +22140,28 @@
     }
   ],
   "6f99dd6e76f4b773": "Checking this app for updates…",
-  "61892f18ad230314": ["Could not check this app for updates: ", ["reason"]]
+  "61892f18ad230314": ["Could not check this app for updates: ", ["reason"]],
+  "5c74c47acedd4468": [
+    [
+      "count",
+      "plural",
+      { "=1": "Watch agent desktop", "other": ["Watch ", ["count"], " agent desktops"] }
+    ]
+  ],
+  "2544d65e060397b9": ["The desktop's video could not load (HTTP ", ["status"], ")."],
+  "028a35201af44dfd": "The connection to the desktop was lost.",
+  "03004458f843ef8d": "This desktop was closed.",
+  "04d726045597b112": "Close",
+  "154bb452476d20a7": "Connecting to desktop…",
+  "5eac9aa5fac00f5e": ["Video quality: ", ["quality"]],
+  "70751242da1d1894": "Video quality",
+  "c62df0d409e7c1c1": "Show at actual size",
+  "3209db2d77f23810": "Fit to window",
+  "6c2d7560f06ab8b3": "Full screen",
+  "2f6f34f2517fa960": "Close desktop viewer",
+  "2074db2bcf81159e": "This app cannot decode the desktop's H.264 video, so it shows a still picture once a second.",
+  "573c5a2f4a4780ee": "Agent desktops",
+  "b5c0c51599bf6fe6": "No agent desktops are open.",
+  "0001ea9fbc7099c9": ["Watch ", ["desktop"]],
+  "08c6e048f1288f01": "watch live video screen agent-desktop hyprland linux"
 }

@@ -22555,5 +22555,32 @@
   "61892f18ad230314": [
     "Impossible de rechercher les mises à jour de cette application : ",
     ["reason"]
-  ]
+  ],
+  "5c74c47acedd4468": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Regarder le bureau de l’agent",
+        "one": ["Regarder ", ["count"], " bureau d’agent"],
+        "other": ["Regarder ", ["count"], " bureaux d’agents"]
+      }
+    ]
+  ],
+  "2544d65e060397b9": ["La vidéo du bureau n’a pas pu se charger (HTTP ", ["status"], ")."],
+  "028a35201af44dfd": "La connexion au bureau a été perdue.",
+  "03004458f843ef8d": "Ce bureau a été fermé.",
+  "04d726045597b112": "Fermer",
+  "154bb452476d20a7": "Connexion au bureau…",
+  "5eac9aa5fac00f5e": ["Qualité vidéo : ", ["quality"]],
+  "70751242da1d1894": "Qualité vidéo",
+  "c62df0d409e7c1c1": "Afficher en taille réelle",
+  "3209db2d77f23810": "Ajuster à la fenêtre",
+  "6c2d7560f06ab8b3": "Plein écran",
+  "2f6f34f2517fa960": "Fermer la vue du bureau",
+  "2074db2bcf81159e": "Cette app ne peut pas décoder la vidéo H.264 du bureau ; elle affiche donc une image fixe une fois par seconde.",
+  "573c5a2f4a4780ee": "Bureaux des agents",
+  "b5c0c51599bf6fe6": "Aucun bureau d’agent n’est ouvert.",
+  "0001ea9fbc7099c9": ["Regarder ", ["desktop"]],
+  "08c6e048f1288f01": "regarder direct vidéo écran agent-desktop hyprland linux"
 }

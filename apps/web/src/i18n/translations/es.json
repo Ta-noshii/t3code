@@ -22437,5 +22437,32 @@
     }
   ],
   "6f99dd6e76f4b773": "Esta app está buscando actualizaciones…",
-  "61892f18ad230314": ["No se pudo buscar actualizaciones de esta app: ", ["reason"]]
+  "61892f18ad230314": ["No se pudo buscar actualizaciones de esta app: ", ["reason"]],
+  "5c74c47acedd4468": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Ver escritorio del agente",
+        "one": ["Ver ", ["count"], " escritorio de agente"],
+        "other": ["Ver ", ["count"], " escritorios de agentes"]
+      }
+    ]
+  ],
+  "2544d65e060397b9": ["No se pudo cargar el vídeo del escritorio (HTTP ", ["status"], ")."],
+  "028a35201af44dfd": "Se perdió la conexión con el escritorio.",
+  "03004458f843ef8d": "Este escritorio se cerró.",
+  "04d726045597b112": "Cerrar",
+  "154bb452476d20a7": "Conectando con el escritorio…",
+  "5eac9aa5fac00f5e": ["Calidad de vídeo: ", ["quality"]],
+  "70751242da1d1894": "Calidad de vídeo",
+  "c62df0d409e7c1c1": "Mostrar a tamaño real",
+  "3209db2d77f23810": "Ajustar a la ventana",
+  "6c2d7560f06ab8b3": "Pantalla completa",
+  "2f6f34f2517fa960": "Cerrar visor del escritorio",
+  "2074db2bcf81159e": "Esta app no puede decodificar el vídeo H.264 del escritorio, así que muestra una imagen fija una vez por segundo.",
+  "573c5a2f4a4780ee": "Escritorios de agentes",
+  "b5c0c51599bf6fe6": "No hay escritorios de agentes abiertos.",
+  "0001ea9fbc7099c9": ["Ver ", ["desktop"]],
+  "08c6e048f1288f01": "ver en directo vídeo pantalla agent-desktop hyprland linux"
 }

@@ -1,3 +1,4 @@
+import { AgentDesktopsSettings } from "../agentDesktops/AgentDesktopsSettings";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { DeviceHostUpdates } from "../device/DeviceHostUpdates";
 import { DeviceToolVersions } from "../device/DeviceToolVersions";
@@ -1719,6 +1720,7 @@ export function DevicesSettingsPanel() {
   return (
     <SettingsPageContainer>
       <DeviceIntegrationSettings />
+      <AgentDesktopsSettings />
     </SettingsPageContainer>
   );
 }

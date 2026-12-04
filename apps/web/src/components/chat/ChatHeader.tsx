@@ -1,3 +1,4 @@
+import { AgentDesktopThreadButton } from "../agentDesktops/AgentDesktopThreadButton";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
@@ -411,6 +412,12 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
+      {isServerThread ? (
+        <AgentDesktopThreadButton
+          environmentId={activeThreadEnvironmentId}
+          threadId={activeThreadId}
+        />
+      ) : null}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
     </div>
   );

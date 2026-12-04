@@ -1,0 +1,125 @@
+import "~/index.css";
+import type { AgentDesktopVideoStatus } from "@t3tools/client-runtime/agent-desktop/video-player";
+import { type AgentDesktop, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
+
+import { act, render } from "../../../test/render";
+
+const mock = vi.hoisted(() => ({
+  desktops: [] as AgentDesktop[],
+  players: [] as Array<{ url: string; onStatus: (status: AgentDesktopVideoStatus) => void }>,
+}));
+
+vi.mock(import("@t3tools/client-runtime/agent-desktop/video-player"), () => ({
+  playAgentDesktopVideo: (input) => {
+    mock.players.push({ url: input.url, onStatus: input.onStatus });
+    input.onStatus({ type: "connecting" });
+    return { stop: () => {} };
+  },
+}));
+vi.mock(import("~/state/agentDesktops"), async (original) => ({
+  ...(await original()),
+  useAgentDesktopState: () => ({
+    data: { supported: true, desktops: mock.desktops },
+    dataUpdatedAt: 0,
+    error: null,
+    failure: null,
+    isPending: false,
+    isSuccess: true,
+    refresh: () => {},
+  }),
+  useAgentDesktopAccess: () => ({
+    access: {
+      httpBase: "http://host/api/agent-desktops",
+      wsBase: "",
+      query: {},
+      credentials: true,
+    },
+    error: null,
+    refresh: () => {},
+  }),
+}));
+
+import { AgentDesktopViewerDialog } from "./AgentDesktopViewerDialog";
+
+const environmentId = EnvironmentId.make("env-1");
+const desktop: AgentDesktop = {
+  name: "task-7",
+  threadId: ThreadId.make("thread-1"),
+  threadIds: [ThreadId.make("thread-1")],
+  threadTitle: "Fix the login form",
+  projectTitle: "website",
+  apps: [{ className: "chromium", title: "Login - Chromium" }],
+  createdAt: 0,
+};
+
+function setup(desktops: AgentDesktop[] = [desktop]) {
+  mock.desktops = desktops;
+  mock.players = [];
+  localStorage.removeItem("t3code:agent-desktop-video-quality");
+}
+
+const lastPlayer = () => mock.players.at(-1)!;
+const report = (status: AgentDesktopVideoStatus) => act(() => lastPlayer().onStatus(status));
+
+describe("AgentDesktopViewerDialog", () => {
+  it("plays the desktop and restarts the stream at the quality picked from the menu", async () => {
+    setup();
+    await using _screen = await render(
+      <AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />,
+    );
+    await expect
+      .element(page.getByRole("dialog", { name: "task-7 · Fix the login form" }))
+      .toBeVisible();
+    await expect.element(page.getByText("Connecting to desktop…")).toBeVisible();
+    expect(lastPlayer().url).toBe("http://host/api/agent-desktops/task-7/video.avcc?quality=high");
+
+    await report({ type: "streaming", width: 1280, height: 720 });
+    await expect.element(page.getByText("Connecting to desktop…")).not.toBeInTheDocument();
+
+    await page.getByRole("button", { name: "Video quality: High" }).click();
+    await page.getByRole("menuitemradio", { name: /Data saver/ }).click();
+    await vi.waitFor(() => expect(lastPlayer().url).toMatch(/quality=low$/));
+    expect(localStorage.getItem("t3code:agent-desktop-video-quality")).toBe('"low"');
+  });
+
+  it("asks before reconnecting once the automatic retries run out", async () => {
+    setup();
+    await using _screen = await render(
+      <AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />,
+    );
+    for (let failure = 0; failure < 7; failure += 1) {
+      await report({ type: "failed", reason: "http", status: 502 });
+    }
+    await expect
+      .element(page.getByText("The desktop's video could not load (HTTP 502)."))
+      .toBeVisible();
+    const players = mock.players.length;
+    await page.getByRole("button", { name: "Reconnect" }).click();
+    await vi.waitFor(() => expect(mock.players.length).toBe(players + 1));
+  });
+
+  it("falls back to stills when the browser cannot decode the video", async () => {
+    setup();
+    await using _screen = await render(
+      <AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />,
+    );
+    await report({ type: "failed", reason: "unsupported" });
+    await expect.element(page.getByText(/cannot decode the desktop's H.264 video/)).toBeVisible();
+    await vi.waitFor(() =>
+      expect(document.querySelector("[data-agent-desktop-stage] img")?.getAttribute("src")).toMatch(
+        /task-7\/still\.jpg\?frame=0$/,
+      ),
+    );
+  });
+
+  it("says so when the desktop closes", async () => {
+    setup([]);
+    await using _screen = await render(
+      <AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />,
+    );
+    await expect.element(page.getByText("This desktop was closed.")).toBeVisible();
+    expect(mock.players).toHaveLength(0);
+  });
+});

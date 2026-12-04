@@ -1202,6 +1202,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("device hub simulator emulator ios android install start version")],
   },
   {
+    id: "agent-desktops",
+    title: msg("Agent desktops"),
+    to: "/settings/devices",
+    searchTerms: [msg("watch live video screen agent-desktop hyprland linux")],
+  },
+  {
     id: "device-platform-support",
     title: msg("Local simulators"),
     to: "/settings/devices",
