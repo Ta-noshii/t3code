@@ -7851,6 +7851,22 @@
   "1f5e04895bb5ed00": ["Fil, ", ["title"]],
   "06bdcfa05cbfd906": "Choisir un fil",
   "113f80410a1d881b": "Rechercher des fils ou des projets...",
+  "06a8cac168bb5f7d": [
+    "Aucun fil actif sur ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Les fils d’autres environnements ne peuvent pas être associés ici."
+  ],
+  "250b26e22ab65d29": [
+    "Aucun fil actif correspondant à la recherche sur ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Les fils d’autres environnements ne peuvent pas être associés ici."
+  ],
   "2f664754d005d9a7": "Aucun fil actif trouvé.",
   "6095e59daf8ac2d6": "Associé",
   "957f597e50409e51": "Fil terminé",
@@ -11064,7 +11080,6 @@
   "a3edb5a4f8bb2dce": "Ignorer l’erreur de saisie vocale",
   "991e292dfcee7568": ["Ignorer (", ["shortcut"], ")"],
   "670c758e070f7814": "Impossible de lister les micros. Le micro par défaut du système fonctionne toujours.",
-  "f6d97f9b7f3d8ace": "Micro sélectionné (indisponible)",
   "2d305326dda2e5da": "Par défaut du système",
   "0dc5834118cf4447": "Configurer la saisie vocale",
   "578735bb1c0efe74": "La saisie vocale est prête",
@@ -11097,8 +11112,6 @@
   "98ed8f506364a87f": "Chargement des modèles de transcription…",
   "a4e595301b3341ed": "Micro",
   "81c5624fe6591187": "Par défaut du système",
-  "c0324e108c6974ad": "Micro sélectionné (indisponible)",
-  "0b52e7b44f85c726": "Ce micro est débranché. Choisissez-en un autre.",
   "afe1cc07ca4f38b9": "Réessayer de charger les modèles",
   "877cb42d60a049ac": "Annuler le téléchargement",
   "664e063ad59d3538": "Paramètres vocaux",
@@ -12397,6 +12410,7 @@
   "15c077af28a80771": "Valeurs des cellules uniquement. Les graphiques, les images et la mise en forme ne sont pas affichés. Aperçu limité à 250 000 lignes, 1 024 colonnes et un texte de cellule borné.",
   "05222a2449fdb67e": "Valeurs des cellules uniquement. Les graphiques, les images et la mise en forme ne sont pas affichés.",
   "9fd5e1a67eef8abb": "Texte et images. La mise en page et les objets incorporés peuvent différer de l’original.",
+  "a50be788ea7f39dd": "Cette feuille contient des valeurs au-delà des colonnes affichées dans l’aperçu.",
   "4e847c438e6e8535": "Cette feuille est vide.",
   "1b663256ff527feb": "Impossible d’afficher ce document Office.",
   "5cf1904d8d2547e8": "Impossible de charger la visionneuse Office.",
@@ -18136,7 +18150,7 @@
       "count",
       "plural",
       {
-        "one": ["Échantillonnage toutes les ", ["seconds"], " seconde"],
+        "one": ["Échantillonnage à intervalles de ", ["seconds"], " seconde"],
         "other": ["Échantillonnage toutes les ", ["seconds"], " secondes"]
       }
     ]
@@ -21282,7 +21296,6 @@
       }
     ]
   ],
-  "05c953d942199bee": "Mise à jour prête à être téléchargée",
   "bf9b64067962d8fa": "Nouveautés",
   "bfb881c6040ecffa": [
     "Modifications dans ",
@@ -22490,12 +22503,33 @@
   "49af81fe572734b1": [
     ["label"],
     " · ",
-    ["count", "plural", { "one": [["count"], " message"], "other": [["count"], " messages"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " message"],
+        "other": [["count"], " messages"]
+      }
+    ]
   ],
   "50286ab26881d018": "Fil : votre message précédent",
   "b2bf3662f1e7442d": "Fil : votre message suivant",
   "226a0474063357ff": "Heure des messages pour les agents",
   "19a1be0f6fe8e817": "Réinitialiser l’heure des messages pour les agents à la valeur par défaut",
   "c4705c79ba828590": "Fait commencer chaque message reçu par un agent par l’heure de son envoi, dans le fuseau horaire de cette machine, pour que l’agent sache combien de temps s’est écoulé. Les messages sont affichés et enregistrés tels qu’ils ont été écrits.",
-  "9fe89850ce180a1e": "horodatage date heure horloge fuseau horaire envoyé livré file d’attente prompt agent contexte timestamp"
+  "9fe89850ce180a1e": "horodatage date heure horloge fuseau horaire envoyé livré file d’attente prompt agent contexte timestamp",
+  "1d45e88138b4a837": "Mise à jour prête à être téléchargée",
+  "f44a122983fb1952": "Mise à jour prête à être installée",
+  "c8bac68c57d8335f": [
+    "Serveurs vers",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ]
 }

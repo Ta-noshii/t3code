@@ -54,7 +54,7 @@ vi.mock("../PdfPreview", () => ({ PdfPreview: () => null }));
 vi.mock("../MediaPreviewHeader", () => ({
   MediaPreviewHeader: ({ media }: { media: ReturnType<typeof useMediaActions> }) =>
     media.actions
-      .filter(({ id }) => id === "save" || id === "save-image")
+      .filter(({ id }) => id === "save" || id === "save-to-library")
       .map(({ id, disabled, run, title }) => (
         <button
           key={id}
@@ -244,7 +244,7 @@ it("keeps saving the previous Android gallery image after a swipe", async () => 
     await using preview = await openGallery(first, [first, second], false);
 
     await act(async () =>
-      preview.container.querySelector<HTMLButtonElement>("[data-action=save-image]")!.click(),
+      preview.container.querySelector<HTMLButtonElement>("[data-action=save-to-library]")!.click(),
     );
     const signal = await started.promise;
     expect(harness.nativeTransfer).toHaveBeenCalledWith(

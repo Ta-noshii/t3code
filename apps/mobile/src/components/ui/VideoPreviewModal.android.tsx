@@ -115,7 +115,7 @@ function OpenVideoPreviewModal(props: {
   const { playback } = props;
   const insets = useSafeAreaInsets();
   const mediaActions = useMediaActions(playback.actionsSource, props.onRequestClose);
-  const saveVideo = mediaActions.actions.find(({ id }) => id === "save-video");
+  const saveToLibrary = mediaActions.actions.find(({ id }) => id === "save-to-library");
 
   return (
     <Modal
@@ -161,15 +161,17 @@ function OpenVideoPreviewModal(props: {
             {playback.error}
           </AppText>
         ) : null}
-        {saveVideo ? (
+        {saveToLibrary ? (
           <View className="mx-4 my-3 flex-row gap-3">
             <Pressable
               accessibilityRole="button"
-              disabled={playback.uri === null || saveVideo.disabled}
-              onPress={saveVideo.run}
+              disabled={playback.uri === null || saveToLibrary.disabled}
+              onPress={saveToLibrary.run}
               className="min-h-12 flex-1 items-center justify-center rounded-xl bg-white/15 px-4"
             >
-              <AppText className="font-t3-medium text-base text-white">{saveVideo.title}</AppText>
+              <AppText className="font-t3-medium text-base text-white">
+                {saveToLibrary.title}
+              </AppText>
             </Pressable>
             <Pressable
               accessibilityRole="button"
