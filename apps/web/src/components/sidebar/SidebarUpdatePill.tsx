@@ -19,6 +19,7 @@ import {
   getArm64IntelBuildWarningDescription,
   getDesktopUpdateActionError,
   getDesktopUpdateButtonTooltip,
+  getDesktopUpdateCheckNotice,
   getDesktopUpdateDownloadedVersion,
   getDesktopUpdateIdleTooltip,
   getDesktopUpdateInstallConfirmationMessage,
@@ -211,6 +212,7 @@ function SidebarUpdateControl() {
   const [providerCheck, setProviderCheck] = useState<"button" | "dialog" | null>(null);
   const isCheckingProviders = providerCheck === "button";
   const [isConfirmingEverything, setIsConfirmingEverything] = useState(false);
+  const [isAppCheckPending, setIsAppCheckPending] = useState(false);
   const [checkAnimationKey, setCheckAnimationKey] = useState(0);
   const [releaseNotesPopoverHandle] = useState(() => PopoverCreateHandle());
   const suppressReleaseNotesFocusOpen = useRef(false);
@@ -248,6 +250,10 @@ function SidebarUpdateControl() {
     (localUpdateVersion !== null &&
       !isDownloading &&
       everything.rows.some((row) => row.skipped !== null));
+  // Until this app's own check settles, confirming could leave it behind the machines it lists.
+  const appCheckNotice = isConfirmingEverything
+    ? getDesktopUpdateCheckNotice(state, isAppCheckPending, messages)
+    : null;
   const run = useUpdateEverythingRun();
   const isRunningEverything = run !== null;
   const showCheckIcon = shouldShowDesktopUpdateCheckIcon({
@@ -309,6 +315,11 @@ function SidebarUpdateControl() {
         bridge && action === "none" && canCheckForUpdate(state)
           ? bridge.checkForUpdate()
           : undefined;
+      if (appCheck) {
+        setIsAppCheckPending(true);
+        const settle = () => setIsAppCheckPending(false);
+        void appCheck.then(settle, settle);
+      }
       void Promise.allSettled([appCheck, checkProviderUpdates({ quiet: true })]).then(() =>
         setProviderCheck(null),
       );
@@ -433,7 +444,15 @@ function SidebarUpdateControl() {
       providerCount={everything.providerCount}
       rows={everything.rows}
       restarts={everything.restarts}
-      checking={providerCheck === "dialog"}
+      checking={providerCheck === "dialog" || appCheckNotice?.kind === "checking"}
+      disabledReason={
+        appCheckNotice?.kind === "checking" ? gt`Checking this app for updates…` : null
+      }
+      notes={
+        appCheckNotice?.kind === "failed"
+          ? [gt`Could not check this app for updates: ${{ reason: appCheckNotice.reason }}`]
+          : []
+      }
       onConfirm={() => void runEverything()}
     />
   );

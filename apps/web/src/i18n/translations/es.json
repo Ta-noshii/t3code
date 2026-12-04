@@ -22435,5 +22435,7 @@
         "v": "v"
       }
     }
-  ]
+  ],
+  "6f99dd6e76f4b773": "Esta app está buscando actualizaciones…",
+  "61892f18ad230314": ["No se pudo buscar actualizaciones de esta app: ", ["reason"]]
 }
