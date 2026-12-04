@@ -235,6 +235,28 @@ describe("AgentDesktopViewerDialog", () => {
     expect(mock.players).toHaveLength(players + 1);
   });
 
+  it("keeps the retry limit when the tab is hidden and shown", async () => {
+    setup();
+    using visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    await using _screen = await render(
+      <AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />,
+    );
+    await exhaustAutomaticRetries();
+    const players = mock.players.length;
+
+    await act(() => {
+      visibility.mockReturnValue("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(() => {
+      visibility.mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    expect(mock.players).toHaveLength(players);
+    await expect.element(page.getByRole("button", { name: "Reconnect" })).toBeVisible();
+  });
+
   it("falls back to stills when the browser cannot decode the video", async () => {
     setup();
     await using _screen = await render(
