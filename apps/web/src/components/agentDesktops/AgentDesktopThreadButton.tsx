@@ -1,10 +1,14 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { plural, part, useGT } from "gt-react";
+import { useSyncExternalStore } from "react";
 
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { getDocumentActivity, subscribeDocumentActivity } from "~/lib/documentActivity";
 import { openAgentDesktopViewer, useThreadAgentDesktopNames } from "~/state/agentDesktops";
 import { AgentDesktopThumbnail } from "./AgentDesktopThumbnail";
+
+const readDocumentVisible = () => getDocumentActivity().visible;
 
 const TRIGGER_CLASS =
   "relative inline-flex shrink-0 cursor-pointer items-center rounded-md ring-1 ring-border transition-shadow hover:ring-ring/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [-webkit-app-region:no-drag]";
@@ -15,7 +19,12 @@ export function AgentDesktopThreadButton(props: {
   readonly threadId: ThreadId;
 }) {
   const gt = useGT();
-  const names = useThreadAgentDesktopNames(props.environmentId, props.threadId);
+  const documentVisible = useSyncExternalStore(
+    subscribeDocumentActivity,
+    readDocumentVisible,
+    readDocumentVisible,
+  );
+  const names = useThreadAgentDesktopNames(props.environmentId, props.threadId, documentVisible);
   const first = names[0];
   if (first === undefined) return null;
   const count = names.length;

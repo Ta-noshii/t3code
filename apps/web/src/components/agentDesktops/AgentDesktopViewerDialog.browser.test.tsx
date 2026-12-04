@@ -4,10 +4,11 @@ import { type AgentDesktop, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
-import { act, render } from "../../../test/render";
+import { act, fakeTimers, render } from "../../../test/render";
 
 const mock = vi.hoisted(() => ({
   desktops: [] as AgentDesktop[],
+  query: {} as Record<string, string>,
   players: [] as Array<{ url: string; onStatus: (status: AgentDesktopVideoStatus) => void }>,
 }));
 
@@ -33,8 +34,8 @@ vi.mock(import("~/state/agentDesktops"), async (original) => ({
     access: {
       httpBase: "http://host/api/agent-desktops",
       wsBase: "",
-      query: {},
-      credentials: true,
+      query: mock.query,
+      credentials: Object.keys(mock.query).length === 0,
     },
     error: null,
     refresh: () => {},
@@ -57,6 +58,7 @@ const desktop: AgentDesktop = {
 function setup(desktops: AgentDesktop[] = [desktop]) {
   mock.desktops = desktops;
   mock.players = [];
+  mock.query = {};
   localStorage.removeItem("t3code:agent-desktop-video-quality");
 }
 
@@ -82,6 +84,24 @@ describe("AgentDesktopViewerDialog", () => {
     await page.getByRole("menuitemradio", { name: /Data saver/ }).click();
     await vi.waitFor(() => expect(lastPlayer().url).toMatch(/quality=low$/));
     expect(localStorage.getItem("t3code:agent-desktop-video-quality")).toBe('"low"');
+  });
+
+  it("keeps a playing stream when a thumbnail renews the media ticket", async () => {
+    setup();
+    mock.query = { wsTicket: "first" };
+    await using screen = await render(
+      <AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />,
+    );
+    await report({ type: "streaming", width: 1280, height: 720 });
+    mock.query = { wsTicket: "second" };
+    await screen.rerender(<AgentDesktopViewerDialog request={{ environmentId, name: "task-7" }} />);
+    expect(mock.players.map((player) => player.url)).toEqual([
+      "http://host/api/agent-desktops/task-7/video.avcc?quality=high&wsTicket=first",
+    ]);
+    using _timers = fakeTimers();
+    await report({ type: "failed", reason: "network" });
+    await act(() => vi.advanceTimersByTime(1_000));
+    expect(lastPlayer().url).toMatch(/wsTicket=second$/);
   });
 
   it("asks before reconnecting once the automatic retries run out", async () => {

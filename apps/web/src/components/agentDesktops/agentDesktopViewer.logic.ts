@@ -8,11 +8,10 @@ export type AgentDesktopConnection =
 
 export type AgentDesktopConnectionStep = {
   readonly connection: AgentDesktopConnection;
-  /** `retry` reconnects after `delayMs`; `refresh-access` mints a new media ticket, which reconnects. */
+  /** `retry` reconnects after `delayMs`, first minting a new media ticket when `refreshAccess`. */
   readonly next:
     | { readonly type: "none" }
-    | { readonly type: "retry"; readonly delayMs: number }
-    | { readonly type: "refresh-access" };
+    | { readonly type: "retry"; readonly delayMs: number; readonly refreshAccess: boolean };
 };
 
 // Retries back off from 1 s to 8 s; after this many in a row the viewer asks before trying again.
@@ -50,12 +49,14 @@ export function nextAgentDesktopConnection(
       if (failures > MAX_AUTOMATIC_RETRIES) {
         return { connection: { type: "failed", status }, next: { type: "none" } };
       }
-      const connection = { type: "retrying", failures } as const;
-      // An expired media ticket answers 401; a new ticket changes the URL, which reconnects.
-      if (status.type === "failed" && (status.status === 401 || status.status === 403)) {
-        return { connection, next: { type: "refresh-access" } };
-      }
-      return { connection, next: { type: "retry", delayMs: retryDelayMs(failures) } };
+      // An expired media ticket answers 401. A cookie connection has no ticket to renew, so the
+      // refresh changes nothing and the retry still has to happen.
+      const refreshAccess =
+        status.type === "failed" && (status.status === 401 || status.status === 403);
+      return {
+        connection: { type: "retrying", failures },
+        next: { type: "retry", delayMs: retryDelayMs(failures), refreshAccess },
+      };
     }
   }
 }

@@ -22,14 +22,15 @@ export function AgentDesktopThumbnail(props: {
   readonly name: string;
   readonly className?: string;
 }) {
-  const { access, refresh } = useAgentDesktopAccess(props.environmentId);
+  const { access, error, refresh } = useAgentDesktopAccess(props.environmentId);
   const documentVisible = useSyncExternalStore(
     subscribeDocumentActivity,
     readDocumentVisible,
     readDocumentVisible,
   );
   const [inView, setInView] = useState(false);
-  const live = documentVisible && inView && access !== null;
+  const visible = documentVisible && inView;
+  const live = visible && access !== null;
   const [frame, setFrame] = useState(0);
   const [settled, setSettled] = useState(-1);
   const refreshedAt = useRef(0);
@@ -39,6 +40,12 @@ export function AgentDesktopThumbnail(props: {
     const timer = setTimeout(() => setFrame(settled + 1), FRAME_INTERVAL_MS);
     return () => clearTimeout(timer);
   }, [live, settled, frame]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retries a failed media ticket lookup while the still is on screen
+  useEffect(() => {
+    if (!visible || error === null) return;
+    const timer = setTimeout(refresh, ACCESS_REFRESH_INTERVAL_MS);
+    return () => clearTimeout(timer);
+  }, [visible, error, refresh]);
   const src =
     access === null
       ? null
@@ -46,6 +53,9 @@ export function AgentDesktopThumbnail(props: {
           ...access,
           query: { ...access.query, frame: String(frame) },
         });
+  // Off screen or in a hidden tab the last still stays, and a renewed ticket requests nothing.
+  const [shownSrc, setShownSrc] = useState<string | null>(null);
+  if (live && src !== null && src !== shownSrc) setShownSrc(src);
   const loadedFrame = frame;
   return (
     <div
@@ -56,15 +66,16 @@ export function AgentDesktopThumbnail(props: {
       }
       className={cn("overflow-hidden bg-black", props.className)}
     >
-      {src === null ? null : (
+      {shownSrc === null ? null : (
         <img
-          src={src}
+          src={shownSrc}
           alt=""
           draggable={false}
           className="size-full object-contain"
           onLoad={() => setSettled(loadedFrame)}
           onError={() => {
             setSettled(loadedFrame);
+            if (!live) return;
             // An expired media ticket fails every still; mint a new one, but not on every failure.
             if (Date.now() - refreshedAt.current < ACCESS_REFRESH_INTERVAL_MS) return;
             refreshedAt.current = Date.now();
