@@ -38,31 +38,24 @@ jobs:
       - name: Read the newest desktop nightly and the pointer
         id: newest
         run: |
-          tag=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" | jq -rs '
-            [ add[]
+          # The list includes drafts, and any failed page stops the run, so a transient error
+          # never reads as a missing pointer.
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" | jq -s 'add' > releases.json
+          tag=$(jq -r '
+            [ .[]
               | select(.draft | not)
               | select(any(.assets[]; .name == "nightly.yml"))
               | (.tag_name | capture("^v(?<a>[0-9]+)\\.(?<b>[0-9]+)\\.(?<c>[0-9]+)-nightly\\.(?<d>[0-9]+)\\.(?<e>[0-9]+)$")?) as $v
               | {tag: .tag_name, key: ([$v.a, $v.b, $v.c, $v.d, $v.e] | map(tonumber))} ]
-            | max_by(.key) | .tag // empty')
-          # Only a missing release counts as no pointer; any other failure stops the run, so a
-          # transient error never clobbers a correct pointer. `gh release view` also finds drafts.
-          if feed=$(gh release view update-feed --json assets 2> feed-error); then
-            exists=true
-          elif grep -q "release not found" feed-error; then
-            exists=false
-            feed='{"assets":[]}'
-          else
-            cat feed-error >&2
-            exit 1
-          fi
-          pointer=false
+            | max_by(.key) | .tag // empty' releases.json)
+          exists=$(jq -r 'any(.[]; .tag_name == "update-feed")' releases.json)
+          pointer=$(jq -r 'any(.[] | select(.tag_name == "update-feed") | .assets[]; .name == "nightly.json")' releases.json)
           current=
-          if jq -e 'any(.assets[]; .name == "nightly.json")' <<< "$feed" > /dev/null; then
-            pointer=true
+          if [[ "$pointer" == true ]]; then
             gh release download update-feed -p nightly.json -O current.json
             # Unreadable content is replaced like a stale pointer.
-            current=$(jq -r '.tag_name // empty' current.json 2> /dev/null || echo unreadable)
+            current=$(jq -r '.tag_name | strings' current.json 2> /dev/null) || current=unreadable
+            if [[ "$current" == *$'\n'* ]]; then current=unreadable; fi
           fi
           echo "Newest nightly: ${tag:-none}. Pointer: ${current:-none}."
           {
