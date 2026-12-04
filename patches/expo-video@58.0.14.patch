@@ -197,7 +197,7 @@ index b0bfb494a008e02396e01ddb7f4857f0f3f70d7d..1b8b56198348d76f030ecfb3d42c1f17
  
    fun toMediaSource(context: Context): MediaSource? {
 diff --git a/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt b/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
-index 0f1207c76c98b17ad835843f9ae5d15951206a81..0b886fe11c2d13155aeab12ddaef7ccfa475034e 100644
+index 0f1207c76c98b17ad835843f9ae5d15951206a81..1ce2b899293c6aebee62115d636bb137d40004a3 100644
 --- a/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
 +++ b/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
 @@ -72,25 +72,27 @@ fun buildCacheDataSourceFactory(
@@ -248,11 +248,16 @@ index 0f1207c76c98b17ad835843f9ae5d15951206a81..0b886fe11c2d13155aeab12ddaef7ccf
    val requestHeaders = videoSource.headers ?: emptyMap()
    // Media3's `CacheDataSource` issues many partial/range requests for a single
    // video, all sharing the same URL and response headers. The variant only
-@@ -114,22 +116,22 @@ private fun buildCacheVariantRecorder(
+@@ -114,22 +116,27 @@ private fun buildCacheVariantRecorder(
    val recordedKeys = ConcurrentHashMap.newKeySet<String>()
    return Interceptor { chain ->
      val response = chain.proceed(chain.request())
 -    if (sourceUrl != null) {
++    // A keyed source is re-signed per load, so an error (an expired signature's 404) says
++    // nothing about the cached bytes; Media3 never caches the error body itself.
++    if (videoSource.cacheKey != null && !response.isSuccessful) {
++      return@Interceptor response
++    }
 +    if (cacheIdentity != null) {
        val responseHeaders = response.headers
          .toMultimap()

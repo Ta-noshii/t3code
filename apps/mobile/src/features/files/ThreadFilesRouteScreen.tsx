@@ -280,7 +280,7 @@ function FileContent(props: {
   readonly onRefresh?: () => Promise<void> | void;
 }) {
   const gt = useGT();
-  // Reopening a mutable host file must not reuse a poster from an earlier visit.
+  // Reopening a mutable host file reuses a poster only for the revision it was taken from.
   const thumbnailInstanceId = useId();
   const barOverlap = useContentTopInset();
   const reservedHeaderInset = props.truncated ? barOverlap : 0;
@@ -311,7 +311,7 @@ function FileContent(props: {
     return (
       <WorkspaceFileVideoPreview
         name={basename(props.relativePath)}
-        thumbnailKey={`workspace-video:${thumbnailInstanceId}`}
+        thumbnailKey={`workspace-video:${props.videoCacheKey ?? thumbnailInstanceId}`}
         uri={props.previewUri}
         source={props.videoSource}
         cacheKey={props.videoCacheKey}

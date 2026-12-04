@@ -1,4 +1,5 @@
 import type { VideoThumbnail } from "expo-video";
+import { Platform } from "react-native";
 
 import type { AttachmentPreviewFile } from "./attachmentDownload";
 import { mediaVideoPlayerSource, type MediaVideoPlayback } from "./mediaVideoPlayback";
@@ -32,8 +33,9 @@ async function extractFrame(source: MediaVideoPlayback) {
     });
     const frame = (async () => {
       // With a stable key, the bytes buffered here are on disk when the video is played.
+      // iOS caches by URL only, so a signed URL's bytes there would never be read again.
       await player.replaceAsync(
-        source.cacheKey === undefined
+        source.cacheKey === undefined || Platform.OS !== "android"
           ? { uri: source.uri, contentType: "progressive" }
           : mediaVideoPlayerSource(source),
       );
