@@ -48,8 +48,8 @@ jobs:
               | (.tag_name | capture("^v(?<a>[0-9]+)\\.(?<b>[0-9]+)\\.(?<c>[0-9]+)-nightly\\.(?<d>[0-9]+)\\.(?<e>[0-9]+)$")?) as $v
               | {tag: .tag_name, key: ([$v.a, $v.b, $v.c, $v.d, $v.e] | map(tonumber))} ]
             | max_by(.key) | .tag // empty' releases.json)
-          # Every entry with the tag counts: a draft can share it with the published release.
-          feeds=$(jq -c '[.[] | select(.tag_name == "update-feed")]' releases.json)
+          # Installs read only the published release, and a draft can share its tag.
+          feeds=$(jq -c '[.[] | select(.tag_name == "update-feed" and (.draft | not))]' releases.json)
           # A release deleted between page requests shifts later ones onto a page already read, so
           # an apparent absence is confirmed by tag. Only a 404 status means there is no feed.
           if [[ "$feeds" == "[]" ]]; then
