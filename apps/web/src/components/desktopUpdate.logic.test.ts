@@ -4,6 +4,7 @@ import type { DesktopUpdateState } from "@t3tools/contracts";
 import {
   canCheckForUpdate,
   getDesktopUpdateButtonTooltip,
+  getDesktopUpdateCheckNotice,
   getDesktopUpdateReleaseHistoryUrl,
   getDesktopUpdateActionError,
   getDesktopUpdateReleaseUrl,
@@ -175,5 +176,44 @@ describe("canCheckForUpdate", () => {
         downloadedVersion: "1.1.0",
       }),
     ).toBe(true);
+  });
+});
+
+describe("getDesktopUpdateCheckNotice", () => {
+  it("says this app is still checking until its check settles", () => {
+    expect(getDesktopUpdateCheckNotice({ ...baseState, status: "up-to-date" }, true)).toEqual({
+      kind: "checking",
+    });
+    expect(getDesktopUpdateCheckNotice({ ...baseState, status: "checking" }, false)).toEqual({
+      kind: "checking",
+    });
+  });
+
+  it("names the reason when this app's check failed", () => {
+    const failed: DesktopUpdateState = {
+      ...baseState,
+      status: "error",
+      errorContext: "check",
+      message: "net::ERR_INTERNET_DISCONNECTED",
+      canRetry: true,
+    };
+    expect(getDesktopUpdateCheckNotice(failed, false)).toEqual({
+      kind: "failed",
+      reason: "net::ERR_INTERNET_DISCONNECTED",
+    });
+  });
+
+  it("stays quiet when this app has its own row or nothing to say", () => {
+    const offered: DesktopUpdateState = {
+      ...baseState,
+      status: "available",
+      availableVersion: "1.1.0",
+    };
+    expect(getDesktopUpdateCheckNotice(offered, true)).toBeNull();
+    expect(getDesktopUpdateCheckNotice({ ...baseState, status: "up-to-date" }, false)).toBeNull();
+    expect(
+      getDesktopUpdateCheckNotice({ ...baseState, enabled: false, status: "disabled" }, true),
+    ).toBeNull();
+    expect(getDesktopUpdateCheckNotice(null, true)).toBeNull();
   });
 });

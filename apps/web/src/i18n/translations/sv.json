@@ -22314,5 +22314,7 @@
         "v": "v"
       }
     }
-  ]
+  ],
+  "6f99dd6e76f4b773": "Den här appen söker efter uppdateringar…",
+  "61892f18ad230314": ["Det gick inte att söka efter uppdateringar för den här appen: ", ["reason"]]
 }

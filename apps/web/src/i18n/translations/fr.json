@@ -22559,5 +22559,10 @@
         "v": "v"
       }
     }
+  ],
+  "6f99dd6e76f4b773": "Cette application recherche des mises à jour…",
+  "61892f18ad230314": [
+    "Impossible de rechercher les mises à jour de cette application : ",
+    ["reason"]
   ]
 }

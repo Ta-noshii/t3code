@@ -24054,5 +24054,7 @@
         "v": "v"
       }
     }
-  ]
+  ],
+  "6f99dd6e76f4b773": "Ta aplikacja sprawdza aktualizacje…",
+  "61892f18ad230314": ["Nie udało się sprawdzić aktualizacji tej aplikacji: ", ["reason"]]
 }

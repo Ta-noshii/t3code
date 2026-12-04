@@ -107,6 +107,10 @@ function publish(update: DesktopUpdateState | null) {
   });
 }
 
+function antigravityRow(label: string): UpdateEverythingRow {
+  return { environmentId: null, label, app: null, skipped: null, providers: ["Antigravity"] };
+}
+
 const releaseNotes = () => document.querySelector('[aria-label="Update release notes"]');
 
 describe("SidebarUpdatePill release notes", () => {
@@ -198,6 +202,57 @@ describe("SidebarUpdatePill update everything", () => {
     await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
 
     await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+    expect(checkForUpdate).toHaveBeenCalledOnce();
+  });
+
+  it("holds Update until this app's own check settles", async () => {
+    const upToDate: DesktopUpdateState = {
+      ...nightlyUpdate([]),
+      status: "up-to-date",
+      availableVersion: null,
+    };
+    let finishCheck = () => {};
+    const checkForUpdate = vi.fn(
+      () =>
+        new Promise<{ checked: boolean; state: DesktopUpdateState }>((resolve) => {
+          finishCheck = () => resolve({ checked: true, state: upToDate });
+        }),
+    );
+    using _bridge = stubGlobal("desktopBridge", { checkForUpdate });
+    setup(upToDate, { hasUpdates: true, rows: [antigravityRow("misc-01-prod")] });
+    await using screen = await render(<SidebarUpdatePill />);
+    await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
+
+    const update = page.getByRole("button", { name: "Update", exact: true });
+    await expect.element(page.getByText("Checking this app for updates…")).toBeVisible();
+    await expect.element(update).toBeDisabled();
+
+    await act(async () => finishCheck());
+    await expect.element(update).toBeEnabled();
+    await expect.element(page.getByText("Checking this app for updates…")).not.toBeInTheDocument();
+  });
+
+  it("says when this app could not check for its own update", async () => {
+    const failed: DesktopUpdateState = {
+      ...nightlyUpdate([]),
+      status: "error",
+      availableVersion: null,
+      errorContext: "check",
+      message: "net::ERR_INTERNET_DISCONNECTED",
+      canRetry: true,
+    };
+    const checkForUpdate = vi.fn(async () => ({ checked: true, state: failed }));
+    using _bridge = stubGlobal("desktopBridge", { checkForUpdate });
+    setup(failed, { hasUpdates: true, rows: [antigravityRow("graduation")] });
+    await using screen = await render(<SidebarUpdatePill />);
+    await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
+
+    await expect
+      .element(
+        page.getByText("Could not check this app for updates: net::ERR_INTERNET_DISCONNECTED"),
+      )
+      .toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Update", exact: true })).toBeEnabled();
     expect(checkForUpdate).toHaveBeenCalledOnce();
   });
 

@@ -257,6 +257,29 @@ export function shouldToastDesktopUpdateActionResult(result: DesktopUpdateAction
   return getDesktopUpdateActionError(result) !== null;
 }
 
+export type DesktopUpdateCheckNotice =
+  | { readonly kind: "checking" }
+  | { readonly kind: "failed"; readonly reason: string };
+
+/**
+ * Why this app has no row in a confirm dialog that lists other machines: its own check is still
+ * running or failed. `null` when it offers an update (it has a row) or is known to be current.
+ */
+export function getDesktopUpdateCheckNotice(
+  state: DesktopUpdateState | null,
+  checkPending: boolean,
+  resolve: MessageResolver = m,
+): DesktopUpdateCheckNotice | null {
+  if (state === null || !state.enabled || resolveDesktopUpdateButtonAction(state) !== "none") {
+    return null;
+  }
+  if (checkPending || state.status === "checking") return { kind: "checking" };
+  if (state.status === "error" && state.errorContext === "check") {
+    return { kind: "failed", reason: getDesktopUpdateButtonTooltip(state, resolve) };
+  }
+  return null;
+}
+
 export function canCheckForUpdate(state: DesktopUpdateState | null): boolean {
   if (!state || !state.enabled) return false;
   return (
