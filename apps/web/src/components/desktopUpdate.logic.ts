@@ -267,13 +267,15 @@ export type DesktopUpdateCheckNotice =
  */
 export function getDesktopUpdateCheckNotice(
   state: DesktopUpdateState | null,
-  checkPending: boolean,
+  check: { readonly pending: boolean; readonly rejection: string | null },
   resolve: MessageResolver = m,
 ): DesktopUpdateCheckNotice | null {
   if (state === null || !state.enabled || resolveDesktopUpdateButtonAction(state) !== "none") {
     return null;
   }
-  if (checkPending || state.status === "checking") return { kind: "checking" };
+  if (check.pending || state.status === "checking") return { kind: "checking" };
+  // A check the desktop never ran leaves its state untouched, so only the rejection explains it.
+  if (check.rejection !== null) return { kind: "failed", reason: check.rejection };
   if (state.status === "error" && state.errorContext === "check") {
     return { kind: "failed", reason: getDesktopUpdateButtonTooltip(state, resolve) };
   }

@@ -256,6 +256,32 @@ describe("SidebarUpdatePill update everything", () => {
     expect(checkForUpdate).toHaveBeenCalledOnce();
   });
 
+  it("says why this app is missing when the desktop rejects its check", async () => {
+    const upToDate: DesktopUpdateState = {
+      ...nightlyUpdate([]),
+      status: "up-to-date",
+      availableVersion: null,
+    };
+    let rejectCheck = (_error: Error) => {};
+    const checkForUpdate = vi.fn(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          rejectCheck = reject;
+        }),
+    );
+    using _bridge = stubGlobal("desktopBridge", { checkForUpdate });
+    setup(upToDate, { hasUpdates: true, rows: [antigravityRow("misc-01-prod")] });
+    await using screen = await render(<SidebarUpdatePill />);
+    await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
+    await expect.element(page.getByText("Checking this app for updates…")).toBeVisible();
+
+    await act(async () => rejectCheck(new Error("IPC handler crashed")));
+    await expect
+      .element(page.getByText("Could not check this app for updates: IPC handler crashed"))
+      .toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Update", exact: true })).toBeEnabled();
+  });
+
   it("exposes the machines as a table with each value in its column", async () => {
     const label = "DESKTOP-WORKSTATION-UPSTAIRS";
     setup(null, {
