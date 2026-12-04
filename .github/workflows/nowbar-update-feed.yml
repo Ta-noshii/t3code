@@ -48,8 +48,24 @@ jobs:
               | (.tag_name | capture("^v(?<a>[0-9]+)\\.(?<b>[0-9]+)\\.(?<c>[0-9]+)-nightly\\.(?<d>[0-9]+)\\.(?<e>[0-9]+)$")?) as $v
               | {tag: .tag_name, key: ([$v.a, $v.b, $v.c, $v.d, $v.e] | map(tonumber))} ]
             | max_by(.key) | .tag // empty' releases.json)
-          exists=$(jq -r 'any(.[]; .tag_name == "update-feed")' releases.json)
-          pointer=$(jq -r 'any(.[] | select(.tag_name == "update-feed") | .assets[]; .name == "nightly.json")' releases.json)
+          feed=$(jq -c 'first(.[] | select(.tag_name == "update-feed")) // empty' releases.json)
+          # A release deleted between page requests shifts later ones onto a page already read, so
+          # an apparent absence is confirmed by tag. Only a 404 means there is no published feed.
+          if [[ -z "$feed" ]]; then
+            if feed=$(gh api "repos/$GH_REPO/releases/tags/update-feed" 2> feed-error); then
+              :
+            elif grep -q "HTTP 404" feed-error; then
+              feed=
+            else
+              cat feed-error >&2
+              exit 1
+            fi
+          fi
+          exists=$([[ -n "$feed" ]] && echo true || echo false)
+          pointer=false
+          if [[ -n "$feed" ]] && jq -e 'any(.assets[]; .name == "nightly.json")' <<< "$feed" > /dev/null; then
+            pointer=true
+          fi
           current=
           if [[ "$pointer" == true ]]; then
             gh release download update-feed -p nightly.json -O current.json
