@@ -158,9 +158,11 @@ const PROBE_OK = {
 
 /** A host whose encoder probe runs `probe` and whose encoder spawns only count. */
 function hostWithProbe(probe: ProcessRunner.ProcessRunner["Service"]["run"]) {
-  const counts = { spawns: 0 };
-  const spawner = ChildProcessSpawner.make(() => {
+  const counts = { spawns: 0, codec: "" };
+  const spawner = ChildProcessSpawner.make((command) => {
     counts.spawns += 1;
+    const args = command._tag === "StandardCommand" ? command.args.map(String) : [];
+    counts.codec = args[args.indexOf("-c:v") + 1] ?? "";
     return Effect.die("this test runs no encoder");
   });
   const layer = AgentDesktopHost.layer.pipe(
@@ -199,8 +201,11 @@ describe("AgentDesktopHost", () => {
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("starts the encoder at the probe deadline when the probe never returns", () => {
-    const { counts, layer } = hostWithProbe(() => Effect.never);
+  it.effect("starts x264 at the probe deadline when a killed probe never exits", () => {
+    const cleanup = Deferred.makeUnsafe<void>();
+    const { counts, layer } = hostWithProbe(() =>
+      Effect.never.pipe(Effect.onInterrupt(() => Deferred.await(cleanup))),
+    );
     return Effect.gen(function* () {
       const host = yield* AgentDesktopHost.AgentDesktopHost;
       const viewer = yield* Stream.runDrain(host.video(desktop, profile)).pipe(
@@ -211,8 +216,9 @@ describe("AgentDesktopHost", () => {
       expect(counts.spawns).toBe(0);
       yield* TestClock.adjust("1 second");
       expect(counts.spawns).toBe(1);
+      expect(counts.codec).toBe("libx264");
       yield* Fiber.interrupt(viewer);
-    }).pipe(Effect.provide(layer));
+    }).pipe(Effect.ensuring(Deferred.succeed(cleanup, undefined)), Effect.provide(layer));
   });
 });
 
