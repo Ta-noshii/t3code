@@ -145,36 +145,46 @@ const serviceLayer = (host: AgentDesktopHost.AgentDesktopHost["Service"]) =>
     ),
   );
 
+const PROBE_OK = {
+  stdout: "",
+  stderr: "",
+  code: ChildProcessSpawner.ExitCode(0),
+  timedOut: false,
+  stdoutTruncated: false,
+  stderrTruncated: false,
+  stdoutInvalidUtf8: false,
+  stderrInvalidUtf8: false,
+};
+
+/** A host whose encoder probe runs `probe` and whose encoder spawns only count. */
+function hostWithProbe(probe: ProcessRunner.ProcessRunner["Service"]["run"]) {
+  const counts = { spawns: 0 };
+  const spawner = ChildProcessSpawner.make(() => {
+    counts.spawns += 1;
+    return Effect.die("this test runs no encoder");
+  });
+  const layer = AgentDesktopHost.layer.pipe(
+    Layer.provide(
+      Layer.succeed(ProcessRunner.ProcessRunner, ProcessRunner.ProcessRunner.of({ run: probe })),
+    ),
+    Layer.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner)),
+  );
+  return { counts, layer };
+}
+
 describe("AgentDesktopHost", () => {
+  const desktop = entry("one", "root-thread");
+  const profile = AgentDesktopHost.videoProfile("low");
+
   it.effect("probes the encoder once, even when the first viewer leaves mid-probe", () => {
     let probes = 0;
-    let spawns = 0;
-    const runner = ProcessRunner.ProcessRunner.of({
-      run: () =>
-        Effect.sync(() => {
-          probes += 1;
-        }).pipe(
-          Effect.andThen(Effect.sleep("2 seconds")),
-          Effect.as({
-            stdout: "",
-            stderr: "",
-            code: ChildProcessSpawner.ExitCode(0),
-            timedOut: false,
-            stdoutTruncated: false,
-            stderrTruncated: false,
-            stdoutInvalidUtf8: false,
-            stderrInvalidUtf8: false,
-          }),
-        ),
-    });
-    const spawner = ChildProcessSpawner.make(() => {
-      spawns += 1;
-      return Effect.die("this test runs no encoder");
-    });
+    const { counts, layer } = hostWithProbe(() =>
+      Effect.sync(() => {
+        probes += 1;
+      }).pipe(Effect.andThen(Effect.sleep("2 seconds")), Effect.as(PROBE_OK)),
+    );
     return Effect.gen(function* () {
       const host = yield* AgentDesktopHost.AgentDesktopHost;
-      const desktop = entry("one", "root-thread");
-      const profile = AgentDesktopHost.videoProfile("low");
       const first = yield* Stream.runDrain(host.video(desktop, profile)).pipe(Effect.forkChild);
       yield* TestClock.adjust("1 second");
       yield* Fiber.interrupt(first);
@@ -183,17 +193,26 @@ describe("AgentDesktopHost", () => {
         Effect.forkChild,
       );
       yield* TestClock.adjust("1 second");
-      yield* Fiber.join(second);
       expect(probes).toBe(1);
-      expect(spawns).toBe(1);
-    }).pipe(
-      Effect.provide(
-        AgentDesktopHost.layer.pipe(
-          Layer.provide(Layer.succeed(ProcessRunner.ProcessRunner, runner)),
-          Layer.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner)),
-        ),
-      ),
-    );
+      yield* Fiber.join(second);
+      expect(counts.spawns).toBe(1);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("starts the encoder at the probe deadline when the probe never returns", () => {
+    const { counts, layer } = hostWithProbe(() => Effect.never);
+    return Effect.gen(function* () {
+      const host = yield* AgentDesktopHost.AgentDesktopHost;
+      const viewer = yield* Stream.runDrain(host.video(desktop, profile)).pipe(
+        Effect.exit,
+        Effect.forkChild,
+      );
+      yield* TestClock.adjust("3 seconds");
+      expect(counts.spawns).toBe(0);
+      yield* TestClock.adjust("1 second");
+      expect(counts.spawns).toBe(1);
+      yield* Fiber.interrupt(viewer);
+    }).pipe(Effect.provide(layer));
   });
 });
 
