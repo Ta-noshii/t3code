@@ -126,11 +126,12 @@ function AgentDesktopViewer(props: {
       return;
     }
     // The stream ends when the encoder stops; a desktop that is still listed gets a new one.
+    // Ends before any frame (an encoder that cannot start) count toward the retry limit too.
     if (status.type === "ended" && closed) return;
     const failures = connection.type === "retrying" ? connection.failures + 1 : 1;
     if (
-      status.type === "failed" &&
-      (status.reason === "unsupported" || failures > MAX_AUTOMATIC_RETRIES)
+      (status.type === "failed" && status.reason === "unsupported") ||
+      failures > MAX_AUTOMATIC_RETRIES
     ) {
       setConnection({ type: "failed", status });
       return;

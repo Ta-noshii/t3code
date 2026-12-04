@@ -83,7 +83,10 @@ import {
 } from "./features/threads/ThreadRouteScreen";
 import { McpAppFullscreenScreen } from "./features/threads/McpAppFullscreenScreen";
 import { CanvasLibraryScreen } from "./features/canvas/CanvasLibraryScreen";
-import { AgentDesktopsRouteScreen } from "./features/agent-desktops/AgentDesktopsRouteScreen";
+import {
+  AgentDesktopsRouteScreen,
+  SettingsAgentDesktopsRouteScreen,
+} from "./features/agent-desktops/AgentDesktopsRouteScreen";
 import { AgentDesktopViewerRouteScreen } from "./features/agent-desktops/AgentDesktopViewerRouteScreen";
 import { CanvasScreen } from "./features/canvas/CanvasScreen";
 import { CANVAS_LIBRARY_LINKING, CANVAS_LINKING } from "./features/canvas/canvasRoutes";
@@ -183,6 +186,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   Settings: msg("Settings"),
   SettingsEnvironments: msg("Environments"),
   SettingsEnvironmentDetail: msg("Environment"),
+  SettingsAgentDesktops: msg("Agent desktops"),
   SettingsEnvironmentNewThreads: msg("Threads"),
   SettingsEnvironmentSourceControl: msg("Source control & issues"),
   SettingsSourceControlProvider: msg({
@@ -260,6 +264,11 @@ const SETTINGS_SCREENS = {
   SettingsEnvironments: createNativeStackScreen({
     screen: SettingsEnvironmentsRouteScreen,
     linking: "settings/environments",
+    options: settingsPage(),
+  }),
+  SettingsAgentDesktops: createNativeStackScreen({
+    screen: SettingsAgentDesktopsRouteScreen,
+    linking: "settings/agent-desktops",
     options: settingsPage(),
   }),
   SettingsEnvironmentDetail: createNativeStackScreen({

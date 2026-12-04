@@ -165,6 +165,34 @@ describe("AgentDesktops", () => {
     }).pipe(Effect.provide(serviceLayer(makeHost({ entries: [entry("one", "sub-thread")] })))),
   );
 
+  it.effect("hides desktops whose thread this environment does not know", () =>
+    Effect.gen(function* () {
+      const desktops = yield* AgentDesktops.AgentDesktops;
+      const state = yield* Stream.runHead(desktops.changes);
+      expect(state._tag === "Some" && state.value.desktops.map((desktop) => desktop.name)).toEqual([
+        "local",
+      ]);
+      for (const name of ["other-server", "no-thread"]) {
+        const missing = yield* Effect.flip(desktops.still(name));
+        expect(missing._tag).toBe("AgentDesktopNotFoundError");
+        const noVideo = yield* Effect.flip(desktops.video(name, "low"));
+        expect(noVideo._tag).toBe("AgentDesktopNotFoundError");
+      }
+    }).pipe(
+      Effect.provide(
+        serviceLayer(
+          makeHost({
+            entries: [
+              entry("local", "root-thread"),
+              entry("other-server", "thread-of-another-server"),
+              entry("no-thread"),
+            ],
+          }),
+        ),
+      ),
+    ),
+  );
+
   it.effect("reports hosts without the tool as unsupported", () =>
     Effect.gen(function* () {
       const desktops = yield* AgentDesktops.AgentDesktops;
@@ -185,7 +213,9 @@ describe("AgentDesktops", () => {
       yield* TestClock.adjust("1 second");
       yield* desktops.still("one");
       expect(stills.count).toBe(2);
-    }).pipe(Effect.provide(serviceLayer(makeHost({ entries: [entry("one")], stills }))));
+    }).pipe(
+      Effect.provide(serviceLayer(makeHost({ entries: [entry("one", "root-thread")], stills }))),
+    );
   });
 
   it.effect(
@@ -231,7 +261,9 @@ describe("AgentDesktops", () => {
           expect(yield* Deferred.isDone(stopped)).toBe(false);
           yield* Fiber.interrupt(second.fiber);
           yield* Deferred.await(stopped);
-        }).pipe(Effect.provide(serviceLayer(makeHost({ entries: [entry("one")], video }))));
+        }).pipe(
+          Effect.provide(serviceLayer(makeHost({ entries: [entry("one", "root-thread")], video }))),
+        );
       }),
   );
 });

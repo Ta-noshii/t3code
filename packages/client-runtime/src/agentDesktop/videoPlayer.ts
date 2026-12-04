@@ -101,11 +101,17 @@ export function playAgentDesktopVideo(input: {
     input.onStatus({ type: "connecting" });
     if (typeof VideoDecoder === "undefined")
       return finish({ type: "failed", reason: "unsupported" });
+    // A connection that never answers with headers would otherwise wait forever.
+    const startup = setTimeout(
+      () => finish({ type: "failed", reason: "stalled" }),
+      STALL_TIMEOUT_MS,
+    );
     const response = await fetch(input.url, {
       signal: controller.signal,
       cache: "no-store",
       credentials: input.credentials,
     }).catch(() => null);
+    clearTimeout(startup);
     if (stopped || finished) return;
     if (!response?.ok || !response.body) {
       return finish(

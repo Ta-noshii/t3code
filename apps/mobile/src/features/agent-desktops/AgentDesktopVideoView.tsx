@@ -47,6 +47,7 @@ export function AgentDesktopVideoView(props: {
     return () => view?.injectJavaScript("window.T3DesktopStream?.stop(); true;");
   }, []);
   const fail = () => props.onStatus({ type: "failed", reason: "network" });
+  const ready = useRef(false);
   return (
     <WebView<object>
       ref={webView}
@@ -70,6 +71,13 @@ export function AgentDesktopVideoView(props: {
         request.url === "about:blank" || request.url === source.baseUrl
       }
       onMessage={(event) => {
+        // The first message means the script runs; a turn requested before then was lost.
+        if (!ready.current) {
+          ready.current = true;
+          webView.current?.injectJavaScript(
+            `window.T3DesktopStream?.setRotated(${props.rotated ? "true" : "false"}); true;`,
+          );
+        }
         const status = desktopStreamMessage(event.nativeEvent.data);
         if (status !== null) props.onStatus(status);
       }}

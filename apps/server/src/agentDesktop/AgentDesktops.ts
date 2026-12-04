@@ -100,7 +100,11 @@ const make = Effect.gen(function* () {
       const shell: OrchestrationV2ThreadShell | null = yield* projections
         .getThreadShell(current)
         .pipe(Effect.orElseSucceed(() => null));
-      if (shell === null) break;
+      // A thread this environment does not know belongs to another server on the same host.
+      if (shell === null) {
+        if (depth === 0) return null;
+        break;
+      }
       if (depth === 0) title = shell.title;
       current =
         shell.lineage.relationshipToParent === "subagent" &&
@@ -120,18 +124,21 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const threadId = Option.getOrNull(decodeThreadId(entry.thread));
           const owner = threadId === null ? null : yield* lineage(threadId);
-          return {
-            name: entry.name,
-            threadId,
-            threadIds: owner?.threadIds ?? [],
-            threadTitle: owner?.title || entry.threadTitle,
-            projectTitle: entry.threadProject,
-            apps: entry.apps,
-            createdAt: entry.createdAt,
-          } satisfies AgentDesktop;
+          if (owner === null) return [];
+          return [
+            {
+              name: entry.name,
+              threadId,
+              threadIds: owner.threadIds,
+              threadTitle: owner.title || entry.threadTitle,
+              projectTitle: entry.threadProject,
+              apps: entry.apps,
+              createdAt: entry.createdAt,
+            } satisfies AgentDesktop,
+          ];
         }),
       );
-      return { supported: true, desktops };
+      return { supported: true, desktops: desktops.flat() };
     });
 
   const listed = Stream.tick(LIST_INTERVAL).pipe(
@@ -153,7 +160,13 @@ const make = Effect.gen(function* () {
   const find = Effect.fn("AgentDesktops.find")(function* (name: string) {
     const entries = yield* list;
     const entry = entries?.find((desktop) => desktop.name === name);
-    if (entry === undefined) return yield* new AgentDesktopNotFoundError({ desktop: name });
+    const threadId = entry === undefined ? null : Option.getOrNull(decodeThreadId(entry.thread));
+    const local =
+      threadId !== null &&
+      (yield* projections.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null))) !== null;
+    if (entry === undefined || !local) {
+      return yield* new AgentDesktopNotFoundError({ desktop: name });
+    }
     return entry;
   });
 
