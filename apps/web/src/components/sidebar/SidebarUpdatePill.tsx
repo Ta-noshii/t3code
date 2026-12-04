@@ -217,6 +217,8 @@ function SidebarUpdateControl() {
   const [checkAnimationKey, setCheckAnimationKey] = useState(0);
   const [releaseNotesPopoverHandle] = useState(() => PopoverCreateHandle());
   const suppressReleaseNotesFocusOpen = useRef(false);
+  // A check that outlives its dialog must not report into the next one.
+  const appCheckRun = useRef(0);
   const releaseNotesPopupRef = useRef<HTMLDivElement>(null);
   const releaseNotesTriggerId = useId();
   const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -320,17 +322,19 @@ function SidebarUpdateControl() {
         bridge && action === "none" && canCheckForUpdate(state)
           ? bridge.checkForUpdate()
           : undefined;
+      const checkRun = ++appCheckRun.current;
       setAppCheckRejection(null);
-      if (appCheck) {
-        setIsAppCheckPending(true);
-        void appCheck.then(
-          () => setIsAppCheckPending(false),
-          (error: unknown) => {
-            setIsAppCheckPending(false);
-            setAppCheckRejection(thrownErrorMessage(error, m) || gt`Update check failed.`);
-          },
-        );
-      }
+      setIsAppCheckPending(appCheck !== undefined);
+      void appCheck?.then(
+        () => {
+          if (checkRun === appCheckRun.current) setIsAppCheckPending(false);
+        },
+        (error: unknown) => {
+          if (checkRun !== appCheckRun.current) return;
+          setIsAppCheckPending(false);
+          setAppCheckRejection(thrownErrorMessage(error, m) || gt`Update check failed.`);
+        },
+      );
       void Promise.allSettled([appCheck, checkProviderUpdates({ quiet: true })]).then(() =>
         setProviderCheck(null),
       );

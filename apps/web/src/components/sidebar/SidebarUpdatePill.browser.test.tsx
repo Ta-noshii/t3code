@@ -282,6 +282,37 @@ describe("SidebarUpdatePill update everything", () => {
     await expect.element(page.getByRole("button", { name: "Update", exact: true })).toBeEnabled();
   });
 
+  it("keeps an earlier dialog's rejected check out of a reopened one", async () => {
+    const upToDate: DesktopUpdateState = {
+      ...nightlyUpdate([]),
+      status: "up-to-date",
+      availableVersion: null,
+    };
+    const checks: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+    const checkForUpdate = vi.fn(
+      () =>
+        new Promise<{ checked: boolean; state: DesktopUpdateState }>((resolve, reject) => {
+          checks.push({ resolve: () => resolve({ checked: true, state: upToDate }), reject });
+        }),
+    );
+    using _bridge = stubGlobal("desktopBridge", { checkForUpdate });
+    setup(upToDate, { hasUpdates: true, rows: [antigravityRow("misc-01-prod")] });
+    await using screen = await render(<SidebarUpdatePill />);
+    const open = screen.getByRole("button", { name: "Update everything" });
+    await userEvent.click(open);
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+    await userEvent.click(open);
+    expect(checkForUpdate).toHaveBeenCalledTimes(2);
+
+    await act(async () => checks[0]!.reject(new Error("first check failed")));
+    await expect.element(page.getByText("Checking this app for updates…")).toBeVisible();
+    await act(async () => checks[1]!.resolve());
+    const update = page.getByRole("button", { name: "Update", exact: true });
+    await expect.element(update).toBeEnabled();
+    await expect.element(page.getByText(/first check failed/)).not.toBeInTheDocument();
+  });
+
   it("exposes the machines as a table with each value in its column", async () => {
     const label = "DESKTOP-WORKSTATION-UPSTAIRS";
     setup(null, {
