@@ -27,6 +27,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+    # An explicit bash adds pipefail, so a failed page or download stops the run instead of
+    # reading as an empty list or a missing pointer.
+    defaults:
+      run:
+        shell: bash
     steps:
       # Only a release with nightly.yml can update Windows. Linux installs scan the API when the
       # pointer offers nothing newer, so a Linux-only release is still found.
@@ -41,25 +46,30 @@ jobs:
               | {tag: .tag_name, key: ([$v.a, $v.b, $v.c, $v.d, $v.e] | map(tonumber))} ]
             | max_by(.key) | .tag // empty')
           # Only a missing release counts as no pointer; any other failure stops the run, so a
-          # transient error never clobbers a correct pointer.
-          if feed=$(gh api "repos/$GH_REPO/releases/tags/update-feed" 2> feed-error); then
+          # transient error never clobbers a correct pointer. `gh release view` also finds drafts.
+          if feed=$(gh release view update-feed --json assets 2> feed-error); then
             exists=true
-          elif grep -q "HTTP 404" feed-error; then
+          elif grep -q "release not found" feed-error; then
             exists=false
             feed='{"assets":[]}'
           else
             cat feed-error >&2
             exit 1
           fi
+          pointer=false
           current=
           if jq -e 'any(.assets[]; .name == "nightly.json")' <<< "$feed" > /dev/null; then
-            current=$(gh release download update-feed -p nightly.json -O - | jq -r '.tag_name // empty')
+            pointer=true
+            gh release download update-feed -p nightly.json -O current.json
+            # Unreadable content is replaced like a stale pointer.
+            current=$(jq -r '.tag_name // empty' current.json 2> /dev/null || echo unreadable)
           fi
           echo "Newest nightly: ${tag:-none}. Pointer: ${current:-none}."
           {
             echo "tag=$tag"
             echo "current=$current"
             echo "exists=$exists"
+            echo "pointer=$pointer"
           } >> "$GITHUB_OUTPUT"
 
       - name: Point the update feed at it
@@ -77,7 +87,7 @@ jobs:
 
       # A pointer at a deleted release would keep installs from falling back to the feed and API.
       - name: Remove the pointer when no nightly qualifies
-        if: steps.newest.outputs.tag == '' && steps.newest.outputs.current != ''
+        if: steps.newest.outputs.tag == '' && steps.newest.outputs.pointer == 'true'
         run: gh release delete-asset update-feed nightly.json --yes
 
       # A release marked "latest" would become the Android release the Now Bar workflow numbers
