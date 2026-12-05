@@ -105,7 +105,7 @@ export const SubagentProgressStrips = memo(function SubagentProgressStrips(props
           <BotIcon />
         </ComposerBanner.Icon>
         <ComposerBanner.Content>
-          <span className="min-w-0 truncate font-medium">{gt`Subagent progress`}</span>
+          <span className="min-w-0 truncate font-medium">{gt`Subagents`}</span>
         </ComposerBanner.Content>
         <ComposerBanner.Actions className="flex-nowrap">
           <ComposerBanner.Count>{props.subagents.length}</ComposerBanner.Count>
