@@ -948,6 +948,14 @@ export interface ProviderAdapterV2Shape {
   readonly planSelectionTransition: (
     input: ProviderSelectionTransitionInput,
   ) => Effect.Effect<ProviderSelectionTransitionPlan, ProviderAdapterV2Error>;
+  /**
+   * True when `steerTurn` on the provider thread's running turn would decline this text, so
+   * promoting it can only run it next. Runs inside a command decision, so it must not do I/O.
+   */
+  readonly needsOwnTurn?: (input: {
+    readonly text: string;
+    readonly providerThreadId: ProviderThreadId;
+  }) => Effect.Effect<boolean>;
   readonly openSession: (
     input: ProviderAdapterV2OpenSessionInput,
   ) => Effect.Effect<ProviderAdapterV2SessionRuntime, ProviderAdapterV2Error, Scope.Scope>;
