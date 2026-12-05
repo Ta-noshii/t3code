@@ -116,7 +116,15 @@ describe("toolResultDigest", () => {
   it("lists a broadcast's targets with each refusal's reason", () => {
     const digest = toolResultDigest("mcp__t3-code__t3_thread_send", {
       results: [
-        { ok: true, threadId: "thread:a", name: "c1", runId: "run:a", delivery: "started" },
+        {
+          ok: true,
+          threadId: "thread:a",
+          name: "c1",
+          runId: "run:a",
+          delivery: "started",
+          // A linked environment's receipt links the thread in its own environment.
+          link: "[c1](t3-thread://v2/environment:peer/thread:a)",
+        },
         {
           ok: false,
           threadId: "thread:b",
@@ -131,7 +139,12 @@ describe("toolResultDigest", () => {
       title: "Message sent to 1 of 2 threads",
       status: { label: "Partly sent", tone: "warning" },
       rows: [
-        { title: "c1", threadId: "thread:a", status: { label: "Sent", tone: "success" } },
+        {
+          title: "c1",
+          threadId: "thread:a",
+          environmentId: "environment:peer",
+          status: { label: "Sent", tone: "success" },
+        },
         {
           title: "c2",
           threadId: "thread:b",

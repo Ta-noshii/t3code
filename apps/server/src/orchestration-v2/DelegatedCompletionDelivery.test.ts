@@ -4534,7 +4534,11 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
       }),
     );
 
-    const steerFollowup = (name: string, steer: "read" | "dropped" | "requeued") =>
+    const steerFollowup = (
+      name: string,
+      steer: "read" | "dropped" | "requeued",
+      options: { readonly turnRunning?: boolean; readonly legacy?: boolean } = {},
+    ) =>
       Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const eventSink = yield* EventSink.EventSinkV2;
@@ -4640,6 +4644,20 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
               child.childRunId,
               steer === "read" ? "completed" : steer === "dropped" ? "cancelled" : "pending",
             ),
+            ...(options.turnRunning === true
+              ? [
+                  {
+                    ...runEvent({
+                      threadId: child.childThreadId,
+                      runId: child.childRunId,
+                      ordinal: 1,
+                      status: "running",
+                      now,
+                    }),
+                    id: EventId.make(`event:${name}-turn-still-running`),
+                  },
+                ]
+              : []),
             {
               id: EventId.make(`event:${name}-steered-run-cancelled`),
               type: "run.updated",
@@ -4651,7 +4669,9 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
                 status: "cancelled",
                 queuePosition: null,
                 completedAt: now,
-                steeredInto: { runId: child.childRunId, messageId: followupMessageId },
+                ...(options.legacy === true
+                  ? {}
+                  : { steeredInto: { runId: child.childRunId, messageId: followupMessageId } }),
               },
             },
           ],
@@ -4670,6 +4690,25 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
         assert.equal(task?.status, "completed");
         assert.include(task?.result ?? "", "Delivered into the child's running turn");
         assert.equal(task?.completionDelivery?.state, "disposed");
+      }),
+    );
+
+    it.effect("leaves a steered follow-up open while the turn it joined still runs", () =>
+      Effect.gen(function* () {
+        // The steer item starts completed before the provider has the message.
+        const { task } = yield* steerFollowup("followup-steer-running", "read", {
+          turnRunning: true,
+        });
+        assert.equal(task?.result, null);
+        assert.notEqual(task?.completionDelivery?.state, "disposed");
+      }),
+    );
+
+    it.effect("settles a follow-up promoted before steeredInto was recorded as delivered", () =>
+      Effect.gen(function* () {
+        const { task } = yield* steerFollowup("followup-steer-legacy", "read", { legacy: true });
+        assert.equal(task?.status, "completed");
+        assert.include(task?.result ?? "", "Delivered into the child's running turn");
       }),
     );
 

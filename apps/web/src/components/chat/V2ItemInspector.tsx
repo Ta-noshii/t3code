@@ -58,7 +58,7 @@ interface V2ItemInspectorProps {
   readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
   readonly source?: TurnItemSource | undefined;
   /** Opens a thread a T3 tool result names. */
-  readonly onOpenThread?: ((threadId: ThreadId) => void) | undefined;
+  readonly onOpenThread?: ((threadId: ThreadId, environmentId?: EnvironmentId) => void) | undefined;
 }
 
 function jsonWithWrapPoints(text: string): ReactNode {

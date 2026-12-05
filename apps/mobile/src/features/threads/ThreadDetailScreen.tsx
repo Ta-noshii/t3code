@@ -1005,8 +1005,10 @@ function ThreadDetailBody(
         },
       };
     }
+    // Subagents' combined progress has no controls, so it gives way to the thread's own goal.
     if (
       progressStatus !== null &&
+      (ownProgress !== null || props.selectedThread.goal === null) &&
       contentPresentationKind === "ready" &&
       !props.isCompacting &&
       (!progressStatus.complete ||

@@ -91,6 +91,95 @@ const layerOrchestratorService = OrchestratorMcpService.layer.pipe(
 );
 
 describe("OrchestratorMcpService", () => {
+  it.effect("reports a follow-up steered into a running turn as running, not cancelled", () =>
+    Effect.gen(function* () {
+      const parentThreadId = ThreadId.make("thread:mcp-steer-parent");
+      const childThreadId = ThreadId.make("thread:mcp-steer-child");
+      const turnRunId = RunId.make("run:mcp-steer-turn");
+      const taskId = NodeId.make("node:mcp-steer-task");
+      const followupMessageId = MessageId.make("message:mcp-steer-followup");
+      const at = DateTime.makeUnsafe("2026-10-03T10:00:00Z");
+      const parentProjection = {
+        thread: { id: parentThreadId },
+        runs: [],
+        subagents: [
+          {
+            id: taskId,
+            threadId: parentThreadId,
+            origin: "app_owned",
+            childThreadId,
+            title: "Follow-up",
+            driver: "codex",
+            model: "gpt-5.6-terra",
+            status: "running",
+            result: null,
+          },
+        ],
+      } as unknown as OrchestrationV2ThreadProjection;
+      const childProjection = {
+        thread: { id: childThreadId, title: "Child" },
+        runs: [
+          { id: turnRunId, ordinal: 1, status: "running", startedAt: at, completedAt: null },
+          {
+            id: RunId.make("run:mcp-steer-queued"),
+            ordinal: 2,
+            status: "cancelled",
+            delegatedTaskId: taskId,
+            userMessageId: followupMessageId,
+            steeredInto: { runId: turnRunId, messageId: followupMessageId },
+            startedAt: null,
+            completedAt: at,
+          },
+        ],
+        contextTransfers: [],
+        messages: [],
+        turnItems: [],
+        subagents: [],
+        nodes: [],
+        providerThreads: [],
+        providerTurns: [],
+        runtimeRequests: [],
+      } as unknown as OrchestrationV2ThreadProjection;
+      const layerDependencies = Layer.mergeAll(
+        NodeServices.layer,
+        NodeCrypto.layer,
+        Layer.mock(ThreadManagementService.ThreadManagementService)({
+          getThreadRecords: (threadId) =>
+            Effect.succeed(threadId === parentThreadId ? parentProjection : childProjection),
+          delegatedTaskResultPending: () => Effect.succeed(false),
+        }),
+        ServerSettings.layerTest(),
+        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+          list: () => Effect.succeed([]),
+        }),
+        Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
+        Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+        Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+      );
+      const scope: McpInvocationScope = {
+        environmentId: EnvironmentId.make("environment:mcp-steer"),
+        requestNamespace: "provider-session:mcp-steer",
+        thread: {
+          threadId: parentThreadId,
+          providerSessionId: "provider-session:mcp-steer",
+          providerInstanceId: ProviderInstanceId.make("codex"),
+        },
+        client: undefined,
+        capabilities: new Set(["orchestration"]),
+        issuedAt: 1,
+      };
+      const status = yield* Effect.gen(function* () {
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        return yield* service.taskStatus(scope, taskId);
+      }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
+      assert.equal(status.status, "running");
+      assert.equal(status.workState, "working");
+      assert.isNull(status.summary);
+    }),
+  );
+
   it.effect("retries terminal acknowledgement with a fresh command id", () =>
     Effect.gen(function* () {
       const parentThreadId = ThreadId.make("thread:mcp-ack-parent");
@@ -630,6 +719,11 @@ describe("OrchestratorMcpService", () => {
       let finished = false;
       let firstRun = false;
       let pendingRequest: "live" | "message" | null = null;
+      const delegatedFrom = {
+        environmentId: EnvironmentId.make("environment:mcp-next-peer"),
+        threadId: ThreadId.make("thread:mcp-next-peer-parent"),
+        title: "Peer parent",
+      };
       const parentProjection = () =>
         ({
           thread: { id: parentThreadId },
@@ -662,6 +756,7 @@ describe("OrchestratorMcpService", () => {
             id: childThreadId,
             title: "Child task",
             forkedFrom: { type: "node", nodeId: taskId },
+            delegatedFrom,
           },
           runs: [childRun()],
           contextTransfers: [],
@@ -699,7 +794,12 @@ describe("OrchestratorMcpService", () => {
         Layer.mock(ThreadManagementService.ThreadManagementService)({
           getThreadRecords: (threadId) =>
             Effect.succeed(threadId === parentThreadId ? parentProjection() : childProjection()),
-          getThreadShell: (threadId) => Effect.succeed(liveThreadShell(threadId)),
+          getThreadShell: (threadId) =>
+            Effect.succeed(
+              threadId === childThreadId
+                ? { ...liveThreadShell(threadId), delegatedFrom }
+                : liveThreadShell(threadId),
+            ),
           getProjectThreadRecords: () => Effect.succeed(childProjection()),
           waitForThread: () =>
             Effect.succeed({
@@ -776,6 +876,21 @@ describe("OrchestratorMcpService", () => {
           outputTokens: 300,
           finishedTurns: 1,
         });
+
+        // A delegate from a linked environment is waited on by that environment's peer client.
+        const peerScope: McpInvocationScope = {
+          ...scope,
+          thread: undefined,
+          client: {
+            sessionId: "client-session:mcp-next-peer",
+            label: "Peer",
+            access: "full-access",
+            linked: true,
+            senderThread: delegatedFrom,
+          },
+        };
+        const peerWait = yield* service.waitForThread(peerScope, { threadId: childThreadId });
+        assert.equal(peerWait.usage?.inputTokens, 1_200);
       }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
     }),
   );

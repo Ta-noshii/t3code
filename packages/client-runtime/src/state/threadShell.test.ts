@@ -621,6 +621,47 @@ describe("v2 thread shell lists", () => {
     registry.dispose();
   });
 
+  it("keeps a linked task's needs-reply mark over its side chat's ordinary question", () => {
+    const { registry, threads, snapshotAtom } = makeHarness([environmentId, remoteEnvironmentId]);
+    const root = v2ThreadShell;
+    const task = {
+      ...v2ThreadShell,
+      id: ThreadId.make("remote-asking-task-with-side-chat"),
+      creationSource: "mcp" as const,
+      delegatedFrom: { environmentId, threadId: root.id, title: root.title },
+      needsReply: { note: "Which region?", requestedAt: "2026-12-05T10:00:00.000Z" },
+    };
+    const sideChat = {
+      ...v2ThreadShell,
+      id: ThreadId.make("remote-side-chat"),
+      status: "running" as const,
+      activityRunStatus: "running" as const,
+      lineage: {
+        ...v2ThreadShell.lineage,
+        parentThreadId: task.id,
+        relationshipToParent: "fork" as const,
+        sideChat: true,
+      },
+      pendingRuntimeRequest: {
+        id: RuntimeRequestId.make("side-ask"),
+        kind: "user_input" as const,
+        createdAt: v2Now,
+      },
+    };
+    registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: [root] });
+    registry.set(snapshotAtom(remoteEnvironmentId), {
+      ...v2ShellSnapshot,
+      threads: [task, sideChat],
+    });
+    const rootRef = { environmentId, threadId: root.id };
+    const dispose = registry.mount(threads.threadShellAtom(rootRef));
+    expect(registry.get(threads.threadShellAtom(rootRef))?.pendingSubagentRequest).toBe(
+      "user_input",
+    );
+    dispose();
+    registry.dispose();
+  });
+
   it("brings an approval up a chain of tasks across three environments to its root", () => {
     const thirdEnvironmentId = EnvironmentId.make("third-environment-v2");
     const { registry, threads, snapshotAtom } = makeHarness([

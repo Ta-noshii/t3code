@@ -187,6 +187,10 @@ const childRequest = (thread: OrchestrationV2ThreadShell): RolledUpRequest | nul
   rolledUpRequest(thread, subagentRequest(thread)) ??
   (subagentNeedsReply(thread) ? "user_only_input" : null);
 
+/** Approvals win, then a card only the user can answer, then a question the coordinator can. */
+const requestRank = (request: RolledUpRequest | null) =>
+  request === "approval" ? 3 : request === "user_only_input" ? 2 : request === "user_input" ? 1 : 0;
+
 const asksParent = (thread: OrchestrationV2ThreadShell) =>
   subagentRequest(thread) !== null ||
   sideChatRequest(thread) !== null ||
@@ -504,8 +508,8 @@ export function createEnvironmentThreadShellAtoms(input: {
       for (const [environmentId, tasks] of tasksByDelegator) {
         const delegated = tasks.flatMap(({ runsIn, thread, parentThreadId }) => {
           const own = childRequest(thread);
-          const nested = requestsOf(runsIn).get(thread.id);
-          const request = own === "approval" ? own : (nested ?? own);
+          const nested = requestsOf(runsIn).get(thread.id) ?? null;
+          const request = requestRank(own) >= requestRank(nested) ? own : nested;
           return request === null ? [] : [{ parentThreadId, request }];
         });
         if (delegated.length === 0) continue;

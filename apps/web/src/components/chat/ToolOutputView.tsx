@@ -1,4 +1,5 @@
 import {
+  EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceId,
   type ScopedThreadRef,
@@ -75,7 +76,7 @@ const TONE_VARIANT = {
 export interface ToolViewContext {
   readonly cwd: string | undefined;
   readonly threadRef: ScopedThreadRef | undefined;
-  readonly onOpenThread?: ((threadId: ThreadId) => void) | undefined;
+  readonly onOpenThread?: ((threadId: ThreadId, environmentId?: EnvironmentId) => void) | undefined;
   /** Resolves provider instances to their logo and model names. */
   readonly providers?: ReadonlyArray<ServerProvider> | undefined;
 }
@@ -385,7 +386,14 @@ function DigestRows({
                 <button
                   type="button"
                   className="min-w-0 text-left break-words text-foreground hover:underline"
-                  onClick={() => context.onOpenThread?.(ThreadId.make(row.threadId!))}
+                  onClick={() =>
+                    context.onOpenThread?.(
+                      ThreadId.make(row.threadId!),
+                      row.environmentId === undefined
+                        ? undefined
+                        : EnvironmentId.make(row.environmentId),
+                    )
+                  }
                 >
                   {row.title}
                 </button>

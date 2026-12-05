@@ -26,7 +26,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 export interface ToolDigestContext {
   readonly environmentId: EnvironmentId;
   readonly renderMarkdown: (text: string) => ReactNode;
-  readonly onOpenThread: (threadId: string) => void;
+  readonly onOpenThread: (threadId: string, environmentId?: string) => void;
   readonly onOpenCanvas: (path: string) => void;
 }
 
@@ -309,7 +309,7 @@ function DigestRows(props: {
           const onPress = row.href
             ? () => openLink(row.href!)
             : row.threadId
-              ? () => props.context.onOpenThread(row.threadId!)
+              ? () => props.context.onOpenThread(row.threadId!, row.environmentId)
               : undefined;
           return (
             <Pressable

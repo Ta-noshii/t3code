@@ -1,5 +1,6 @@
 import { PROVIDER_DISPLAY_NAMES, type ProviderDriverKind } from "@t3tools/contracts";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
+import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 
 import { toolFieldLabel, type ToolStatusTone, toolStatusTone } from "./toolValue.ts";
 
@@ -64,6 +65,8 @@ export interface ToolDigestRow {
   readonly detail?: string | undefined;
   readonly status?: ToolDigestStatus | undefined;
   readonly threadId?: string | undefined;
+  /** The thread's environment, when it is not the calling thread's. */
+  readonly environmentId?: string | undefined;
   readonly href?: string | undefined;
   readonly chips?: readonly string[] | undefined;
 }
@@ -665,6 +668,9 @@ function canvasDigest(tool: string, fields: Fields): ToolDigest {
 function broadcastDigest(results: ReadonlyArray<Fields>): ToolDigest {
   const rows = results.map((result): ToolDigestRow => {
     const threadId = str(result.threadId);
+    // A linked environment's receipt names its thread there through its link.
+    const href = /\]\((t3-thread:[^)\s]+)\)/.exec(str(result.link) ?? "")?.[1];
+    const environmentId = href === undefined ? null : parseThreadLinkHref(href)?.environmentId;
     const title = str(result.name) ?? threadId ?? "Thread";
     if (result.ok !== true) {
       return {
@@ -680,6 +686,7 @@ function broadcastDigest(results: ReadonlyArray<Fields>): ToolDigest {
       title,
       kind: "message",
       ...(threadId ? { threadId } : {}),
+      ...(environmentId ? { environmentId } : {}),
       status: {
         label: str(result.delivery) === "queued" ? "Queued" : "Sent",
         tone: followUpError ? "warning" : "success",

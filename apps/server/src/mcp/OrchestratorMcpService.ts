@@ -2131,9 +2131,24 @@ const make = Effect.gen(function* () {
         { ...childProjection, runs: run.id === taskResultRun?.id ? reportRuns : [] },
         run,
       ).text;
+    // A follow-up steered into a running turn settles only once that turn ends, so its own
+    // cancelled queued run is not its result yet.
+    const steeredInto = childRun?.status === "cancelled" ? childRun.steeredInto : undefined;
+    const steerUnsettled =
+      task.result === null &&
+      steeredInto !== undefined &&
+      childControls.runs.some(
+        (run) =>
+          (run.id === steeredInto.runId || run.userMessageId === steeredInto.messageId) &&
+          !isTerminalTaskStatus(taskStatusForRun(run)),
+      );
     const workState =
-      task.result !== null ? "result_available" : heldForRestart ? "working" : taskWorkState;
-    const runStatus = taskStatusForRun(taskResultRun ?? childRun);
+      task.result !== null
+        ? "result_available"
+        : heldForRestart || steerUnsettled
+          ? "working"
+          : taskWorkState;
+    const runStatus = steerUnsettled ? "running" : taskStatusForRun(taskResultRun ?? childRun);
     const status =
       task.result !== null
         ? taskStatusForRun(
@@ -4062,9 +4077,16 @@ const make = Effect.gen(function* () {
         !childRequests.some(
           (request) => request.status === "pending" && request.responseCapability.type === "live",
         );
-      // A delegated task's child reports its spend, as task_status does.
+      // A delegated task's child reports its spend, as task_status does. A delegate from a
+      // linked environment is waited on by that environment's peer client, not a local parent.
+      const delegatedFrom = target.thread.delegatedFrom;
+      const linkedDelegate =
+        scope.client?.linked === true &&
+        delegatedFrom != null &&
+        (scope.client.senderThread === undefined ||
+          scope.client.senderThread.threadId === delegatedFrom.threadId);
       const usage =
-        parent !== undefined && taskId !== undefined
+        (parent !== undefined && taskId !== undefined) || linkedDelegate
           ? delegatedTaskUsage(
               (yield* threadManagement
                 .getThreadRecords(input.threadId, ["providerTurns"])
