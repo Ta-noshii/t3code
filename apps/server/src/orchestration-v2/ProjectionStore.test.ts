@@ -9024,7 +9024,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               },
             }),
       });
-      const addRun = (ordinal: number) =>
+      const addRun = (ordinal: number, status: "completed" | "cancelled" = "completed") =>
         projectionStore.apply({
           id: EventId.make(`event:projection-reply-mark:run-${ordinal}`),
           type: "run.created",
@@ -9044,9 +9044,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             userMessageId: MessageId.make(`message:projection-reply-mark:${ordinal}`),
             rootNodeId: nodeId,
             activeAttemptId: null,
-            status: "completed",
+            status,
             requestedAt: now,
-            startedAt: now,
+            startedAt: status === "completed" ? now : null,
             completedAt: now,
             checkpointId: null,
             contextHandoffId: null,
@@ -9075,8 +9075,12 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       });
       assert.isTrue(yield* mayBeLive);
       yield* assertShellIndexCoversShells();
+      // A queued run cancelled before it started leaves the marked run the presented one.
+      yield* addRun(2, "cancelled");
+      assert.isTrue(yield* mayBeLive);
+      yield* assertShellIndexCoversShells();
       // The coordinator's answer starts a newer run, so the mark is stale.
-      yield* addRun(2);
+      yield* addRun(3);
       assert.isFalse(yield* mayBeLive);
     }),
   );

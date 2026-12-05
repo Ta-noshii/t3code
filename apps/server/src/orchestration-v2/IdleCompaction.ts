@@ -94,7 +94,7 @@ function compactionCandidate(
     .map((turn) => turn.tokenUsage!)
     .toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));
   const usage = usages[0];
-  if (usage === undefined || usage.usedTokens < MIN_CONTEXT_TOKENS) return null;
+  if (usage === undefined) return null;
   return { runId: latestRun.id, usage };
 }
 
@@ -113,7 +113,7 @@ export function idleCompactionWindow(
   readonly endMs: number;
 } | null {
   const candidate = compactionCandidate(records, nowMs);
-  if (candidate === null) return null;
+  if (candidate === null || candidate.usage.usedTokens < MIN_CONTEXT_TOKENS) return null;
   // A request served fully from cache creates no cache entry and reports no
   // TTL, but it still refreshes the cache. Treat it as unknown and skip.
   const expiresAt = candidate.usage.promptCacheExpiresAt;

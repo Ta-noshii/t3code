@@ -253,6 +253,14 @@ describe("betweenTurnsCompactionRun", () => {
         NOW_MS,
       ),
     ).toBe(runId);
+    // A small window: Claude compacts at 117,000, so between turns starts at 93,600, under the
+    // idle path's floor.
+    expect(
+      betweenTurnsCompactionRun(
+        records({ usedTokens: 93_600, maxTokens: 1_000_000, autoCompactThreshold: 117_000 }),
+        NOW_MS,
+      ),
+    ).toBe(runId);
     // Without a known window there is nothing to measure against.
     expect(betweenTurnsCompactionRun(records({ usedTokens: 900_000 }), NOW_MS)).toBeNull();
   });
@@ -500,6 +508,13 @@ describe("IdleCompactionService", () => {
       expected: ["server:turn-compact:idle-thread:run-1"],
     },
     {
+      name: "between turns waits for the turn's checkpoint capture",
+      compaction: "betweenTurns",
+      idle: "off",
+      capturePending: true,
+      expected: [],
+    },
+    {
       name: "only when full never compacts, idle or not",
       compaction: "whenFull",
       idle: "beforeCacheExpires",
@@ -554,6 +569,7 @@ describe("IdleCompactionService", () => {
             occurredAt: at(),
             payload: data.runs[0]!,
           }),
+          hasUnsettledCheckpointCapture: () => Effect.succeed("capturePending" in test),
           dispatch: (command) =>
             Effect.sync(() => {
               dispatched.push(command.commandId);

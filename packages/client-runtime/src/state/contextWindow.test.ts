@@ -43,6 +43,7 @@ function sendInput(
     readonly promptOutsideWindow?: boolean;
     readonly text?: string;
     readonly threadIdle?: boolean;
+    readonly compaction?: "whenFull";
   } = {},
 ) {
   const source = overrides.source ?? claude;
@@ -85,6 +86,7 @@ function sendInput(
     ...v2Projection,
     thread: {
       ...v2Projection.thread,
+      ...(overrides.compaction === undefined ? {} : { compaction: overrides.compaction }),
       providerInstanceId: source,
       modelSelection: sourceSelection,
       activeProviderThreadId: ProviderThreadId.make("provider-thread-current"),
@@ -256,6 +258,7 @@ describe("compactBeforeSendTokens", () => {
     { name: "while the thread is working", threadIdle: false, expected: false },
     { name: "with no conversation but /compact", onlyCompactMessages: true, expected: false },
     { name: "for a typed /compact", text: "/compact keep the plan", expected: false },
+    { name: "on a thread set to compact only when full", compaction: "whenFull", expected: false },
   ] as const)("$name", ({ name: _name, expected, ...overrides }) => {
     expect(compactBeforeSendTokens(sendInput(overrides as Parameters<typeof sendInput>[0]))).toBe(
       expected ? 293_611 : null,

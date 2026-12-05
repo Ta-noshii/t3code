@@ -144,6 +144,13 @@ export const make = Effect.gen(function* () {
           timing(current, records.thread) === "betweenTurns" &&
           betweenTurnsCompactionRun(records, nowMs) === runId
         ) {
+          // Until its checkpoint is captured the run still counts as waiting, which would take
+          // the command without starting a turn. The capture's own run update retries.
+          if (
+            latestRun?.checkpointId === null &&
+            (yield* orchestrator.hasUnsettledCheckpointCapture(threadId))
+          )
+            return;
           yield* dispatchCompaction(threadId, runId, "turn");
           return;
         }
