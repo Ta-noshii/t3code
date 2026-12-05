@@ -1,3 +1,5 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { formatHostedThreadLink, formatThreadLink } from "@t3tools/shared/threadLinks";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -162,6 +164,38 @@ describe("toolResultDigest", () => {
         },
       ],
     });
+  });
+
+  it("reads a broadcast target's title and environment from any thread link it is sent", () => {
+    const peer = EnvironmentId.make("environment:peer");
+    const digest = toolResultDigest("mcp__t3-code__t3_thread_send", {
+      results: [
+        {
+          ok: true,
+          threadId: "thread:docs(pass)",
+          runId: "run:a",
+          delivery: "started",
+          link: formatThreadLink(
+            { environmentId: peer, threadId: ThreadId.make("thread:docs(pass)") },
+            "Docs pass",
+          ),
+        },
+        {
+          ok: true,
+          threadId: "thread:b",
+          runId: "run:b",
+          delivery: "started",
+          link: formatHostedThreadLink(
+            { environmentId: peer, threadId: ThreadId.make("thread:b") },
+            "Review",
+          ),
+        },
+      ],
+    });
+    expect(digest?.rows).toMatchObject([
+      { title: "Docs pass", environmentId: "environment:peer" },
+      { title: "Review", environmentId: "environment:peer" },
+    ]);
   });
 
   it("turns an error string into a failure", () => {

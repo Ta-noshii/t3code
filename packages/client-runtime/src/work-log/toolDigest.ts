@@ -1,6 +1,6 @@
 import { PROVIDER_DISPLAY_NAMES, type ProviderDriverKind } from "@t3tools/contracts";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
-import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
+import { replaceThreadLinks } from "@t3tools/shared/threadLinks";
 
 import { toolFieldLabel, type ToolStatusTone, toolStatusTone } from "./toolValue.ts";
 
@@ -669,9 +669,13 @@ function broadcastDigest(results: ReadonlyArray<Fields>): ToolDigest {
   const rows = results.map((result): ToolDigestRow => {
     const threadId = str(result.threadId);
     // A linked environment's receipt names its thread there through its link.
-    const link = /^\[(.*)\]\((t3-thread:[^)\s]+)\)$/.exec(str(result.link) ?? "");
-    const environmentId = link === null ? null : parseThreadLinkHref(link[2]!)?.environmentId;
-    const title = str(result.name) ?? (link?.[1] || undefined) ?? threadId ?? "Thread";
+    let link: { readonly environmentId: string | null; readonly label?: string } | undefined;
+    replaceThreadLinks(str(result.link) ?? "", (parsed, label) => {
+      link ??= { environmentId: parsed.environmentId, ...(label ? { label } : {}) };
+      return undefined;
+    });
+    const environmentId = link?.environmentId;
+    const title = str(result.name) ?? link?.label ?? threadId ?? "Thread";
     if (result.ok !== true) {
       return {
         title,
