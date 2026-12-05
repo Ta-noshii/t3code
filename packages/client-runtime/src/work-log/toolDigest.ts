@@ -669,9 +669,9 @@ function broadcastDigest(results: ReadonlyArray<Fields>): ToolDigest {
   const rows = results.map((result): ToolDigestRow => {
     const threadId = str(result.threadId);
     // A linked environment's receipt names its thread there through its link.
-    const href = /\]\((t3-thread:[^)\s]+)\)/.exec(str(result.link) ?? "")?.[1];
-    const environmentId = href === undefined ? null : parseThreadLinkHref(href)?.environmentId;
-    const title = str(result.name) ?? threadId ?? "Thread";
+    const link = /^\[(.*)\]\((t3-thread:[^)\s]+)\)$/.exec(str(result.link) ?? "");
+    const environmentId = link === null ? null : parseThreadLinkHref(link[2]!)?.environmentId;
+    const title = str(result.name) ?? (link?.[1] || undefined) ?? threadId ?? "Thread";
     if (result.ok !== true) {
       return {
         title,

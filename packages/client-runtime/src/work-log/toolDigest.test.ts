@@ -126,6 +126,13 @@ describe("toolResultDigest", () => {
           link: "[c1](t3-thread://v2/environment:peer/thread:a)",
         },
         {
+          ok: true,
+          threadId: "thread:c",
+          runId: "run:c",
+          delivery: "queued",
+          link: "[Docs pass](t3-thread://v2/environment:local/thread:c)",
+        },
+        {
           ok: false,
           threadId: "thread:b",
           name: "c2",
@@ -136,7 +143,7 @@ describe("toolResultDigest", () => {
     });
     expect(digest).toMatchObject({
       kind: "message",
-      title: "Message sent to 1 of 2 threads",
+      title: "Message sent to 2 of 3 threads",
       status: { label: "Partly sent", tone: "warning" },
       rows: [
         {
@@ -145,6 +152,8 @@ describe("toolResultDigest", () => {
           environmentId: "environment:peer",
           status: { label: "Sent", tone: "success" },
         },
+        // Sent by id: the receipt's link names the thread.
+        { title: "Docs pass", threadId: "thread:c", status: { label: "Queued" } },
         {
           title: "c2",
           threadId: "thread:b",
