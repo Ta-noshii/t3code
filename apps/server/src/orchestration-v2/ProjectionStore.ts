@@ -7197,7 +7197,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       sql<{ readonly child_thread_id: string }>`SELECT child_thread_id
         FROM orchestration_v2_projection_subagents
         WHERE thread_id = ${threadId} AND origin = 'app_owned' AND child_thread_id IS NOT NULL
-        ORDER BY COALESCE(started_at, ''), subagent_id ASC`.pipe(
+        ORDER BY COALESCE(started_at, ''), rowid ASC`.pipe(
         Effect.map((rows) => [...new Set(rows.map((row) => ThreadId.make(row.child_thread_id)))]),
         Effect.mapError(controlReadError(threadId)),
       );
@@ -7219,7 +7219,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ON child.thread_id = subagent.child_thread_id
         WHERE subagent.thread_id = ${threadId} AND subagent.origin = 'app_owned'
           AND subagent.child_thread_id IS NOT NULL
-        ORDER BY COALESCE(subagent.started_at, ''), subagent.subagent_id ASC`.pipe(
+        -- Ties on started_at keep insert order (upserts keep the rowid), so a child's automatic
+        -- name never moves to a later delegation.
+        ORDER BY COALESCE(subagent.started_at, ''), subagent.rowid ASC`.pipe(
         Effect.map((rows) => {
           const children = new Map<string, AppOwnedChild>();
           for (const row of rows) {

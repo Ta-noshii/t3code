@@ -8954,6 +8954,32 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
     }),
   );
 
+  it.effect("lists app-owned children in insert order when their start times tie", () =>
+    Effect.gen(function* () {
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const sql = yield* SqlClient.SqlClient;
+      const threadId = ThreadId.make("thread:children-tie:parent");
+      const startedAt = "2026-12-05T10:00:00.000Z";
+      // The later delegation's id sorts first, so only insert order keeps the first child first.
+      for (const [subagentId, childThreadId] of [
+        ["node:children-tie:z-first", "thread:children-tie:first"],
+        ["node:children-tie:a-second", "thread:children-tie:second"],
+      ] as const) {
+        yield* sql`INSERT INTO orchestration_v2_projection_subagents (
+          subagent_id, thread_id, parent_node_id, provider, child_thread_id, origin, status,
+          started_at, updated_at, payload_json
+        ) VALUES (
+          ${subagentId}, ${threadId}, 'node:children-tie:parent', 'claudeAgent', ${childThreadId},
+          'app_owned', 'running', ${startedAt}, ${startedAt}, '{}'
+        )`;
+      }
+      assert.deepEqual(
+        (yield* projectionStore.listAppOwnedChildren(threadId)).map((child) => child.threadId),
+        [ThreadId.make("thread:children-tie:first"), ThreadId.make("thread:children-tie:second")],
+      );
+    }),
+  );
+
   it.effect("indexes a finished subagent as live while its latest run asks for a reply", () =>
     Effect.gen(function* () {
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
