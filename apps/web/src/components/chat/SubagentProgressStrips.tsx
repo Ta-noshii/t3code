@@ -9,7 +9,10 @@ import { memo, useId, useState } from "react";
 
 import { threadFamilies } from "../../state/threads";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { activeSubagentTrackers, buildSubagentTree } from "../sidebar/SidebarSubagents.logic";
+import {
+  activeSubagentTrackers,
+  buildSubagentTree,
+} from "@t3tools/client-runtime/state/subagent-tree";
 import { ProgressBar } from "./AgentProgressStrip";
 import { ComposerBanner } from "./ComposerBanner";
 

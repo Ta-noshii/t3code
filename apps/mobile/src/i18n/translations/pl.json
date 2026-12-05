@@ -13994,5 +13994,18 @@
   "5ace9bd7e9aa8db5": "Kompaktowanie",
   "2a3621c27a6755b7": "Między turami",
   "1e5217f3d7cd4a72": "Gdy Claude zdecyduje",
-  "7cd727c187e21e68": "Tylko gdy pełny"
+  "7cd727c187e21e68": "Tylko gdy pełny",
+  "9a471246c0b75e69": "Podagenci",
+  "1b6e1300ac4d6db6": "Ukryj postęp",
+  "f905dbe139bb3b2e": [["title"], ": ", ["finished"], " z ", ["total"], " ukończono"],
+  "3b8ec573a967948e": [
+    ["title"],
+    ": ",
+    ["finished"],
+    " z ",
+    ["total"],
+    " ukończono, ",
+    ["failed"],
+    " nieudanych"
+  ]
 }

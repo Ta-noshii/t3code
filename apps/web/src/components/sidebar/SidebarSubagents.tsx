@@ -23,7 +23,7 @@ import {
   runningSubagentTree,
   subagentActivity,
   type SubagentTreeNode,
-} from "./SidebarSubagents.logic";
+} from "@t3tools/client-runtime/state/subagent-tree";
 import type { SidebarProviderEntry } from "./SidebarThreadRow";
 
 const TREE_ORIGIN_PX = 7;

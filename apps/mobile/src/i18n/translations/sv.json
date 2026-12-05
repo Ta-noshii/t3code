@@ -12830,5 +12830,18 @@
   "5ace9bd7e9aa8db5": "Komprimering",
   "2a3621c27a6755b7": "Mellan omgångar",
   "1e5217f3d7cd4a72": "När Claude bestämmer",
-  "7cd727c187e21e68": "Bara när det är fullt"
+  "7cd727c187e21e68": "Bara när det är fullt",
+  "9a471246c0b75e69": "Underagenter",
+  "1b6e1300ac4d6db6": "Dölj förlopp",
+  "f905dbe139bb3b2e": [["title"], ": ", ["finished"], " av ", ["total"], " klara"],
+  "3b8ec573a967948e": [
+    ["title"],
+    ": ",
+    ["finished"],
+    " av ",
+    ["total"],
+    " klara, ",
+    ["failed"],
+    " misslyckades"
+  ]
 }

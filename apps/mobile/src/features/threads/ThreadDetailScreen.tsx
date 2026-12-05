@@ -12,6 +12,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { mobilePreferencesAtom } from "../../state/preferences";
+import { threadFamilies } from "../../state/threads";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
 import {
@@ -86,7 +87,15 @@ import {
   type ProviderSubagentStatus,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
-import { agentProgressFinished, isAgentProgressComplete } from "@t3tools/shared/agentProgress";
+import {
+  agentProgressFinished,
+  combineAgentProgress,
+  isAgentProgressComplete,
+} from "@t3tools/shared/agentProgress";
+import {
+  activeSubagentTrackers,
+  buildSubagentTree,
+} from "@t3tools/client-runtime/state/subagent-tree";
 import { AuthOrchestrationOperateScope, isProviderNativeSubagentThread } from "@t3tools/contracts";
 import type { QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
@@ -814,7 +823,25 @@ function ThreadDetailBody(
     props.selectedThread.pendingBackgroundTasks,
     messages,
   );
-  const progressSummary = props.selectedThread.progressSummary;
+  const ownProgress = props.selectedThread.progressSummary;
+  const familySnapshot = useAtomValue(threadFamilies.snapshotAtom(props.environmentId));
+  // Without a tracker of its own, the thread shows its working subagents' trackers summed.
+  const subagentProgress =
+    ownProgress !== null || familySnapshot == null
+      ? null
+      : combineAgentProgress(
+          activeSubagentTrackers(
+            buildSubagentTree(
+              familySnapshot.threads.filter(
+                (thread) =>
+                  thread.lineage.rootThreadId === props.selectedThread.lineage.rootThreadId,
+              ),
+              props.selectedThread.id,
+            ),
+          ).flatMap((thread) => (thread.progressSummary ? [thread.progressSummary] : [])),
+          gt`Subagents`,
+        );
+  const progressSummary = ownProgress ?? subagentProgress;
   const progressStatus: FloatingWorkingStatus | null =
     progressSummary === null
       ? null
@@ -826,13 +853,20 @@ function ThreadDetailBody(
             : `${agentProgressFinished(progressSummary)}/${progressSummary.total}`,
           complete: isAgentProgressComplete(progressSummary),
           summary: progressSummary,
-          accessibilityLabel: `${progressSummary.title}: ${agentProgressFinished(progressSummary)} of ${progressSummary.total} finished${progressSummary.failed > 0 ? `, ${progressSummary.failed} failed` : ""}`,
-          action: {
-            label: "Dismiss",
-            accessibilityLabel: "Dismiss progress",
-            disabled: !props.canOperateThread || statusPending,
-            onPress: () => void runStatusAction("clear-progress"),
-          },
+          accessibilityLabel:
+            progressSummary.failed > 0
+              ? gt`${{ title: progressSummary.title }}: ${{ finished: agentProgressFinished(progressSummary) }} of ${{ total: progressSummary.total }} finished, ${{ failed: progressSummary.failed }} failed`
+              : gt`${{ title: progressSummary.title }}: ${{ finished: agentProgressFinished(progressSummary) }} of ${{ total: progressSummary.total }} finished`,
+          // The subagents own their trackers, so only the thread's own can be dismissed here.
+          action:
+            ownProgress === null
+              ? null
+              : {
+                  label: gt`Dismiss`,
+                  accessibilityLabel: gt`Dismiss progress`,
+                  disabled: !props.canOperateThread || statusPending,
+                  onPress: () => void runStatusAction("clear-progress"),
+                },
         };
   const extensionStatus = props.extensionStatuses?.length
     ? {

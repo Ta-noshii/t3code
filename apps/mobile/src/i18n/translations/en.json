@@ -12743,5 +12743,18 @@
   "5ace9bd7e9aa8db5": "Compaction",
   "2a3621c27a6755b7": "Between turns",
   "1e5217f3d7cd4a72": "When Claude decides",
-  "7cd727c187e21e68": "Only when full"
+  "7cd727c187e21e68": "Only when full",
+  "9a471246c0b75e69": "Subagents",
+  "1b6e1300ac4d6db6": "Dismiss progress",
+  "f905dbe139bb3b2e": [["title"], ": ", ["finished"], " of ", ["total"], " finished"],
+  "3b8ec573a967948e": [
+    ["title"],
+    ": ",
+    ["finished"],
+    " of ",
+    ["total"],
+    " finished, ",
+    ["failed"],
+    " failed"
+  ]
 }

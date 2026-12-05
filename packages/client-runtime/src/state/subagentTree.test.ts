@@ -8,7 +8,7 @@ import {
   buildSubagentTree,
   runningSubagentTree,
   type SubagentTreeNode,
-} from "./SidebarSubagents.logic";
+} from "./subagentTree.ts";
 
 const shell = (
   id: string,
@@ -123,7 +123,7 @@ describe("activeSubagentTrackers", () => {
       updatedAt: "2026-12-03T00:00:00.000Z",
     }) as OrchestrationV2ThreadShell["progressSummary"];
 
-  it("lists active subagents with an unfinished tracker of their own, nested ones included", () => {
+  it("lists active subagents with a tracker of their own, nested ones included", () => {
     const running = { activityRunStatus: "running" } as Partial<OrchestrationV2ThreadShell>;
     const threads = [
       shell("root", null, 0),
@@ -140,6 +140,16 @@ describe("activeSubagentTrackers", () => {
       activeSubagentTrackers(buildSubagentTree(threads, ThreadId.make("root"))).map(
         (thread) => thread.id,
       ),
-    ).toEqual(["tracked", "nested"]);
+    ).toEqual(["tracked", "finished-list", "nested"]);
+  });
+
+  it("drops the group once every working subagent's tracker is finished", () => {
+    const running = { activityRunStatus: "running" } as Partial<OrchestrationV2ThreadShell>;
+    const threads = [
+      shell("root", null, 0),
+      shell("a", "root", 10, { ...running, progressSummary: summary(4, 4) }),
+      shell("b", "root", 20, { ...running, progressSummary: summary(2, 2) }),
+    ];
+    expect(activeSubagentTrackers(buildSubagentTree(threads, ThreadId.make("root")))).toEqual([]);
   });
 });
