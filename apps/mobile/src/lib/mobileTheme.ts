@@ -411,7 +411,8 @@ export function createMobileThemeVariables(
     "--color-header-foreground": c.toolbarForeground,
     "--color-header-border": c.toolbarBorder,
     "--color-glass-surface": withAlpha(c.surfaceOverlay, 0.74),
-    "--color-glass-fallback": themeColorWithAlpha(groupedCard, appearance === "dark" ? 0.9 : 0.94),
+    // No blur behind the fallback, so text scrolling under a floating pill shows through below ~0.98.
+    "--color-glass-fallback": themeColorWithAlpha(groupedCard, 0.98),
     "--color-glass-tint": withAlpha(c.surfaceOverlay, 0.22),
     "--color-status-bar": c.canvas,
     "--color-md-body": c.text,

@@ -833,12 +833,15 @@ function ThreadDetailBody(
               threadId: props.selectedThread.id,
             });
           },
-          action: {
-            label: "Dismiss",
-            accessibilityLabel: "Dismiss progress",
-            disabled: !props.canOperateThread || statusPending,
-            onPress: () => void runStatusAction("clear-progress"),
-          },
+          // While items are still running the title needs the room; the sheet can clear it.
+          action: isAgentProgressComplete(progressSummary)
+            ? {
+                label: "Dismiss",
+                accessibilityLabel: "Dismiss progress",
+                disabled: !props.canOperateThread || statusPending,
+                onPress: () => void runStatusAction("clear-progress"),
+              }
+            : null,
         };
   const extensionStatus = props.extensionStatuses?.length
     ? {

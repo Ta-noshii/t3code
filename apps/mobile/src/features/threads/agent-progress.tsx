@@ -1,11 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type {
-  EnvironmentId,
-  OrchestrationV2AgentProgressItemStatus,
-  OrchestrationV2AgentProgressSummary,
-  ThreadId,
+import {
+  AuthOrchestrationOperateScope,
+  type EnvironmentId,
+  type OrchestrationV2AgentProgressItemStatus,
+  type OrchestrationV2AgentProgressSummary,
+  type ThreadId,
 } from "@t3tools/contracts";
 import {
   agentProgressFinished,
@@ -14,14 +15,21 @@ import {
   agentProgressSegmentStatus,
   isAgentProgressComplete,
 } from "@t3tools/shared/agentProgress";
-import { ScrollView, View } from "react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetHeader } from "../../components/ui/SheetHeader";
-import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
+import { useEnvironmentScope } from "../../state/session";
+import {
+  environmentThreadDetails,
+  environmentThreadShells,
+  threadEnvironment,
+} from "../../state/threads";
+import { useAtomCommand } from "../../state/use-atom-command";
 
 // Past this many items one segment per item is thinner than a few points.
 const MAX_ITEM_SEGMENTS = 40;
@@ -117,6 +125,19 @@ export function ThreadProgressSheet({ route }: StaticScreenProps<ProgressTarget>
   const progress = useAtomValue(environmentThreadDetails.progressAtom(ref));
   const items = progress === null ? [] : agentProgressListOrder(progress.items);
   const complete = summary != null && isAgentProgressComplete(summary);
+  const canOperate = useEnvironmentScope(route.params.environmentId, AuthOrchestrationOperateScope);
+  const clearProgress = useAtomCommand(threadEnvironment.clearProgress);
+  const [clearing, setClearing] = useState(false);
+  const clear = async () => {
+    if (clearing) return;
+    setClearing(true);
+    const result = await clearProgress({
+      environmentId: route.params.environmentId,
+      input: { threadId: route.params.threadId },
+    });
+    setClearing(false);
+    if (result._tag !== "Failure") navigation.goBack();
+  };
   const pending =
     summary == null ? 0 : summary.total - agentProgressFinished(summary) - summary.running;
   const counts =
@@ -176,6 +197,19 @@ export function ThreadProgressSheet({ route }: StaticScreenProps<ProgressTarget>
                     </View>
                   ))}
                 </View>
+                {canOperate ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Dismiss progress"
+                    disabled={clearing}
+                    onPress={() => void clear()}
+                    className={`self-start py-1 active:opacity-70 ${clearing ? "opacity-50" : ""}`}
+                  >
+                    <Text className="font-t3-medium text-sm text-foreground-muted">
+                      {clearing ? "Dismissing…" : "Dismiss progress"}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
               {progress === null ? (
                 <Text className="py-4 text-sm text-foreground-muted">Loading items…</Text>
