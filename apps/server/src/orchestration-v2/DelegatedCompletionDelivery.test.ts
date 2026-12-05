@@ -294,9 +294,12 @@ const seedParentWithTerminalTask = (input: {
           },
         },
         ...[
-          { id: input.taskId, deliveryState: input.deliveryState } as NonNullable<
-            typeof input.siblingTasks
-          >[number],
+          {
+            id: input.taskId,
+            deliveryState: input.deliveryState,
+            result: undefined as string | undefined,
+            childThreadId: undefined as ThreadId | undefined,
+          },
           ...(input.siblingTasks ?? []),
         ].map((task) => ({
           id: EventId.make(`event:seed-task:${input.threadId}:${task.id}`),
