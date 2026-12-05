@@ -29,9 +29,9 @@ const withChildThread = Effect.fn("withChildThread")(function* <
   return { ...params, threadId: yield* resolveThreadRef(threads, params.threadId) };
 });
 
-const withChildTask = Effect.fn("withChildTask")(function* <
-  P extends { readonly taskId: NodeId },
->(params: P) {
+const withChildTask = Effect.fn("withChildTask")(function* <P extends { readonly taskId: NodeId }>(
+  params: P,
+) {
   const threads = yield* ThreadManagement.ThreadManagementService;
   return { ...params, taskId: yield* resolveTaskRef(threads, params.taskId) };
 });
@@ -308,10 +308,20 @@ const handlers = {
     // There the thread's parent is here, so only this side can make a follow-up a task.
     (input, environmentId, sent) =>
       Effect.gen(function* () {
-        if ("results" in sent) return sent;
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const remote = yield* RemoteDelegation.RemoteDelegation;
-        return yield* remote.followUp(scope, environmentId, input, sent);
+        if (!("results" in sent)) return yield* remote.followUp(scope, environmentId, input, sent);
+        const results: Array<OrchestratorMcpThreadBroadcastResult["results"][number]> = [];
+        for (const result of sent.results) {
+          if (!result.ok) {
+            results.push(result);
+            continue;
+          }
+          const { ok: _ok, name, ...send } = result;
+          const followed = yield* remote.followUp(scope, environmentId, input, send);
+          results.push({ ok: true, ...(name === undefined ? {} : { name }), ...followed });
+        }
+        return { results } satisfies OrchestratorMcpThreadBroadcastResult;
       }),
   ),
   t3_thread_wait: McpToolAccess.resolvingParams(
