@@ -95,6 +95,7 @@ import {
 } from "@t3tools/contracts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { threadToolOverridesEqual } from "@t3tools/shared/agentTools";
+import { parseTrailingT3Blocks } from "@t3tools/shared/suggestedReplies";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import { modelSwitchSince } from "./modelSwitch.ts";
@@ -1030,9 +1031,30 @@ function legacyPullRequestLink(
 
 const DELEGATED_RESULT_INLINE_BYTES = 16_000;
 
+const compactText = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/**
+ * A message the task's child already sent this thread that carries its whole result, so the wake
+ * can point at it instead of repeating it. The result may add a short note, such as the model.
+ */
+function resultSentEarlier(
+  task: OrchestrationV2Subagent,
+  messages: ReadonlyArray<OrchestrationV2ConversationMessage>,
+) {
+  if (task.result == null || task.childThreadId == null) return undefined;
+  const result = compactText(task.result);
+  if (result.length < 200) return undefined;
+  return messages.find((message) => {
+    if (message.role !== "user" || message.senderThreadId !== task.childThreadId) return false;
+    const sent = compactText(message.text);
+    return sent.includes(result) || (result.startsWith(sent) && sent.length >= result.length * 0.8);
+  });
+}
+
 function delegatedCompletionWakeDetail(
   taskIds: ReadonlyArray<string>,
   tasks: ReadonlyArray<OrchestrationV2Subagent>,
+  earlierMessages: ReadonlyArray<OrchestrationV2ConversationMessage> = [],
 ): string {
   let remainingBytes = DELEGATED_RESULT_INLINE_BYTES;
   return taskIds
@@ -1041,6 +1063,10 @@ function delegatedCompletionWakeDetail(
       // A follow-up gets a fresh task id; the child thread links it to the task delegate_task returned.
       const thread = task?.childThreadId == null ? "" : ` in child thread ${task.childThreadId}`;
       const label = `Delegated task ${taskId}${task?.title == null ? "" : ` (${task.title})`}${thread}${task === undefined ? " reached a terminal state" : ` [${task.status}]`}`;
+      const sent = task === undefined ? undefined : resultSentEarlier(task, earlierMessages);
+      if (sent !== undefined) {
+        return `${label}. Its result is the message it already sent this thread (${sent.id}); not repeated here.`;
+      }
       if (task?.result != null) {
         const detail = `${label}:\n${task.result}`;
         const bytes = Buffer.byteLength(detail);
@@ -8474,7 +8500,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ? ""
         : delegatedCompletion === undefined
           ? command.text
-          : delegatedCompletionWakeDetail(delegatedCompletion.taskIds, projection.subagents);
+          : delegatedCompletionWakeDetail(
+              delegatedCompletion.taskIds,
+              projection.subagents,
+              projection.messages,
+            );
     const sourcePlanProjection =
       command.sourcePlanRef === undefined
         ? null
@@ -17131,6 +17161,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         );
       if ((cancelled || stopped) && terminalStatus === "completed")
         outcome = terminalStatus = "interrupted";
+      // A follow-up queued behind a busy turn is cancelled when it is steered into that turn. Its
+      // message still reached the child, so the parent hears about it with that turn's result.
+      let steeredIntoRunId: RunId | undefined;
+      if (childRun.status === "cancelled" && !cancelled && childRun.delegatedTaskId !== undefined) {
+        const { messages } = yield* projectionStore.getThreadRecords(childThreadId, ["messages"], {
+          messageIds: [childRun.userMessageId],
+        });
+        const sent = messages[0];
+        if (sent?.runId != null && sent.runId !== childRun.id) {
+          steeredIntoRunId = sent.runId;
+          outcome = terminalStatus = "completed";
+        }
+      }
       // Every result the child sent is among its own transfers, far fewer than the parent's.
       const childTransfers = yield* projectionStore.getThreadRecords(childThreadId, [
         "contextTransfers",
@@ -17155,7 +17198,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         options.earlierResultTransferIds?.has(existingResultTransfer.id) === true;
 
       const now = yield* DateTime.now;
-      const result = subagentResultForRun(childProjection, { ...childRun, status: outcome });
+      const result =
+        steeredIntoRunId === undefined
+          ? subagentResultForRun(childProjection, { ...childRun, status: outcome })
+          : {
+              text: `Delivered into the child's running turn (run ${steeredIntoRunId}); its reply comes with that turn's result.`,
+              messageId: null,
+              turnItemId: null,
+            };
+      // A report the child marked FYI settles without a parent turn; task_status still has it.
+      const fyi =
+        steeredIntoRunId === undefined &&
+        terminalStatus === "completed" &&
+        parseTrailingT3Blocks(
+          childProjection.messages.find((message) => message.id === result.messageId)?.text ?? "",
+        ).fyi;
       const { parentRun, ...parentProjection } = yield* readDelegatedCompletionPlanRecords(
         parentThreadId,
         task,
@@ -17177,7 +17234,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               cancelledRunId: childRun.id,
               completionDelivery: { state: "disposed" as const, observedByRunId: null },
             }
-          : quietSharedResult
+          : quietSharedResult || steeredIntoRunId !== undefined || fyi
             ? { completionDelivery: { state: "disposed" as const, observedByRunId: null } }
             : {}),
       };
