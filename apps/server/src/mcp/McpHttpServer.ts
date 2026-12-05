@@ -1125,6 +1125,14 @@ const resultThreadIds = (content: unknown): ReadonlyArray<string> => {
   if (typeof content !== "object" || content === null) return [];
   const record = content as Readonly<Record<string, unknown>>;
   if (Array.isArray(record.threads)) return record.threads.flatMap(resultThreadIds);
+  // A broadcast send names every target; only the ones that took the message received work.
+  if (Array.isArray(record.results)) {
+    return record.results.flatMap((send) =>
+      typeof send === "object" && send !== null && (send as { ok?: unknown }).ok === true
+        ? resultThreadIds(send)
+        : [],
+    );
+  }
   const key = resultThreadKeys.find((candidate) => typeof record[candidate] === "string");
   return key === undefined ? [] : [record[key] as string];
 };

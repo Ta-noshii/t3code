@@ -35,6 +35,7 @@ import { HttpBody, HttpClient, HttpClientRequest, HttpRouter, HttpServer } from 
 import * as NetAddress from "effect/net/NetAddress";
 
 import * as ProjectService from "../project/ProjectService.ts";
+import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
@@ -796,6 +797,60 @@ it.effect("records invalid_params for rejected arguments and notes it for feedba
       "invalid_params",
     );
   }).pipe(Effect.provide(layerWait));
+});
+
+it.effect("records a broadcast send that every target refused as a failure", () => {
+  const recorded = Deferred.makeUnsafe<{ event: string; properties: object }>();
+  const SendToolkit = Toolkit.make(OrchestratorToolkit.tools.t3_thread_send);
+  const refused = (id: string) => ({
+    ok: false as const,
+    threadId: ThreadId.make(id),
+    code: "thread_not_found",
+    message: "Thread not found.",
+  });
+  const layerSend = McpHttpServer.toolkitRegistration(
+    SendToolkit,
+    McpToolAccess.toLayer(SendToolkit, {
+      t3_thread_send: McpToolAccess.reads(() =>
+        Effect.succeed({ results: [refused("thread-a"), refused("thread-b")] }),
+      ),
+    }),
+  ).pipe(
+    Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+    Layer.provideMerge(ToolFailures.layer),
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.mock(ThreadManagementService.ThreadManagementService)({
+          getThreadShell: (id) => Effect.succeed(McpToolAccessTestkit.liveThreadShell(id)),
+          // The caller's run lookup for handoff analytics.
+          getThreadRecords: () => Effect.succeed({ runs: [] } as never),
+          getMessagesById: () => Effect.succeed(new Map()),
+        }),
+        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+        Layer.mock(OrchestratorMcpService.OrchestratorMcpService)({}),
+        Layer.succeed(
+          AnalyticsService.AnalyticsService,
+          AnalyticsService.AnalyticsService.of({
+            record: (event, properties) =>
+              Deferred.succeed(recorded, { event, properties: properties ?? {} }),
+            flush: Effect.void,
+            recordOwners: () => Effect.void,
+          }),
+        ),
+      ),
+    ),
+  );
+  return Effect.gen(function* () {
+    const failures = yield* ToolFailures.ToolFailures;
+    yield* callTool("t3_thread_send", { threadIds: ["thread-a", "thread-b"], message: "hi" });
+    expect(yield* Deferred.await(recorded)).toMatchObject({
+      event: "mcp.tool.invoked",
+      properties: { tool: "t3_thread_send", outcome: "error", errorCode: "thread_not_found" },
+    });
+    expect(failures.latest(threadId, "t3_thread_send", yield* Clock.currentTimeMillis)).toBe(
+      "thread_not_found",
+    );
+  }).pipe(Effect.provide(layerSend));
 });
 
 it.effect("records cancelled for interrupted tool calls without noting a tool failure", () => {

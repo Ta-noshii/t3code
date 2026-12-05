@@ -113,6 +113,15 @@ it("reports only identifier-shaped failure codes and known delivery values", () 
     errorCode: "PullRequestUnavailableError",
   });
   expect(toolOutcome({ isError: true })).toEqual({ outcome: "error", errorCode: "unknown" });
+  // A broadcast fails only when no target took the message.
+  const refused = { ok: false, threadId: "t1", code: "thread_not_found", message: "gone" };
+  expect(toolOutcome({ structuredContent: { results: [refused, refused] } })).toEqual({
+    outcome: "error",
+    errorCode: "thread_not_found",
+  });
+  expect(
+    toolOutcome({ structuredContent: { results: [refused, { ok: true, threadId: "t2" }] } }),
+  ).toEqual({ outcome: "ok" });
   // The handler's code is more exact than the tag an image tool's result is built with.
   expect(
     toolOutcome(
