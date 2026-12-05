@@ -4541,6 +4541,7 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
         readonly turnRunning?: boolean;
         readonly legacy?: boolean;
         readonly steerUnsent?: boolean;
+        readonly steerReadByProvider?: boolean;
       } = {},
     ) =>
       Effect.gen(function* () {
@@ -4614,7 +4615,13 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
             status,
             title: null,
             startedAt: now,
-            completedAt: status === "pending" ? null : now,
+            // The adapter re-completes a steer the provider read, after the item was created.
+            completedAt:
+              status === "pending"
+                ? null
+                : options.steerReadByProvider === true
+                  ? DateTime.add(now, { seconds: 1 })
+                  : now,
             updatedAt: now,
             type: "user_message" as const,
             createdBy: "agent" as const,
@@ -4726,12 +4733,17 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
     );
 
     // No child event follows the steer effect settling, so settlement waits on the effect.
-    const settleUnsentSteer = (name: string, steerOutcome: "sent" | "cancelled") =>
+    const settleUnsentSteer = (
+      name: string,
+      steerOutcome: "sent" | "cancelled",
+      readByProvider = false,
+    ) =>
       Effect.gen(function* () {
         const outbox = yield* EffectOutbox.EffectOutboxV2;
         const sink = yield* EventSink.EventSinkV2;
         const { task, followup, child } = yield* steerFollowup(name, "read", {
           steerUnsent: true,
+          steerReadByProvider: readByProvider,
         });
         assert.equal(task?.result, null);
 
@@ -4792,6 +4804,14 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
         const task = yield* settleUnsentSteer("followup-steer-never-sent", "cancelled");
         assert.equal(task?.status, "cancelled");
         assert.notInclude(task?.result ?? "", "Delivered");
+      }),
+    );
+
+    it.effect("keeps a steer the provider read delivered when a restart cancels its effect", () =>
+      Effect.gen(function* () {
+        const task = yield* settleUnsentSteer("followup-steer-read-restart", "cancelled", true);
+        assert.equal(task?.status, "completed");
+        assert.include(task?.result ?? "", "Delivered into the child's running turn");
       }),
     );
 
