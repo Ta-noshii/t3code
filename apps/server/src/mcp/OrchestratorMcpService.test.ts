@@ -186,7 +186,8 @@ describe("OrchestratorMcpService", () => {
         assert.equal(status.status, "running");
         assert.equal(status.workState, "working");
         assert.isNull(status.summary);
-        assert.notEqual(status.latestTerminalRunId, RunId.make("run:mcp-steer-queued"));
+        // The turn it joined is still a real result once it ends.
+        assert.equal(status.latestTerminalRunId, turnStatus === "completed" ? turnRunId : null);
         assert.notEqual(status.latestTerminalStatus, "cancelled");
       }),
   );

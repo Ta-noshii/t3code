@@ -2102,13 +2102,12 @@ const make = Effect.gen(function* () {
       task.result === null &&
       childRun?.status === "cancelled" &&
       childRun.steeredInto !== undefined;
-    const latestTerminalRun = latestTerminalResultRun(
+    // The steered run never started, so leaving it out as the task's own run drops it.
+    const terminalRun = latestTerminalResultRun(
       childControls,
-      childRun,
+      steerUnsettled ? undefined : childRun,
       heldForRestart ? taskResultRun : undefined,
     );
-    const terminalRun =
-      steerUnsettled && latestTerminalRun?.id === childRun?.id ? undefined : latestTerminalRun;
     // Only the task's own result looks back for its report, and only among its own runs.
     const reportRuns =
       task.result === null && taskResultRun !== undefined

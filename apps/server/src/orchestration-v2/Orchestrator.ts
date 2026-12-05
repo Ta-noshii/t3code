@@ -17321,15 +17321,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             // effect settling, so settlement runs again once it has.
             if (!steerSettlementWaits.has(effect.id)) {
               steerSettlementWaits.add(effect.id);
-              yield* effectOutbox.awaitSettled(effect.id).pipe(
-                Effect.ignore,
-                Effect.andThen(Effect.suspend(() => resettleSteeredTask(childThreadId))),
-                Effect.ensuring(Effect.sync(() => steerSettlementWaits.delete(effect.id))),
-                Effect.forkDetach,
-              );
+              yield* effectOutbox
+                .awaitSettled(effect.id)
+                .pipe(
+                  Effect.retry({ schedule: parentTaskSyncRetry }),
+                  Effect.ignore,
+                  Effect.ensuring(Effect.sync(() => steerSettlementWaits.delete(effect.id))),
+                  Effect.andThen(Effect.suspend(() => resettleSteeredTask(childThreadId))),
+                  Effect.forkDetach,
+                );
             }
             return;
           }
+          // The steer item is marked completed when the steer is queued, so a steer that failed
+          // or was cancelled before the provider took it was never read.
+          const steerSent = effect === undefined || effect.status === "succeeded";
           const { turnItems } = yield* projectionStore.getThreadRecords(
             childThreadId,
             ["turnItems"],
@@ -17340,7 +17346,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           );
           // Unread when its turn ended: the requeue moves it to a run of its own.
           if (steer?.status === "pending") return;
-          if (steer?.status === "completed") {
+          if (steer?.status === "completed" && steerSent) {
             steeredIntoRunId = steeredInto.runId;
             outcome = terminalStatus = "completed";
           }

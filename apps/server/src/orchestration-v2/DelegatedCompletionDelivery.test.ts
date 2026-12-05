@@ -4725,35 +4725,73 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
       }),
     );
 
-    it.effect("settles a steered follow-up once a steer still unsent at turn end goes out", () =>
+    // No child event follows the steer effect settling, so settlement waits on the effect.
+    const settleUnsentSteer = (name: string, steerOutcome: "sent" | "cancelled") =>
       Effect.gen(function* () {
         const outbox = yield* EffectOutbox.EffectOutboxV2;
         const sink = yield* EventSink.EventSinkV2;
-        const { task, followup, child } = yield* steerFollowup("followup-steer-unsent", "read", {
+        const { task, followup, child } = yield* steerFollowup(name, "read", {
           steerUnsent: true,
         });
         assert.equal(task?.result, null);
 
-        // No child event follows the steer effect settling.
         const afterSequence = yield* sink.latestSequence();
-        const settled = yield* outbox.cancelUnsettled({
-          threadId: child.childThreadId,
-          effectTypes: ["provider-turn.steer"],
-          reason: "test settles the steer",
-        });
-        assert.lengthOf(settled, 1);
-        yield* outbox.signalCancellations(settled);
+        if (steerOutcome === "sent") {
+          // Effects run in order per thread, and earlier cases share the outbox: this child's
+          // earlier effects finish first, other threads' are pushed back unrun.
+          const steerId = `effect:${name}-steer`;
+          for (let attempt = 0; attempt < 50; attempt++) {
+            const claimed = Option.getOrThrow(
+              yield* outbox.claimNext({ workerId: "steer-worker" }),
+            );
+            if (claimed.id === steerId) break;
+            if (claimed.threadId === child.childThreadId) {
+              yield* outbox.succeed({ effectId: claimed.id, workerId: "steer-worker" });
+            } else {
+              yield* outbox.retry({
+                effectId: claimed.id,
+                workerId: "steer-worker",
+                error: "not this case's effect",
+                delayMs: 3_600_000,
+              });
+            }
+          }
+          assert.isTrue(yield* outbox.succeed({ effectId: steerId, workerId: "steer-worker" }));
+        } else {
+          const cancelled = yield* outbox.cancelUnsettled({
+            threadId: child.childThreadId,
+            effectTypes: ["provider-turn.steer"],
+            reason: "The turn ended first.",
+          });
+          assert.lengthOf(cancelled, 1);
+          yield* outbox.signalCancellations(cancelled);
+        }
         yield* sink.stream({ afterSequence, eventType: "subagent.updated" }).pipe(
           Stream.filter(
             (stored) =>
-              stored.event.type === "subagent.updated" && stored.event.payload.id === task?.id,
+              stored.event.type === "subagent.updated" &&
+              stored.event.payload.id === task?.id &&
+              stored.event.payload.result !== null,
           ),
           Stream.take(1),
           Stream.runDrain,
         );
-        const settledTask = yield* followup();
-        assert.equal(settledTask?.status, "completed");
-        assert.include(settledTask?.result ?? "", "Delivered into the child's running turn");
+        return yield* followup();
+      });
+
+    it.effect("settles a follow-up as delivered once a steer unsent at turn end goes out", () =>
+      Effect.gen(function* () {
+        const task = yield* settleUnsentSteer("followup-steer-sent-late", "sent");
+        assert.equal(task?.status, "completed");
+        assert.include(task?.result ?? "", "Delivered into the child's running turn");
+      }),
+    );
+
+    it.effect("keeps a follow-up whose steer never went out cancelled", () =>
+      Effect.gen(function* () {
+        const task = yield* settleUnsentSteer("followup-steer-never-sent", "cancelled");
+        assert.equal(task?.status, "cancelled");
+        assert.notInclude(task?.result ?? "", "Delivered");
       }),
     );
 
