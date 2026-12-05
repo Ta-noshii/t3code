@@ -182,6 +182,11 @@ const subagentNeedsReply = (thread: OrchestrationV2ThreadShell) =>
   (thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom !== undefined) &&
   !isProviderNativeSubagentThread(thread);
 
+/** What a subagent, local or in a linked environment, asks past its coordinator. */
+const childRequest = (thread: OrchestrationV2ThreadShell): RolledUpRequest | null =>
+  rolledUpRequest(thread, subagentRequest(thread)) ??
+  (subagentNeedsReply(thread) ? "user_only_input" : null);
+
 const asksParent = (thread: OrchestrationV2ThreadShell) =>
   subagentRequest(thread) !== null ||
   sideChatRequest(thread) !== null ||
@@ -227,9 +232,7 @@ function pendingSubagentRequestsByThread(
       continue;
     }
     if (child.lineage.relationshipToParent !== "subagent") continue;
-    const request =
-      rolledUpRequest(child, subagentRequest(child)) ??
-      (subagentNeedsReply(child) ? "user_only_input" : null);
+    const request = childRequest(child);
     if (request !== null) flag(parentId, request, new Set([child.id]));
   }
   for (const task of delegated) flag(task.parentThreadId, task.request, new Set());
@@ -500,7 +503,7 @@ export function createEnvironmentThreadShellAtoms(input: {
       const next = new Map(flags);
       for (const [environmentId, tasks] of tasksByDelegator) {
         const delegated = tasks.flatMap(({ runsIn, thread, parentThreadId }) => {
-          const own = rolledUpRequest(thread, subagentRequest(thread));
+          const own = childRequest(thread);
           const nested = requestsOf(runsIn).get(thread.id);
           const request = own === "approval" ? own : (nested ?? own);
           return request === null ? [] : [{ parentThreadId, request }];

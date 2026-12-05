@@ -595,6 +595,32 @@ describe("v2 thread shell lists", () => {
     registry.dispose();
   });
 
+  it("flags the root when a task in a linked environment ends asking for a reply", () => {
+    const { registry, threads, snapshotAtom } = makeHarness([environmentId, remoteEnvironmentId]);
+    const root = v2ThreadShell;
+    const task = {
+      ...v2ThreadShell,
+      id: ThreadId.make("remote-asking-task"),
+      creationSource: "mcp" as const,
+      delegatedFrom: { environmentId, threadId: root.id, title: root.title },
+      needsReply: { note: "Which region?", requestedAt: "2026-12-05T10:00:00.000Z" },
+    };
+    registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: [root] });
+    registry.set(snapshotAtom(remoteEnvironmentId), { ...v2ShellSnapshot, threads: [task] });
+    const rootRef = { environmentId, threadId: root.id };
+    const dispose = registry.mount(threads.threadShellAtom(rootRef));
+    expect(registry.get(threads.threadShellAtom(rootRef))?.pendingSubagentRequest).toBe(
+      "user_input",
+    );
+    registry.set(snapshotAtom(remoteEnvironmentId), {
+      ...v2ShellSnapshot,
+      threads: [{ ...task, needsReply: null }],
+    });
+    expect(registry.get(threads.threadShellAtom(rootRef))?.pendingSubagentRequest).toBeNull();
+    dispose();
+    registry.dispose();
+  });
+
   it("brings an approval up a chain of tasks across three environments to its root", () => {
     const thirdEnvironmentId = EnvironmentId.make("third-environment-v2");
     const { registry, threads, snapshotAtom } = makeHarness([
