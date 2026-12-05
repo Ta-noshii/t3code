@@ -1,4 +1,4 @@
-import type { ContextMenuItem } from "@t3tools/contracts";
+import type { ContextMenuItem, ThreadCompaction } from "@t3tools/contracts";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { msg } from "gt-react";
 
@@ -17,6 +17,8 @@ export type ThreadActionMenuId =
   | "auto-settle"
   | "auto-settle:enabled"
   | "auto-settle:disabled"
+  | "compaction"
+  | `compaction:${ThreadCompaction | "default"}`
   | "snooze"
   | `snooze:${string}`
   | "unsnooze"
@@ -110,6 +112,8 @@ export interface ThreadActionMenuState {
   readonly isPinned: boolean;
   readonly isSettled: boolean;
   readonly autoSettleEnabled: boolean;
+  /** The thread's own compaction timing; undefined follows the instance setting. */
+  readonly compaction?: ThreadCompaction | undefined;
   readonly isSnoozed: boolean;
   readonly canSnoozeNow: boolean;
   readonly isRegeneratingTitle: boolean;
@@ -120,6 +124,7 @@ export interface ThreadActionMenuState {
   readonly supports: {
     readonly settlement: boolean;
     readonly autoSettleOptOut: boolean;
+    readonly compaction?: boolean;
     readonly snooze: boolean;
     readonly pinning: boolean;
     readonly titleRegeneration: boolean;
@@ -312,6 +317,37 @@ export function buildThreadActionMenuItems(
                 id: "auto-settle:disabled" as const,
                 label: resolve(msg({ context: "auto-settle never" })`Never`),
                 checked: !state.autoSettleEnabled,
+              },
+            ],
+          },
+        ]
+      : []),
+    ...(state.supports.compaction === true
+      ? [
+          {
+            id: "compaction" as const,
+            label: resolve(msg("Compaction")),
+            icon: "shrink",
+            children: [
+              {
+                id: "compaction:default" as const,
+                label: resolve(msg("Follow settings")),
+                checked: state.compaction === undefined,
+              },
+              {
+                id: "compaction:betweenTurns" as const,
+                label: resolve(msg("Between turns")),
+                checked: state.compaction === "betweenTurns",
+              },
+              {
+                id: "compaction:claude" as const,
+                label: resolve(msg("When Claude decides")),
+                checked: state.compaction === "claude",
+              },
+              {
+                id: "compaction:whenFull" as const,
+                label: resolve(msg("Only when full")),
+                checked: state.compaction === "whenFull",
               },
             ],
           },

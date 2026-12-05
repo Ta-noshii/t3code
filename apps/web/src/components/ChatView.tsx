@@ -2938,6 +2938,7 @@ export default function ChatView(props: ChatViewProps) {
     activeContextWindow &&
     pendingHandoff === null &&
     !freshSessionPending &&
+    serverThreadShell?.compaction !== "whenFull" &&
     resolveIdleCompaction(
       settings,
       activeProviderInstanceId ?? ProviderInstanceId.make("claudeAgent"),

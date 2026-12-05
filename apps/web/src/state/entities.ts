@@ -413,6 +413,20 @@ export function readEnvironmentSupportsAutoSettleOptOut(environmentId: Environme
   );
 }
 
+/** Compaction timing applies to Claude threads on a server that takes the command. */
+export function readEnvironmentSupportsThreadCompaction(
+  environmentId: EnvironmentId,
+  providerInstanceId: string,
+): boolean {
+  const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId);
+  return (
+    config?.environment.capabilities.threadCompaction === true &&
+    config.providers.some(
+      (provider) => provider.instanceId === providerInstanceId && provider.driver === "claudeAgent",
+    )
+  );
+}
+
 export function readEnvironmentThreadRefs(
   environmentId: EnvironmentId,
 ): ReadonlyArray<ScopedThreadRef> {

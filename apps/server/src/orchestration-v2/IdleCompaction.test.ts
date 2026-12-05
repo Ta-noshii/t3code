@@ -27,7 +27,11 @@ import * as IdleCompactionService from "./IdleCompactionService.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
-import { idleCompactionWindow, type IdleCompactionRecords } from "./IdleCompaction.ts";
+import {
+  betweenTurnsCompactionRun,
+  idleCompactionWindow,
+  type IdleCompactionRecords,
+} from "./IdleCompaction.ts";
 
 const NOW_MS = Date.parse("2026-10-19T12:00:00.000Z");
 const MINUTE_MS = 60_000;
@@ -39,7 +43,12 @@ const providerThreadId = ProviderThreadId.make("provider-thread");
 const modelSelection = { instanceId, model: "claude-opus-5-5" };
 
 function records(
-  usage: { readonly usedTokens?: number; readonly cacheExpiresInMs?: number } = {},
+  usage: {
+    readonly usedTokens?: number;
+    readonly cacheExpiresInMs?: number;
+    readonly maxTokens?: number;
+    readonly autoCompactThreshold?: number;
+  } = {},
 ): { -readonly [Key in keyof IdleCompactionRecords]: IdleCompactionRecords[Key] } {
   const messageId = MessageId.make("message-1");
   const nodeId = NodeId.make("root-node");
@@ -135,6 +144,10 @@ function records(
         completedAt: at(),
         tokenUsage: {
           usedTokens: usage.usedTokens ?? 250_000,
+          ...(usage.maxTokens === undefined ? {} : { maxTokens: usage.maxTokens }),
+          ...(usage.autoCompactThreshold === undefined
+            ? {}
+            : { autoCompactThreshold: usage.autoCompactThreshold }),
           ...(usage.cacheExpiresInMs === undefined
             ? {}
             : { promptCacheExpiresAt: DateTime.formatIso(at(usage.cacheExpiresInMs)) }),
@@ -221,6 +234,33 @@ describe("idleCompactionWindow", () => {
       },
     ];
     expect(idleCompactionWindow(delegating, NOW_MS)?.runId).toBe(runId);
+  });
+});
+
+describe("betweenTurnsCompactionRun", () => {
+  it("compacts once the context passes 80% of Claude's own threshold", () => {
+    // 1M window: Claude compacts at 967,000, so between turns starts at 773,600.
+    expect(
+      betweenTurnsCompactionRun(records({ usedTokens: 773_599, maxTokens: 1_000_000 }), NOW_MS),
+    ).toBeNull();
+    expect(
+      betweenTurnsCompactionRun(records({ usedTokens: 773_600, maxTokens: 1_000_000 }), NOW_MS),
+    ).toBe(runId);
+    // A configured window lowers Claude's threshold, and between turns follows it.
+    expect(
+      betweenTurnsCompactionRun(
+        records({ usedTokens: 214_000, maxTokens: 1_000_000, autoCompactThreshold: 267_000 }),
+        NOW_MS,
+      ),
+    ).toBe(runId);
+    // Without a known window there is nothing to measure against.
+    expect(betweenTurnsCompactionRun(records({ usedTokens: 900_000 }), NOW_MS)).toBeNull();
+  });
+
+  it("skips a run the idle rules would skip", () => {
+    const compacted = records({ usedTokens: 900_000, maxTokens: 1_000_000 });
+    compacted.messages = [{ ...compacted.messages[0]!, text: "/compact" }];
+    expect(betweenTurnsCompactionRun(compacted, NOW_MS)).toBeNull();
   });
 });
 
@@ -443,6 +483,107 @@ describe("IdleCompactionService", () => {
         yield* TestClock.adjust(9 * MINUTE_MS);
       }).pipe(Effect.provide(dependencies));
       expect(dispatched).toEqual(["server:idle-compact:idle-thread:run-2"]);
+    }),
+  );
+
+  it.effect.each([
+    {
+      name: "between turns compacts right away",
+      compaction: "betweenTurns",
+      idle: "off",
+      expected: ["server:turn-compact:idle-thread:run-1"],
+    },
+    {
+      name: "the instance timing applies without a thread choice",
+      instanceTiming: "betweenTurns",
+      idle: "off",
+      expected: ["server:turn-compact:idle-thread:run-1"],
+    },
+    {
+      name: "only when full never compacts, idle or not",
+      compaction: "whenFull",
+      idle: "beforeCacheExpires",
+      expected: [],
+    },
+  ] as const)("$name", (test) =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+      const base = records({
+        usedTokens: 900_000,
+        maxTokens: 1_000_000,
+        cacheExpiresInMs: 2 * MINUTE_MS,
+      });
+      const data: OrchestrationV2ThreadProjection = {
+        ...base,
+        thread: {
+          ...base.thread,
+          ...("compaction" in test ? { compaction: test.compaction } : {}),
+        },
+        attempts: [],
+        nodes: [],
+        subagents: [],
+        providerSessions: [],
+        plans: [],
+        checkpointScopes: [],
+        checkpoints: [],
+        contextHandoffs: [],
+        visibleTurnItems: [],
+        updatedAt: at(),
+      };
+      const dispatched: Array<string> = [];
+      const done = yield* Deferred.make<void>();
+      const tracer = Tracer.make({
+        span(options) {
+          const span = new Tracer.NativeSpan(options);
+          const end = span.end.bind(span);
+          span.end = (...args) => {
+            end(...args);
+            if (span.name === "IdleCompactionService.compactWhenDue")
+              Deferred.doneUnsafe(done, Effect.void);
+          };
+          return span;
+        },
+      });
+      const dependencies = Layer.mergeAll(
+        Layer.mock(Orchestrator.OrchestratorV2)({
+          streamDomainEvents: Stream.make({
+            id: EventId.make("turn-completed"),
+            type: "run.updated",
+            threadId,
+            runId,
+            occurredAt: at(),
+            payload: data.runs[0]!,
+          }),
+          dispatch: (command) =>
+            Effect.sync(() => {
+              dispatched.push(command.commandId);
+              return { sequence: 1, storedEvents: [] };
+            }),
+        }),
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getThread: () => Effect.succeed(data.thread),
+          getThreadRecords: () => Effect.succeed(data),
+        }),
+        Layer.mock(ServerSettings.ServerSettingsService)({
+          getSettings: Effect.succeed({
+            ...DEFAULT_SERVER_SETTINGS,
+            idleCompaction: test.idle,
+            providerInstances: {
+              [instanceId]: {
+                driver: ProviderDriverKind.make("claudeAgent"),
+                enabled: true,
+                config: "instanceTiming" in test ? { compactionTiming: test.instanceTiming } : {},
+              },
+            },
+          }),
+        }),
+      );
+      yield* Effect.gen(function* () {
+        const service = yield* IdleCompactionService.make;
+        yield* service.start();
+        yield* Deferred.await(done);
+      }).pipe(Effect.provide(dependencies), Effect.withTracer(tracer));
+      expect(dispatched).toEqual(test.expected);
     }),
   );
 });

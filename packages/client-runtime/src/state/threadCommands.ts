@@ -61,6 +61,7 @@ import {
   reorderPinnedThread,
   reorderActiveThread,
   setThreadAutoSettle,
+  setThreadCompaction,
   settleThread,
   clearThreadProgress,
   snoozeThread,
@@ -356,6 +357,12 @@ export function createThreadEnvironmentAtoms<R, E>(
     setAutoSettle: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:set-auto-settle",
       execute: withShellReceipt(setThreadAutoSettle),
+      scheduler,
+      concurrency,
+    }),
+    setCompaction: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:set-compaction",
+      execute: withShellReceipt(setThreadCompaction),
       scheduler,
       concurrency,
     }),
@@ -711,6 +718,10 @@ export function createThreadEnvironmentAtoms<R, E>(
       ...thread,
       autoSettleDisabledAt: input.enabled ? null : (thread.autoSettleDisabledAt ?? now),
     })),
+    setCompaction: optimistic.wrap(commands.setCompaction, (thread, input) => {
+      const { compaction: _previous, ...rest } = thread;
+      return input.compaction === null ? rest : { ...rest, compaction: input.compaction };
+    }),
     pin: optimistic.wrap(commands.pin, (thread, input, now) => ({
       ...thread,
       pinnedAt: thread.pinnedAt ?? now,

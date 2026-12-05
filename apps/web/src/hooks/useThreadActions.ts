@@ -14,6 +14,7 @@ import {
   EnvironmentAuthorizationError,
   EnvironmentId,
   type ScopedThreadRef,
+  type ThreadCompaction,
   ThreadId,
   sessionGrantsScope,
 } from "@t3tools/contracts";
@@ -327,6 +328,9 @@ export function useThreadActions() {
     reportFailure: false,
   });
   const setThreadAutoSettleMutation = useOrchestrationCommand(threadEnvironment.setAutoSettle, {
+    reportFailure: false,
+  });
+  const setThreadCompactionMutation = useOrchestrationCommand(threadEnvironment.setCompaction, {
     reportFailure: false,
   });
   const reorderPinnedThreadMutation = useOrchestrationCommand(threadEnvironment.reorderPin, {
@@ -781,6 +785,13 @@ export function useThreadActions() {
     });
   };
 
+  // The menu offers this only where the server takes it.
+  const setThreadCompaction = (target: ScopedThreadRef, compaction: ThreadCompaction | null) =>
+    setThreadCompactionMutation({
+      environmentId: target.environmentId,
+      input: { threadId: target.threadId, compaction },
+    });
+
   const sendPin = async (target: ScopedThreadRef, opts: { orderKey?: string | null } = {}) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
@@ -1077,6 +1088,7 @@ export function useThreadActions() {
     reorderActiveThread,
     markThreadUnread,
     setThreadAutoSettle,
+    setThreadCompaction,
     turnThreadIntoProject: (target: ScopedThreadRef) =>
       createProjectFromThread({
         environmentId: target.environmentId,

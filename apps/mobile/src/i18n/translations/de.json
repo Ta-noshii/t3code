@@ -12986,5 +12986,11 @@
   "729aee320c60dae6": "Alle ausblenden",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "578106867b3a4868": "Komprimierung konnte nicht aktualisiert werden",
+  "d2e1cac036e555ef": "Die Komprimierungseinstellung des Threads konnte nicht geändert werden.",
+  "5ace9bd7e9aa8db5": "Komprimierung",
+  "2a3621c27a6755b7": "Zwischen Durchgängen",
+  "1e5217f3d7cd4a72": "Wenn Claude entscheidet",
+  "7cd727c187e21e68": "Nur wenn voll"
 }

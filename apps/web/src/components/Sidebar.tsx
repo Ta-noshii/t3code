@@ -61,6 +61,7 @@ import {
   type ContextMenuSource,
   ProjectId,
   type ScopedThreadRef,
+  type ThreadCompaction,
   type ThreadId,
 } from "@t3tools/contracts";
 import {
@@ -151,6 +152,7 @@ import {
   usePrimaryEnvironmentId,
 } from "../state/environments";
 import {
+  readEnvironmentSupportsThreadCompaction,
   readThreadShell,
   useAllEnvironmentProjectSnapshotsReady,
   useDelegatedUnderParent,
@@ -1016,6 +1018,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     unpinThread,
     confirmAndUnpinThread,
     setThreadAutoSettle,
+    setThreadCompaction,
     turnThreadIntoProject,
     reorderPinnedThread,
     reorderActiveThread,
@@ -2875,6 +2878,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               isPinned,
               isSettled,
               autoSettleEnabled: thread.autoSettleDisabledAt == null,
+              compaction: thread.compaction,
               isSnoozed,
               canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
               isRegeneratingTitle,
@@ -2895,6 +2899,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               supports: {
                 settlement: configLoaded,
                 autoSettleOptOut: supportsAutoSettleOptOut,
+                compaction: readEnvironmentSupportsThreadCompaction(
+                  threadRef.environmentId,
+                  thread.providerInstanceId,
+                ),
                 snooze: configLoaded,
                 pinning: configLoaded,
                 titleRegeneration: configLoaded,
@@ -2992,6 +3000,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 stackedThreadToast({
                   type: "error",
                   title: gt`Could not turn thread into a project`,
+                  description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
+                }),
+              );
+            }
+            return;
+          }
+          case "compaction:default":
+          case "compaction:betweenTurns":
+          case "compaction:claude":
+          case "compaction:whenFull": {
+            const choice = clicked.value.slice("compaction:".length);
+            const result = await setThreadCompaction(
+              threadRef,
+              choice === "default" ? null : (choice as ThreadCompaction),
+            );
+            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+              const error = squashAtomCommandFailure(result);
+              toastManager.add(
+                stackedThreadToast({
+                  type: "error",
+                  title: gt`Failed to update compaction`,
                   description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
                 }),
               );

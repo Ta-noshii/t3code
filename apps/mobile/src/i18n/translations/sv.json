@@ -12824,5 +12824,11 @@
   "729aee320c60dae6": "Dölj alla",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+  "578106867b3a4868": "Kunde inte uppdatera komprimeringen",
+  "d2e1cac036e555ef": "Trådens komprimeringsinställning kunde inte ändras.",
+  "5ace9bd7e9aa8db5": "Komprimering",
+  "2a3621c27a6755b7": "Mellan omgångar",
+  "1e5217f3d7cd4a72": "När Claude bestämmer",
+  "7cd727c187e21e68": "Bara när det är fullt"
 }

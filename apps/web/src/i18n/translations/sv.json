@@ -22495,5 +22495,12 @@
         "other": [["count"], " till väntar utanför det här filtret."]
       }
     ]
-  ]
+  ],
+  "46b22e525ded0dd9": "Det gick inte att uppdatera komprimeringen",
+  "5ace9bd7e9aa8db5": "Komprimering",
+  "2a3621c27a6755b7": "Mellan omgångar",
+  "1e5217f3d7cd4a72": "När Claude bestämmer",
+  "7cd727c187e21e68": "Bara när det är fullt",
+  "78984c6bcee98604": "Komprimera under arbetet",
+  "a32c010bb2ff8705": "”När Claude bestämmer” komprimerar mitt i en omgång när kontexten fylls. ”Mellan omgångar” komprimerar direkt efter en omgång när kontexten närmar sig den punkten, och Claude komprimerar mitt i en omgång bara om en enda omgång fyller den. Trådar kan välja sitt eget."
 }

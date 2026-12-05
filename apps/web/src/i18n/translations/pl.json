@@ -24262,5 +24262,12 @@
         "other": [["count"], " kolejnych czeka poza tym filtrem."]
       }
     ]
-  ]
+  ],
+  "46b22e525ded0dd9": "Nie udało się zaktualizować kompaktowania",
+  "5ace9bd7e9aa8db5": "Kompaktowanie",
+  "2a3621c27a6755b7": "Między turami",
+  "1e5217f3d7cd4a72": "Gdy Claude zdecyduje",
+  "7cd727c187e21e68": "Tylko gdy pełny",
+  "78984c6bcee98604": "Kompaktuj podczas pracy",
+  "a32c010bb2ff8705": "„Gdy Claude zdecyduje” kompaktuje w trakcie tury, gdy kontekst się zapełnia. „Między turami” kompaktuje zaraz po turze, gdy kontekst zbliża się do tego punktu, a Claude kompaktuje w trakcie tury tylko wtedy, gdy zapełni go jedna tura. Wątki mogą wybrać własne ustawienie."
 }

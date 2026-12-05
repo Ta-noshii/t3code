@@ -22344,5 +22344,12 @@
         "other": [["count"], " more wait outside this filter."]
       }
     ]
-  ]
+  ],
+  "46b22e525ded0dd9": "Failed to update compaction",
+  "5ace9bd7e9aa8db5": "Compaction",
+  "2a3621c27a6755b7": "Between turns",
+  "1e5217f3d7cd4a72": "When Claude decides",
+  "7cd727c187e21e68": "Only when full",
+  "78984c6bcee98604": "Compact during work",
+  "a32c010bb2ff8705": "When Claude decides compacts mid-turn as it fills. Between turns compacts right after a turn once the context nears that point, and Claude compacts mid-turn only when one turn fills it. Threads can choose their own."
 }

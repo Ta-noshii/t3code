@@ -25,6 +25,7 @@ import {
   type ProviderInteractionMode,
   type ProviderUserInputAnswers,
   type RunId,
+  type ThreadCompaction,
   type RuntimeMode,
   type RuntimeRequestId,
   type ThreadId,
@@ -680,6 +681,20 @@ export const setThreadAutoSettle = Effect.fn("EnvironmentCommands.setThreadAutoS
     commandId: yield* allocateCommandId(input),
     threadId: input.threadId,
     enabled: input.enabled,
+  });
+});
+
+export interface SetThreadCompactionInput extends ThreadCommandInput {
+  readonly compaction: ThreadCompaction | null;
+}
+export const setThreadCompaction = Effect.fn("EnvironmentCommands.setThreadCompaction")(function* (
+  input: SetThreadCompactionInput,
+) {
+  return yield* dispatch({
+    type: "thread.compaction.set",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    compaction: input.compaction,
   });
 });
 

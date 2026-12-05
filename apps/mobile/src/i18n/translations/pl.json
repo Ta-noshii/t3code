@@ -13988,5 +13988,11 @@
   "729aee320c60dae6": "Ukryj wszystko",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Wywołania narzędzi na czacie",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
+  "578106867b3a4868": "Nie można zaktualizować kompaktowania",
+  "d2e1cac036e555ef": "Nie udało się zmienić ustawienia kompaktowania wątku.",
+  "5ace9bd7e9aa8db5": "Kompaktowanie",
+  "2a3621c27a6755b7": "Między turami",
+  "1e5217f3d7cd4a72": "Gdy Claude zdecyduje",
+  "7cd727c187e21e68": "Tylko gdy pełny"
 }

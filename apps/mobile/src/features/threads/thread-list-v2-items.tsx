@@ -1,3 +1,5 @@
+import * as Cause from "effect/Cause";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
@@ -11,6 +13,7 @@ import {
 import { RowPressable } from "../../components/ui/RowPressable";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { environmentServerConfigsAtom } from "../../state/server";
 import { threadArrangementOpenAtom } from "../../state/thread-order";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -25,7 +28,11 @@ import {
   formatWorkingDurationLabel,
   resolveThreadWorkingStartedAt,
 } from "@t3tools/client-runtime/state/models";
-import { type EnvironmentId, type EnvironmentMachineKind } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  type EnvironmentMachineKind,
+  type ThreadCompaction,
+} from "@t3tools/contracts";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
@@ -1120,6 +1127,29 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     (enabled: boolean) => onSetThreadAutoSettle(thread, enabled),
     [onSetThreadAutoSettle, thread],
   );
+  const setCompaction = useAtomCommand(threadEnvironment.setCompaction, { reportFailure: false });
+  const handleSetCompaction = useCallback(
+    (event: string) => {
+      const choice = event.slice("compaction:".length);
+      void setCompaction({
+        environmentId: thread.environmentId,
+        input: {
+          threadId: thread.id,
+          compaction: choice === "default" ? null : (choice as ThreadCompaction),
+        },
+      }).then((result) => {
+        if (result._tag === "Failure") {
+          const error = Cause.squash(result.cause);
+          Dialog.alert(
+            m(msg("Could not update compaction")),
+            (error instanceof Error ? errorDisplayMessage(error, m) : null) ??
+              m(msg("The thread's compaction setting could not be changed.")),
+          );
+        }
+      });
+    },
+    [m, setCompaction, thread.environmentId, thread.id],
+  );
   const handleMoveUp = useCallback(() => onMoveThread?.(thread, "up"), [onMoveThread, thread]);
   const handleMoveDown = useCallback(() => onMoveThread?.(thread, "down"), [onMoveThread, thread]);
   const handleArchive = useCallback(() => onArchiveThread(thread), [onArchiveThread, thread]);
@@ -1199,7 +1229,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         : [],
     [gt, props.pinningSupported, thread.pinnedAt],
   );
-  const autoSettleMenuItems = useMemo<MenuAction[]>(
+  const autoSettleOnlyMenuItems = useMemo<MenuAction[]>(
     () =>
       props.autoSettleOptOutSupported
         ? [
@@ -1223,6 +1253,34 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           ]
         : [],
     [gt, props.autoSettleOptOutSupported, thread.autoSettleDisabledAt],
+  );
+  const compactionSupported =
+    props.providerInstance?.driverKind === "claudeAgent" &&
+    appAtomRegistry.get(environmentServerConfigsAtom).get(thread.environmentId)?.environment
+      .capabilities.threadCompaction === true;
+  const autoSettleMenuItems = useMemo<MenuAction[]>(
+    () => [
+      ...autoSettleOnlyMenuItems,
+      ...(compactionSupported
+        ? [
+            {
+              id: "compaction",
+              title: gt`Compaction`,
+              image: "arrow.down.right.and.arrow.up.left",
+              subactions: [
+                { id: "compaction:default", title: gt`Follow settings`, value: undefined },
+                { id: "compaction:betweenTurns", title: gt`Between turns`, value: "betweenTurns" },
+                { id: "compaction:claude", title: gt`When Claude decides`, value: "claude" },
+                { id: "compaction:whenFull", title: gt`Only when full`, value: "whenFull" },
+              ].map(({ value, ...action }) => ({
+                ...action,
+                state: thread.compaction === value ? ("on" as const) : ("off" as const),
+              })),
+            } satisfies MenuAction,
+          ]
+        : []),
+    ],
+    [autoSettleOnlyMenuItems, compactionSupported, gt, thread.compaction],
   );
   const canTurnIntoProject = canTurnThreadIntoProject(thread);
   const titleMenuItems = useMemo<MenuAction[]>(
@@ -1410,6 +1468,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       if (nativeEvent.event === "unpin") handleUnpin();
       if (nativeEvent.event === "auto-settle:enabled") handleSetAutoSettle(true);
       if (nativeEvent.event === "auto-settle:disabled") handleSetAutoSettle(false);
+      if (nativeEvent.event.startsWith("compaction:")) handleSetCompaction(nativeEvent.event);
       if (nativeEvent.event === "arrange") appAtomRegistry.set(threadArrangementOpenAtom, true);
       if (nativeEvent.event === "move-up") handleMoveUp();
       if (nativeEvent.event === "move-down") handleMoveDown();
@@ -1492,6 +1551,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       handleSettle,
       handleSnooze,
       handleSetAutoSettle,
+      handleSetCompaction,
       handleUnpin,
       handleUnsettle,
       handleUnsnooze,

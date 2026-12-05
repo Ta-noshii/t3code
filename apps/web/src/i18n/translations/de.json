@@ -22707,5 +22707,12 @@
         "other": [["count"], " weitere warten außerhalb dieses Filters."]
       }
     ]
-  ]
+  ],
+  "46b22e525ded0dd9": "Komprimierung konnte nicht aktualisiert werden",
+  "5ace9bd7e9aa8db5": "Komprimierung",
+  "2a3621c27a6755b7": "Zwischen Durchgängen",
+  "1e5217f3d7cd4a72": "Wenn Claude entscheidet",
+  "7cd727c187e21e68": "Nur wenn voll",
+  "78984c6bcee98604": "Während der Arbeit komprimieren",
+  "a32c010bb2ff8705": "„Wenn Claude entscheidet“ komprimiert mitten im Durchgang, sobald der Kontext voll wird. „Zwischen Durchgängen“ komprimiert direkt nach einem Durchgang, wenn sich der Kontext diesem Punkt nähert; Claude komprimiert dann nur noch mitten im Durchgang, wenn ein einzelner Durchgang ihn füllt. Threads können eine eigene Wahl treffen."
 }

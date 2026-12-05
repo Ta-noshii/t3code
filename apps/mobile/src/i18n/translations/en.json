@@ -12737,5 +12737,11 @@
   "729aee320c60dae6": "Hide all",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "578106867b3a4868": "Could not update compaction",
+  "d2e1cac036e555ef": "The thread's compaction setting could not be changed.",
+  "5ace9bd7e9aa8db5": "Compaction",
+  "2a3621c27a6755b7": "Between turns",
+  "1e5217f3d7cd4a72": "When Claude decides",
+  "7cd727c187e21e68": "Only when full"
 }

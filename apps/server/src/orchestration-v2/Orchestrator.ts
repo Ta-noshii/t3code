@@ -712,6 +712,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.snooze":
     case "thread.unsnooze":
     case "thread.auto-settle.set":
+    case "thread.compaction.set":
     case "thread.pin":
     case "thread.unpin":
     case "thread.pin.reorder":
@@ -4738,6 +4739,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           | "thread.snooze"
           | "thread.unsnooze"
           | "thread.auto-settle.set"
+          | "thread.compaction.set"
           | "thread.pin"
           | "thread.unpin"
           | "thread.pin.reorder"
@@ -5488,6 +5490,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: alreadyAwake ? thread.updatedAt : now,
           };
         }
+        case "thread.compaction.set": {
+          const { compaction: _previous, ...rest } = thread;
+          return command.compaction === null ? rest : { ...rest, compaction: command.compaction };
+        }
         case "thread.auto-settle.set": {
           const unchanged = command.enabled === (thread.autoSettleDisabledAt == null);
           return {
@@ -6058,6 +6064,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return "thread.unsnoozed" as const;
         case "thread.auto-settle.set":
           return "thread.auto-settle-set" as const;
+        case "thread.compaction.set":
+          return "thread.compaction-set" as const;
         case "thread.pin":
           return "thread.pinned" as const;
         case "thread.unpin":
@@ -17904,6 +17912,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.snooze":
       case "thread.unsnooze":
       case "thread.auto-settle.set":
+      case "thread.compaction.set":
       case "thread.pin":
       case "thread.unpin":
       case "thread.pin.reorder":

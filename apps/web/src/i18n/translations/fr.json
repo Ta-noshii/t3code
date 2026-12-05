@@ -22767,5 +22767,12 @@
         "other": [["count"], " autres attendent hors de ce filtre."]
       }
     ]
-  ]
+  ],
+  "46b22e525ded0dd9": "Impossible de mettre à jour le compactage",
+  "5ace9bd7e9aa8db5": "Compactage",
+  "2a3621c27a6755b7": "Entre les tours",
+  "1e5217f3d7cd4a72": "Quand Claude le décide",
+  "7cd727c187e21e68": "Seulement quand il est plein",
+  "78984c6bcee98604": "Compacter pendant le travail",
+  "a32c010bb2ff8705": "« Quand Claude le décide » compacte en cours de tour à mesure que le contexte se remplit. « Entre les tours » compacte juste après un tour quand le contexte approche de ce point, et Claude ne compacte en cours de tour que si un seul tour le remplit. Chaque fil peut choisir le sien."
 }

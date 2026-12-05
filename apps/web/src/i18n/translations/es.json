@@ -22647,5 +22647,12 @@
         "other": [["count"], " más esperan fuera de este filtro."]
       }
     ]
-  ]
+  ],
+  "46b22e525ded0dd9": "No se pudo actualizar la compactación",
+  "5ace9bd7e9aa8db5": "Compactación",
+  "2a3621c27a6755b7": "Entre turnos",
+  "1e5217f3d7cd4a72": "Cuando Claude decida",
+  "7cd727c187e21e68": "Solo cuando esté lleno",
+  "78984c6bcee98604": "Compactar durante el trabajo",
+  "a32c010bb2ff8705": "«Cuando Claude decida» compacta a mitad de turno a medida que se llena. «Entre turnos» compacta justo después de un turno cuando el contexto se acerca a ese punto, y Claude solo compacta a mitad de turno si un único turno lo llena. Cada hilo puede elegir el suyo."
 }
