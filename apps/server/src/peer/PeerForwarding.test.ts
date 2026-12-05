@@ -362,7 +362,11 @@ const makeLaptop = Effect.gen(function* () {
         Layer.mock(RemoteDelegation.RemoteDelegation)({
           followUp: (_scope, _environmentId, _request, sent) => {
             followedUp.push(sent.threadId);
-            return Effect.succeed(sent);
+            return followUpFails
+              ? Effect.fail(
+                  new OrchestratorMcpFailure({ code: "orchestration_error", message: "Stopping." }),
+                )
+              : Effect.succeed(sent);
           },
         }),
         Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
@@ -421,6 +425,7 @@ const makeLaptop = Effect.gen(function* () {
 
 // Sends the laptop side offered to make follow-up tasks of.
 const followedUp: Array<ThreadId> = [];
+let followUpFails = false;
 
 const failureOf = (result: McpSchema.CallToolResult) => {
   const text = result.content[0];
@@ -494,6 +499,19 @@ it.effect("an agent here works on a linked environment's threads within its own 
         results: [{ ok: true, threadId: boxThread }],
       });
       expect(followedUp).toEqual([boxThread]);
+
+      // A follow-up that cannot be recorded keeps the send's receipt.
+      followUpFails = true;
+      const unrecorded = yield* a.call("thread:laptop-full", "t3_thread_send", {
+        environmentId: box.environmentId,
+        threadIds: [boxThread],
+        message: "Another note.",
+      });
+      followUpFails = false;
+      expect(unrecorded.isError).toBe(false);
+      expect(unrecorded.structuredContent).toMatchObject({
+        results: [{ ok: true, threadId: boxThread, followUpError: "Stopping." }],
+      });
 
       // stop=true stops the thread there as its Stop button does: the whole
       // thread and the tasks it delegated, not just the running turn.

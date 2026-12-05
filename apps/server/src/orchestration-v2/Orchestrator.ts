@@ -1036,6 +1036,30 @@ const compactText = (text: string) => text.replace(/\s+/g, " ").trim();
 
 const EARLIER_REPORT_MIN_CHARS = 200;
 
+/** The rest of `text` after its first `length` characters as compactText counts them, as written. */
+function textAfterCompactPrefix(text: string, length: number) {
+  let count = 0;
+  let spaceFrom: number | undefined;
+  for (let index = 0; index < text.length; index += 1) {
+    if (/\s/.test(text[index]!)) {
+      if (count > 0) spaceFrom ??= index;
+      continue;
+    }
+    const from = spaceFrom ?? index;
+    if (spaceFrom !== undefined) count += 1;
+    spaceFrom = undefined;
+    if (count >= length) {
+      // Drop the separating whitespace, but keep the first line's indentation after a newline.
+      const rest = text.slice(from);
+      const lead = /^\s*/.exec(rest)![0];
+      const lineStart = lead.lastIndexOf("\n");
+      return rest.slice(lineStart === -1 ? lead.length : lineStart + 1).trimEnd();
+    }
+    count += 1;
+  }
+  return "";
+}
+
 const mayHaveSentResult = (task: OrchestrationV2Subagent) =>
   task.result != null &&
   task.childThreadId != null &&
@@ -1056,7 +1080,7 @@ function resultSentEarlier(
     const sent = compactText(message.text);
     if (sent.includes(result)) return { message, addition: "" };
     if (result.startsWith(sent) && sent.length >= result.length * 0.8) {
-      return { message, addition: result.slice(sent.length).trim() };
+      return { message, addition: textAfterCompactPrefix(task.result!, sent.length) };
     }
   }
   return undefined;
@@ -1077,9 +1101,14 @@ function delegatedCompletionWakeDetail(
       const sent = task === undefined ? undefined : resultSentEarlier(task, earlierMessages);
       if (sent !== undefined) {
         const pointer = `${label}. Its result is the message it already sent this thread (${sent.message.id})`;
-        return sent.addition === ""
-          ? `${pointer}; not repeated here.`
-          : `${pointer}, plus this ending:\n${sent.addition}`;
+        if (sent.addition === "") return `${pointer}; not repeated here.`;
+        const detail = `${pointer}, plus this ending:\n${sent.addition}`;
+        const bytes = Buffer.byteLength(detail);
+        if (bytes <= remainingBytes) {
+          remainingBytes -= bytes;
+          return detail;
+        }
+        return `${pointer}, plus an ending too long to include. Use task_status with taskId ${taskId} to read it.`;
       }
       if (task?.result != null) {
         const detail = `${label}:\n${task.result}`;
@@ -2295,14 +2324,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ["runs", "turnItems"],
         { runIds, turnItemRunIds: runIds, turnItemTypes: ["user_message"] },
       );
+      // A rolled-back run's report left the conversation, and a dropped steer never reached it.
       return reports.filter(
         (message) =>
-          runs.some((run) => run.id === message.runId && run.startedAt !== null) &&
+          runs.some(
+            (run) =>
+              run.id === message.runId && run.startedAt !== null && run.status !== "rolled_back",
+          ) &&
           !turnItems.some(
             (item) =>
               item.type === "user_message" &&
               item.messageId === message.id &&
-              item.status === "pending",
+              (item.status === "pending" || item.status === "cancelled"),
           ),
       );
     },

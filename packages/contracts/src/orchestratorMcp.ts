@@ -688,6 +688,8 @@ export const OrchestratorMcpThreadBroadcastResult = Schema.Struct({
         ok: Schema.Literal(true),
         name: Schema.optional(Schema.String),
         ...OrchestratorMcpThreadSendResult.fields,
+        /** Sent, but not recorded as a follow-up task, so its answer wakes no one. */
+        followUpError: Schema.optional(Schema.String),
       }),
       Schema.Struct({
         ok: Schema.Literal(false),

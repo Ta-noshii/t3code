@@ -318,7 +318,12 @@ const handlers = {
             continue;
           }
           const { ok: _ok, name, ...send } = result;
-          const followed = yield* remote.followUp(scope, environmentId, input, send);
+          // The message went out either way, so a follow-up that cannot be recorded keeps its receipt.
+          const followed = yield* remote
+            .followUp(scope, environmentId, input, send)
+            .pipe(
+              Effect.catch((error) => Effect.succeed({ ...send, followUpError: error.message })),
+            );
           results.push({ ok: true, ...(name === undefined ? {} : { name }), ...followed });
         }
         return { results } satisfies OrchestratorMcpThreadBroadcastResult;

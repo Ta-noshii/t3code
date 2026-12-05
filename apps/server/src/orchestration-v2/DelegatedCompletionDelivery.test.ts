@@ -1246,7 +1246,12 @@ it.layer(layerTest)("delegated completion delivery repairs", (it) => {
 
   describe("a wake about a report the child already sent", () => {
     const report = `Findings: ${"the renderer drops frames under load. ".repeat(8)}`;
-    const seed = (name: string, reportRun: "parent" | "queued", result: string) =>
+    const seed = (
+      name: string,
+      reportRun: "parent" | "queued" | "dropped",
+      result: string,
+      sentReport = report,
+    ) =>
       Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const eventSink = yield* EventSink.EventSinkV2;
@@ -1271,7 +1276,7 @@ it.layer(layerTest)("delegated completion delivery repairs", (it) => {
         const parentRun = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
         const queuedRunId = RunId.make(`${name}-queued-report`);
         const reportId = MessageId.make(`${name}-report`);
-        const reportRunId = reportRun === "parent" ? runId : queuedRunId;
+        const reportRunId = reportRun === "queued" ? queuedRunId : runId;
         yield* eventSink.write({
           events: [
             ...(reportRun === "queued"
@@ -1309,7 +1314,7 @@ it.layer(layerTest)("delegated completion delivery repairs", (it) => {
                 runId: reportRunId,
                 nodeId: null,
                 role: "user" as const,
-                text: report,
+                text: sentReport,
                 senderThreadId: childThreadId,
                 attachments: [],
                 streaming: false,
@@ -1319,6 +1324,42 @@ it.layer(layerTest)("delegated completion delivery repairs", (it) => {
                 updatedAt: now,
               },
             },
+            // A steered report the provider dropped unread.
+            ...(reportRun === "dropped"
+              ? [
+                  {
+                    id: EventId.make(`event:${name}-report-dropped`),
+                    type: "turn-item.updated" as const,
+                    threadId,
+                    runId,
+                    driver,
+                    occurredAt: now,
+                    payload: {
+                      id: TurnItemId.make(`turn-item:${name}-report`),
+                      threadId,
+                      runId,
+                      nodeId: null,
+                      providerThreadId: null,
+                      providerTurnId: null,
+                      nativeItemRef: null,
+                      parentItemId: null,
+                      ordinal: 50,
+                      status: "cancelled" as const,
+                      title: null,
+                      startedAt: now,
+                      completedAt: now,
+                      updatedAt: now,
+                      type: "user_message" as const,
+                      createdBy: "agent" as const,
+                      creationSource: "server" as const,
+                      inputIntent: "steer" as const,
+                      messageId: reportId,
+                      text: sentReport,
+                      attachments: [],
+                    },
+                  },
+                ]
+              : []),
           ],
         });
         const delivery = parentRun.delegatedCompletion!.delivery!;
@@ -1370,6 +1411,35 @@ it.layer(layerTest)("delegated completion delivery repairs", (it) => {
       Effect.gen(function* () {
         const wake = yield* seed("wake-report-added", "parent", `${report} Blocker: no GPU.`);
         assert.include(wake.text, `(${wake.reportId}), plus this ending:\nBlocker: no GPU.`);
+      }),
+    );
+
+    it.effect("keeps the ending's formatting", () =>
+      Effect.gen(function* () {
+        const ending = "Patch:\n```diff\n-  old\n+  new\n```";
+        const wake = yield* seed("wake-report-format", "parent", `${report}\n\n${ending}`);
+        assert.include(wake.text, `plus this ending:\n${ending}`);
+      }),
+    );
+
+    it.effect("charges the ending against the wake's inline budget", () =>
+      Effect.gen(function* () {
+        const longReport = "x".repeat(80_000);
+        const wake = yield* seed(
+          "wake-report-long-ending",
+          "parent",
+          `${longReport} ${"y".repeat(17_000)}`,
+          longReport,
+        );
+        assert.include(wake.text, "plus an ending too long to include");
+        assert.isBelow(Buffer.byteLength(wake.text ?? ""), 16_000);
+      }),
+    );
+
+    it.effect("repeats a result whose report the parent never read", () =>
+      Effect.gen(function* () {
+        const wake = yield* seed("wake-report-dropped", "dropped", report);
+        assert.include(wake.text, `[completed]:\n${report}`);
       }),
     );
 
