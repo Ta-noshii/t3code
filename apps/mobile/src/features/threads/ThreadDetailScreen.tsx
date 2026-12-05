@@ -1005,10 +1005,16 @@ function ThreadDetailBody(
         },
       };
     }
-    // Subagents' combined progress has no controls, so it gives way to the thread's own goal.
+    const goalDriver = props.serverConfig?.providers.find(
+      (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
+    )?.driver;
+    // Subagents' combined progress has no controls, so it gives way to a goal that has them.
+    // The server rejects Antigravity goal controls.
     if (
       progressStatus !== null &&
-      (ownProgress !== null || props.selectedThread.goal === null) &&
+      (ownProgress !== null ||
+        props.selectedThread.goal === null ||
+        goalDriver === "antigravity") &&
       contentPresentationKind === "ready" &&
       !props.isCompacting &&
       (!progressStatus.complete ||
@@ -1022,9 +1028,6 @@ function ThreadDetailBody(
     }
     if (props.selectedThread.goal !== null && contentPresentationKind === "ready") {
       const goal = presentProviderGoal(props.selectedThread.goal, false, messages);
-      const goalDriver = props.serverConfig?.providers.find(
-        (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
-      )?.driver;
       const goalAction = (
         label: string,
         accessibilityLabel: string,

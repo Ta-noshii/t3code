@@ -2096,11 +2096,19 @@ const make = Effect.gen(function* () {
       (yield* threadManagement
         .delegatedTaskResultPending(task.childThreadId, childRun?.delegatedTaskId)
         .pipe(Effect.mapError(threadManagementFailure)));
-    const terminalRun = latestTerminalResultRun(
+    // A follow-up steered into a turn keeps no result until the server settles it as delivered,
+    // requeued or dropped, so its own cancelled queued run is not its result yet.
+    const steerUnsettled =
+      task.result === null &&
+      childRun?.status === "cancelled" &&
+      childRun.steeredInto !== undefined;
+    const latestTerminalRun = latestTerminalResultRun(
       childControls,
       childRun,
       heldForRestart ? taskResultRun : undefined,
     );
+    const terminalRun =
+      steerUnsettled && latestTerminalRun?.id === childRun?.id ? undefined : latestTerminalRun;
     // Only the task's own result looks back for its report, and only among its own runs.
     const reportRuns =
       task.result === null && taskResultRun !== undefined
@@ -2131,17 +2139,6 @@ const make = Effect.gen(function* () {
         { ...childProjection, runs: run.id === taskResultRun?.id ? reportRuns : [] },
         run,
       ).text;
-    // A follow-up steered into a running turn settles only once that turn ends, so its own
-    // cancelled queued run is not its result yet.
-    const steeredInto = childRun?.status === "cancelled" ? childRun.steeredInto : undefined;
-    const steerUnsettled =
-      task.result === null &&
-      steeredInto !== undefined &&
-      childControls.runs.some(
-        (run) =>
-          (run.id === steeredInto.runId || run.userMessageId === steeredInto.messageId) &&
-          !isTerminalTaskStatus(taskStatusForRun(run)),
-      );
     const workState =
       task.result !== null
         ? "result_available"

@@ -91,93 +91,104 @@ const layerOrchestratorService = OrchestratorMcpService.layer.pipe(
 );
 
 describe("OrchestratorMcpService", () => {
-  it.effect("reports a follow-up steered into a running turn as running, not cancelled", () =>
-    Effect.gen(function* () {
-      const parentThreadId = ThreadId.make("thread:mcp-steer-parent");
-      const childThreadId = ThreadId.make("thread:mcp-steer-child");
-      const turnRunId = RunId.make("run:mcp-steer-turn");
-      const taskId = NodeId.make("node:mcp-steer-task");
-      const followupMessageId = MessageId.make("message:mcp-steer-followup");
-      const at = DateTime.makeUnsafe("2026-10-03T10:00:00Z");
-      const parentProjection = {
-        thread: { id: parentThreadId },
-        runs: [],
-        subagents: [
-          {
-            id: taskId,
+  // The turn can also end before the worker sends the steer; settlement waits for that too.
+  it.effect.each(["running", "completed"] as const)(
+    "reports an unsettled steered follow-up as running, not cancelled (turn %s)",
+    (turnStatus) =>
+      Effect.gen(function* () {
+        const parentThreadId = ThreadId.make("thread:mcp-steer-parent");
+        const childThreadId = ThreadId.make("thread:mcp-steer-child");
+        const turnRunId = RunId.make("run:mcp-steer-turn");
+        const taskId = NodeId.make("node:mcp-steer-task");
+        const followupMessageId = MessageId.make("message:mcp-steer-followup");
+        const at = DateTime.makeUnsafe("2026-10-03T10:00:00Z");
+        const parentProjection = {
+          thread: { id: parentThreadId },
+          runs: [],
+          subagents: [
+            {
+              id: taskId,
+              threadId: parentThreadId,
+              origin: "app_owned",
+              childThreadId,
+              title: "Follow-up",
+              driver: "codex",
+              model: "gpt-5.6-terra",
+              status: "running",
+              result: null,
+            },
+          ],
+        } as unknown as OrchestrationV2ThreadProjection;
+        const childProjection = {
+          thread: { id: childThreadId, title: "Child" },
+          runs: [
+            {
+              id: turnRunId,
+              ordinal: 1,
+              status: turnStatus,
+              startedAt: at,
+              completedAt: turnStatus === "running" ? null : at,
+            },
+            {
+              id: RunId.make("run:mcp-steer-queued"),
+              ordinal: 2,
+              status: "cancelled",
+              delegatedTaskId: taskId,
+              userMessageId: followupMessageId,
+              steeredInto: { runId: turnRunId, messageId: followupMessageId },
+              startedAt: null,
+              completedAt: at,
+            },
+          ],
+          contextTransfers: [],
+          messages: [],
+          turnItems: [],
+          subagents: [],
+          nodes: [],
+          providerThreads: [],
+          providerTurns: [],
+          runtimeRequests: [],
+        } as unknown as OrchestrationV2ThreadProjection;
+        const layerDependencies = Layer.mergeAll(
+          NodeServices.layer,
+          NodeCrypto.layer,
+          Layer.mock(ThreadManagementService.ThreadManagementService)({
+            getThreadRecords: (threadId) =>
+              Effect.succeed(threadId === parentThreadId ? parentProjection : childProjection),
+            delegatedTaskResultPending: () => Effect.succeed(false),
+          }),
+          ServerSettings.layerTest(),
+          Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+          Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+            list: () => Effect.succeed([]),
+          }),
+          Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
+          Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+          Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+        );
+        const scope: McpInvocationScope = {
+          environmentId: EnvironmentId.make("environment:mcp-steer"),
+          requestNamespace: "provider-session:mcp-steer",
+          thread: {
             threadId: parentThreadId,
-            origin: "app_owned",
-            childThreadId,
-            title: "Follow-up",
-            driver: "codex",
-            model: "gpt-5.6-terra",
-            status: "running",
-            result: null,
+            providerSessionId: "provider-session:mcp-steer",
+            providerInstanceId: ProviderInstanceId.make("codex"),
           },
-        ],
-      } as unknown as OrchestrationV2ThreadProjection;
-      const childProjection = {
-        thread: { id: childThreadId, title: "Child" },
-        runs: [
-          { id: turnRunId, ordinal: 1, status: "running", startedAt: at, completedAt: null },
-          {
-            id: RunId.make("run:mcp-steer-queued"),
-            ordinal: 2,
-            status: "cancelled",
-            delegatedTaskId: taskId,
-            userMessageId: followupMessageId,
-            steeredInto: { runId: turnRunId, messageId: followupMessageId },
-            startedAt: null,
-            completedAt: at,
-          },
-        ],
-        contextTransfers: [],
-        messages: [],
-        turnItems: [],
-        subagents: [],
-        nodes: [],
-        providerThreads: [],
-        providerTurns: [],
-        runtimeRequests: [],
-      } as unknown as OrchestrationV2ThreadProjection;
-      const layerDependencies = Layer.mergeAll(
-        NodeServices.layer,
-        NodeCrypto.layer,
-        Layer.mock(ThreadManagementService.ThreadManagementService)({
-          getThreadRecords: (threadId) =>
-            Effect.succeed(threadId === parentThreadId ? parentProjection : childProjection),
-          delegatedTaskResultPending: () => Effect.succeed(false),
-        }),
-        ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
-          list: () => Effect.succeed([]),
-        }),
-        Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
-        Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
-        Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-      );
-      const scope: McpInvocationScope = {
-        environmentId: EnvironmentId.make("environment:mcp-steer"),
-        requestNamespace: "provider-session:mcp-steer",
-        thread: {
-          threadId: parentThreadId,
-          providerSessionId: "provider-session:mcp-steer",
-          providerInstanceId: ProviderInstanceId.make("codex"),
-        },
-        client: undefined,
-        capabilities: new Set(["orchestration"]),
-        issuedAt: 1,
-      };
-      const status = yield* Effect.gen(function* () {
-        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-        return yield* service.taskStatus(scope, taskId);
-      }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
-      assert.equal(status.status, "running");
-      assert.equal(status.workState, "working");
-      assert.isNull(status.summary);
-    }),
+          client: undefined,
+          capabilities: new Set(["orchestration"]),
+          issuedAt: 1,
+        };
+        const status = yield* Effect.gen(function* () {
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          return yield* service.taskStatus(scope, taskId);
+        }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
+        assert.equal(status.status, "running");
+        assert.equal(status.workState, "working");
+        assert.isNull(status.summary);
+        assert.notEqual(status.latestTerminalRunId, RunId.make("run:mcp-steer-queued"));
+        assert.notEqual(status.latestTerminalStatus, "cancelled");
+      }),
   );
 
   it.effect("retries terminal acknowledgement with a fresh command id", () =>

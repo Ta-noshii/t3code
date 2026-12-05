@@ -17101,6 +17101,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
    * Callers must hold the parent thread's dispatch lock: wake-policy updates the same
    * subagent row with full-row payloads, so unserialized writers clobber policy or terminal status.
    */
+  // Bound once the parent-task update below exists; settlement and that update call each other.
+  let resettleSteeredTask: (childThreadId: ThreadId) => Effect.Effect<void> = () => Effect.void;
+  const steerSettlementWaits = new Set<string>();
   const finalizeAppOwnedSubagentTask = Effect.fn("Orchestrator.finalizeAppOwnedSubagentTask")(
     function* (
       childControls: DelegatedChildControls,
@@ -17313,7 +17316,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               .firstSteer(childThreadId, steeredInto.messageId)
               .pipe(Effect.orElseSucceed(() => Option.none())),
           );
-          if (effect?.status === "pending" || effect?.status === "running") return;
+          if (effect?.status === "pending" || effect?.status === "running") {
+            // A turn can end before the worker sends its steer, and no child event follows the
+            // effect settling, so settlement runs again once it has.
+            if (!steerSettlementWaits.has(effect.id)) {
+              steerSettlementWaits.add(effect.id);
+              yield* effectOutbox.awaitSettled(effect.id).pipe(
+                Effect.ignore,
+                Effect.andThen(Effect.suspend(() => resettleSteeredTask(childThreadId))),
+                Effect.ensuring(Effect.sync(() => steerSettlementWaits.delete(effect.id))),
+                Effect.forkDetach,
+              );
+            }
+            return;
+          }
           const { turnItems } = yield* projectionStore.getThreadRecords(
             childThreadId,
             ["turnItems"],
@@ -19064,6 +19080,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
     );
   });
+  resettleSteeredTask = (childThreadId) => updateDelegatedParentTask(childThreadId);
   const handleRunUpdate = Effect.fn("Orchestrator.handleRunUpdate")(
     function* (stored: OrchestrationV2StoredEvent, afterCaptureFailure = false) {
       if (stored.event.type !== "run.updated") return;

@@ -116,6 +116,7 @@ describe("toolResultDigest", () => {
   });
 
   it("lists a broadcast's targets with each refusal's reason", () => {
+    const peer = EnvironmentId.make("environment:peer");
     const digest = toolResultDigest("mcp__t3-code__t3_thread_send", {
       results: [
         {
@@ -134,6 +135,35 @@ describe("toolResultDigest", () => {
           delivery: "queued",
           link: "[Docs pass](t3-thread://v2/environment:local/thread:c)",
         },
+        // Ids with brackets are wrapped in angle brackets.
+        {
+          ok: true,
+          threadId: "thread:docs(pass)",
+          runId: "run:d",
+          delivery: "started",
+          link: formatThreadLink(
+            { environmentId: peer, threadId: ThreadId.make("thread:docs(pass)") },
+            "Docs (pass)",
+          ),
+        },
+        {
+          ok: true,
+          threadId: "thread:e",
+          runId: "run:e",
+          delivery: "started",
+          link: formatHostedThreadLink(
+            { environmentId: peer, threadId: ThreadId.make("thread:e") },
+            "Review",
+          ),
+        },
+        // An untitled thread's link is a bare autolink.
+        {
+          ok: true,
+          threadId: "thread:f",
+          runId: "run:f",
+          delivery: "started",
+          link: formatThreadLink({ environmentId: peer, threadId: ThreadId.make("thread:f") }, ""),
+        },
         {
           ok: false,
           threadId: "thread:b",
@@ -145,7 +175,7 @@ describe("toolResultDigest", () => {
     });
     expect(digest).toMatchObject({
       kind: "message",
-      title: "Message sent to 2 of 3 threads",
+      title: "Message sent to 5 of 6 threads",
       status: { label: "Partly sent", tone: "warning" },
       rows: [
         {
@@ -156,6 +186,9 @@ describe("toolResultDigest", () => {
         },
         // Sent by id: the receipt's link names the thread.
         { title: "Docs pass", threadId: "thread:c", status: { label: "Queued" } },
+        { title: "Docs (pass)", threadId: "thread:docs(pass)", environmentId: "environment:peer" },
+        { title: "Review", threadId: "thread:e", environmentId: "environment:peer" },
+        { title: "thread:f", threadId: "thread:f", environmentId: "environment:peer" },
         {
           title: "c2",
           threadId: "thread:b",
@@ -164,38 +197,6 @@ describe("toolResultDigest", () => {
         },
       ],
     });
-  });
-
-  it("reads a broadcast target's title and environment from any thread link it is sent", () => {
-    const peer = EnvironmentId.make("environment:peer");
-    const digest = toolResultDigest("mcp__t3-code__t3_thread_send", {
-      results: [
-        {
-          ok: true,
-          threadId: "thread:docs(pass)",
-          runId: "run:a",
-          delivery: "started",
-          link: formatThreadLink(
-            { environmentId: peer, threadId: ThreadId.make("thread:docs(pass)") },
-            "Docs pass",
-          ),
-        },
-        {
-          ok: true,
-          threadId: "thread:b",
-          runId: "run:b",
-          delivery: "started",
-          link: formatHostedThreadLink(
-            { environmentId: peer, threadId: ThreadId.make("thread:b") },
-            "Review",
-          ),
-        },
-      ],
-    });
-    expect(digest?.rows).toMatchObject([
-      { title: "Docs pass", environmentId: "environment:peer" },
-      { title: "Review", environmentId: "environment:peer" },
-    ]);
   });
 
   it("turns an error string into a failure", () => {

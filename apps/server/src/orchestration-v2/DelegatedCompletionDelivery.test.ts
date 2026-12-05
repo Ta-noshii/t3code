@@ -4537,7 +4537,11 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
     const steerFollowup = (
       name: string,
       steer: "read" | "dropped" | "requeued",
-      options: { readonly turnRunning?: boolean; readonly legacy?: boolean } = {},
+      options: {
+        readonly turnRunning?: boolean;
+        readonly legacy?: boolean;
+        readonly steerUnsent?: boolean;
+      } = {},
     ) =>
       Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -4629,8 +4633,25 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
             );
 
         // Steering moves the queued message onto the running turn and cancels its own run.
-        yield* eventSink.write({
+        yield* eventSink.writeWithEffects({
           commandId: reconcileCommandId(`${name}-steered-into-turn`),
+          effects:
+            options.steerUnsent === true
+              ? [
+                  {
+                    id: `effect:${name}-steer`,
+                    commandId: reconcileCommandId(`${name}-steered-into-turn`),
+                    threadId: child.childThreadId,
+                    request: {
+                      type: "provider-turn.steer",
+                      providerSessionId: ProviderSessionId.make(`session:${name}`),
+                      providerThreadId: ProviderThreadId.make(`provider-thread:${name}`),
+                      providerTurnId: ProviderTurnId.make(`provider-turn:${name}`),
+                      messageId: followupMessageId,
+                    },
+                  },
+                ]
+              : [],
           events: [
             {
               id: EventId.make(`event:${name}-steered-message`),
@@ -4681,7 +4702,7 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
         const requeued = (yield* orchestrator.getThreadProjection(
           child.childThreadId,
         )).messages.find((message) => message.id === followupMessageId)?.runId;
-        return { task: yield* followup(), runId: requeued };
+        return { task: yield* followup(), runId: requeued, followup, parentThreadId, child };
       });
 
     it.effect("settles a follow-up steered into the child's running turn as delivered", () =>
@@ -4701,6 +4722,38 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
         });
         assert.equal(task?.result, null);
         assert.notEqual(task?.completionDelivery?.state, "disposed");
+      }),
+    );
+
+    it.effect("settles a steered follow-up once a steer still unsent at turn end goes out", () =>
+      Effect.gen(function* () {
+        const outbox = yield* EffectOutbox.EffectOutboxV2;
+        const sink = yield* EventSink.EventSinkV2;
+        const { task, followup, child } = yield* steerFollowup("followup-steer-unsent", "read", {
+          steerUnsent: true,
+        });
+        assert.equal(task?.result, null);
+
+        // No child event follows the steer effect settling.
+        const afterSequence = yield* sink.latestSequence();
+        const settled = yield* outbox.cancelUnsettled({
+          threadId: child.childThreadId,
+          effectTypes: ["provider-turn.steer"],
+          reason: "test settles the steer",
+        });
+        assert.lengthOf(settled, 1);
+        yield* outbox.signalCancellations(settled);
+        yield* sink.stream({ afterSequence, eventType: "subagent.updated" }).pipe(
+          Stream.filter(
+            (stored) =>
+              stored.event.type === "subagent.updated" && stored.event.payload.id === task?.id,
+          ),
+          Stream.take(1),
+          Stream.runDrain,
+        );
+        const settledTask = yield* followup();
+        assert.equal(settledTask?.status, "completed");
+        assert.include(settledTask?.result ?? "", "Delivered into the child's running turn");
       }),
     );
 
