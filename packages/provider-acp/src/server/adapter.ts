@@ -4242,7 +4242,6 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           messageId: MessageId,
           status: "pending" | "completed" | "cancelled",
           atPromptStart = false,
-          read = false,
         ) =>
           emitProviderEvent({
             type: "steer.updated",
@@ -4252,7 +4251,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             messageId,
             status,
             ...(atPromptStart ? { atPromptStart: true } : {}),
-            ...(read ? { read: true } : {}),
+            // No read receipt: a prompt resolving can still be a refusal, a busy rejection or a
+            // held reply, so ACP gives no single event proving the agent read the steer.
           });
 
         const emitPendingSteer = Effect.fnUntraced(function* (
@@ -12032,19 +12032,6 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                                 !context.finalized &&
                                 !superseded(),
                               () => runPromptAttempt({ prompt: steerPrompt }),
-                            ),
-                            // Releasing a deferred steer completes it provisionally; only the
-                            // agent answering its prompt confirms it was read.
-                            Effect.tap((response) =>
-                              response.stopReason === "cancelled" || context.interrupted
-                                ? Effect.void
-                                : emitSteerStatus(
-                                    context,
-                                    turnInput.message.messageId,
-                                    "completed",
-                                    false,
-                                    true,
-                                  ),
                             ),
                             Effect.tapError(() =>
                               trackedSteer !== undefined
