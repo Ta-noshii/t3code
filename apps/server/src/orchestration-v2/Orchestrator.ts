@@ -1034,22 +1034,32 @@ const DELEGATED_RESULT_INLINE_BYTES = 16_000;
 
 const compactText = (text: string) => text.replace(/\s+/g, " ").trim();
 
+const EARLIER_REPORT_MIN_CHARS = 200;
+
+const mayHaveSentResult = (task: OrchestrationV2Subagent) =>
+  task.result != null &&
+  task.childThreadId != null &&
+  compactText(task.result).length >= EARLIER_REPORT_MIN_CHARS;
+
 /**
- * A message the task's child already sent this thread that carries its whole result, so the wake
- * can point at it instead of repeating it. The result may add a short note, such as the model.
+ * A message the task's child already sent this thread that carries its result, so the wake can
+ * point at it instead of repeating it. A result that adds to that message keeps the addition.
  */
 function resultSentEarlier(
   task: OrchestrationV2Subagent,
   messages: ReadonlyArray<OrchestrationV2ConversationMessage>,
 ) {
-  if (task.result == null || task.childThreadId == null) return undefined;
-  const result = compactText(task.result);
-  if (result.length < 200) return undefined;
-  return messages.find((message) => {
-    if (message.role !== "user" || message.senderThreadId !== task.childThreadId) return false;
+  if (!mayHaveSentResult(task)) return undefined;
+  const result = compactText(task.result!);
+  for (const message of messages) {
+    if (message.role !== "user" || message.senderThreadId !== task.childThreadId) continue;
     const sent = compactText(message.text);
-    return sent.includes(result) || (result.startsWith(sent) && sent.length >= result.length * 0.8);
-  });
+    if (sent.includes(result)) return { message, addition: "" };
+    if (result.startsWith(sent) && sent.length >= result.length * 0.8) {
+      return { message, addition: result.slice(sent.length).trim() };
+    }
+  }
+  return undefined;
 }
 
 function delegatedCompletionWakeDetail(
@@ -1066,7 +1076,10 @@ function delegatedCompletionWakeDetail(
       const label = `Delegated task ${taskId}${task?.title == null ? "" : ` (${task.title})`}${thread}${task === undefined ? " reached a terminal state" : ` [${task.status}]`}`;
       const sent = task === undefined ? undefined : resultSentEarlier(task, earlierMessages);
       if (sent !== undefined) {
-        return `${label}. Its result is the message it already sent this thread (${sent.id}); not repeated here.`;
+        const pointer = `${label}. Its result is the message it already sent this thread (${sent.message.id})`;
+        return sent.addition === ""
+          ? `${pointer}; not repeated here.`
+          : `${pointer}, plus this ending:\n${sent.addition}`;
       }
       if (task?.result != null) {
         const detail = `${label}:\n${task.result}`;
@@ -2257,6 +2270,50 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   ];
 
   /** The parent records `planDelegatedCompletionDelivery` reads for one task: its run, and the queued wake's message, run and tasks. */
+  // The children's reports this thread has read: a queued message or an unread steer is not yet
+  // something the wake can point at.
+  const readEarlierReports = Effect.fnUntraced(
+    function* (parentThreadId: ThreadId, tasks: ReadonlyArray<OrchestrationV2Subagent>) {
+      const children = new Set(
+        tasks.flatMap((task) => (mayHaveSentResult(task) ? [task.childThreadId!] : [])),
+      );
+      if (children.size === 0) return [];
+      const { messages } = yield* projectionStore.getThreadRecords(parentThreadId, ["messages"], {
+        messageRoles: ["user"],
+        recentMessageLimit: 50,
+      });
+      const reports = messages.filter(
+        (message) =>
+          message.runId !== null &&
+          message.senderThreadId !== undefined &&
+          children.has(message.senderThreadId),
+      );
+      if (reports.length === 0) return [];
+      const runIds = [...new Set(reports.map((message) => message.runId!))];
+      const { runs, turnItems } = yield* projectionStore.getThreadRecords(
+        parentThreadId,
+        ["runs", "turnItems"],
+        { runIds, turnItemRunIds: runIds, turnItemTypes: ["user_message"] },
+      );
+      return reports.filter(
+        (message) =>
+          runs.some((run) => run.id === message.runId && run.startedAt !== null) &&
+          !turnItems.some(
+            (item) =>
+              item.type === "user_message" &&
+              item.messageId === message.id &&
+              item.status === "pending",
+          ),
+      );
+    },
+    (effect, parentThreadId) =>
+      effect.pipe(
+        Effect.mapError(
+          (cause) => new OrchestratorProjectionError({ threadId: parentThreadId, cause }),
+        ),
+      ),
+  );
+
   const readDelegatedCompletionPlanRecords =
     /* The delegated task operation that calls this owns the span. */
     Effect.fnUntraced(function* (parentThreadId: ThreadId, task: OrchestrationV2Subagent) {
@@ -4068,7 +4125,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             occurredAt: input.now,
             payload: {
               ...message,
-              text: delegatedCompletionWakeDetail(remainingTaskIds, remainingTasks),
+              text: delegatedCompletionWakeDetail(
+                remainingTaskIds,
+                remainingTasks,
+                yield* readEarlierReports(input.parentThreadId, remainingTasks),
+              ),
               delegatedCompletion: {
                 parentRunId: parentRun.id,
                 generation: delivery.generation,
@@ -8511,7 +8572,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : delegatedCompletionWakeDetail(
               delegatedCompletion.taskIds,
               projection.subagents,
-              projection.messages,
+              yield* readEarlierReports(
+                command.threadId,
+                projection.subagents.filter((task) =>
+                  delegatedCompletion.taskIds.includes(task.id),
+                ),
+              ),
             );
     const sourcePlanProjection =
       command.sourcePlanRef === undefined
@@ -16772,6 +16838,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (deliveryRun?.status === "queued" && deliveryRun.userMessageId === delivery.messageId) {
         const taskIds = Array.from(new Set([...delivery.taskIds, input.task.id]));
         const message = completionDeliveryMessage(input.parentProjection, delivery);
+        const tasks = input.parentProjection.subagents.map((task) =>
+          task.id === input.updatedTask.id ? input.updatedTask : task,
+        );
         const nextCohort = {
           ...cohort!,
           delivery: {
@@ -16798,8 +16867,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   ...message,
                   text: delegatedCompletionWakeDetail(
                     taskIds,
-                    input.parentProjection.subagents.map((task) =>
-                      task.id === input.updatedTask.id ? input.updatedTask : task,
+                    tasks,
+                    yield* readEarlierReports(
+                      input.parentRun.threadId,
+                      tasks.filter((task) => taskIds.includes(task.id)),
                     ),
                   ),
                   delegatedCompletion: {

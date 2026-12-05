@@ -5,7 +5,7 @@ import * as SourceControlProviderRegistry from "../sourceControl/SourceControlPr
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it, vi } from "@effect/vitest";
+import { assert, describe, it, vi } from "@effect/vitest";
 import {
   CheckpointId,
   CommandId,
@@ -188,6 +188,8 @@ const seedParentWithTerminalTask = (input: {
   readonly siblingTasks?: ReadonlyArray<{
     readonly id: NodeId;
     readonly deliveryState: "delivered" | "claimed";
+    readonly result?: string;
+    readonly childThreadId?: ThreadId;
   }>;
   readonly now: DateTime.Utc;
 }) =>
@@ -292,7 +294,9 @@ const seedParentWithTerminalTask = (input: {
           },
         },
         ...[
-          { id: input.taskId, deliveryState: input.deliveryState },
+          { id: input.taskId, deliveryState: input.deliveryState } as NonNullable<
+            typeof input.siblingTasks
+          >[number],
           ...(input.siblingTasks ?? []),
         ].map((task) => ({
           id: EventId.make(`event:seed-task:${input.threadId}:${task.id}`),
@@ -313,7 +317,7 @@ const seedParentWithTerminalTask = (input: {
             driver,
             providerInstanceId: modelSelection.instanceId,
             providerThreadId: null,
-            childThreadId: null,
+            childThreadId: task.childThreadId ?? null,
             nativeTaskRef: null,
             prompt: "Inspect the delivered ownership edge.",
             title: null,
@@ -324,7 +328,7 @@ const seedParentWithTerminalTask = (input: {
               observedByRunId: task.deliveryState === "acknowledged" ? input.runId : null,
             },
             status: "completed" as const,
-            result: "child finished",
+            result: task.result ?? "child finished",
             startedAt: input.now,
             completedAt: input.now,
             updatedAt: input.now,
@@ -1236,6 +1240,143 @@ it.layer(layerTest)("delegated completion delivery repairs", (it) => {
         );
       }),
   );
+
+  describe("a wake about a report the child already sent", () => {
+    const report = `Findings: ${"the renderer drops frames under load. ".repeat(8)}`;
+    const seed = (name: string, reportRun: "parent" | "queued", result: string) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make(`${name}-parent`);
+        const runId = RunId.make(`${name}-origin`);
+        const taskId = NodeId.make(`${name}-first`);
+        const siblingId = NodeId.make(`${name}-sibling`);
+        const childThreadId = ThreadId.make(`${name}-child`);
+        yield* seedParentWithTerminalTask({
+          threadId,
+          projectId: ProjectId.make(`${name}-project`),
+          runId,
+          rootNodeId: NodeId.make(`${name}-root`),
+          taskId,
+          deliveryState: "claimed",
+          deliveryTaskIds: [taskId, siblingId],
+          siblingTasks: [{ id: siblingId, deliveryState: "claimed", result, childThreadId }],
+          completionWake: "always",
+          now,
+        });
+        const parentRun = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+        const queuedRunId = RunId.make(`${name}-queued-report`);
+        const reportId = MessageId.make(`${name}-report`);
+        const reportRunId = reportRun === "parent" ? runId : queuedRunId;
+        yield* eventSink.write({
+          events: [
+            ...(reportRun === "queued"
+              ? [
+                  {
+                    ...runEvent({
+                      threadId,
+                      runId: queuedRunId,
+                      ordinal: 2,
+                      status: "queued",
+                      now,
+                    }),
+                    payload: {
+                      ...parentRun,
+                      id: queuedRunId,
+                      ordinal: 2,
+                      userMessageId: reportId,
+                      status: "queued" as const,
+                      startedAt: null,
+                      completedAt: null,
+                      delegatedCompletion: undefined,
+                    },
+                  },
+                ]
+              : []),
+            {
+              id: EventId.make(`event:${name}-report`),
+              type: "message.updated" as const,
+              threadId,
+              runId: reportRunId,
+              occurredAt: now,
+              payload: {
+                id: reportId,
+                threadId,
+                runId: reportRunId,
+                nodeId: null,
+                role: "user" as const,
+                text: report,
+                senderThreadId: childThreadId,
+                attachments: [],
+                streaming: false,
+                createdBy: "agent" as const,
+                creationSource: "server" as const,
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+          ],
+        });
+        const delivery = parentRun.delegatedCompletion!.delivery!;
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "agent",
+          creationSource: "server",
+          commandId: CommandId.make(`${name}-wake`),
+          threadId,
+          messageId: delivery.messageId,
+          text: "Delegated tasks completed",
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type: "queue_after_active" },
+          delegatedCompletion: {
+            parentRunId: runId,
+            generation: delivery.generation,
+            taskIds: delivery.taskIds,
+          },
+        });
+        // Rewriting the queued wake without the first task rebuilds its text.
+        yield* orchestrator.dispatch({
+          type: "delegated_task.completion-delivery.acknowledge",
+          commandId: CommandId.make(`${name}-ack`),
+          parentThreadId: threadId,
+          taskId,
+          observedByRunId: runId,
+        });
+        const projection = yield* orchestrator.getThreadProjection(threadId);
+        return {
+          reportId,
+          siblingId,
+          childThreadId,
+          text: projection.messages.find((row) => row.id === delivery.messageId)?.text,
+        };
+      });
+
+    it.effect("points at a report the parent has read instead of repeating it", () =>
+      Effect.gen(function* () {
+        const wake = yield* seed("wake-report-read", "parent", report);
+        assert.equal(
+          wake.text,
+          `Delegated task ${wake.siblingId} in child thread ${wake.childThreadId} [completed]. Its result is the message it already sent this thread (${wake.reportId}); not repeated here.`,
+        );
+      }),
+    );
+
+    it.effect("keeps what the result adds to the report", () =>
+      Effect.gen(function* () {
+        const wake = yield* seed("wake-report-added", "parent", `${report} Blocker: no GPU.`);
+        assert.include(wake.text, `(${wake.reportId}), plus this ending:\nBlocker: no GPU.`);
+      }),
+    );
+
+    it.effect("repeats a result whose report is still queued", () =>
+      Effect.gen(function* () {
+        const wake = yield* seed("wake-report-queued", "queued", report);
+        assert.include(wake.text, `[completed]:\n${report}`);
+      }),
+    );
+  });
 
   it.effect("acknowledging a queued wake's results rewrites it, then cancels it", () =>
     Effect.gen(function* () {
