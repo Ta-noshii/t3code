@@ -7503,6 +7503,11 @@ describe("PiAdapterV2", () => {
       }
       const settled = yield* takeEvent((event) => event.type === "steer.updated");
       assert.deepInclude(settled, { messageId, status });
+      // Pi starting the steer's user message is the read receipt recovery relies on.
+      assert.equal(
+        settled.type === "steer.updated" ? settled.read : undefined,
+        status === "completed" ? true : undefined,
+      );
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 

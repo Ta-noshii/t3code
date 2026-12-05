@@ -691,14 +691,16 @@ export const layer: Layer.Layer<
                 return [];
               }
               const occurredAt = yield* DateTime.now;
+              // A steer sent back to pending is unread again.
+              const { providerRead: _earlierRead, ...unread } = item;
               return [
                 yield* makeDomainEvent(input, {
                   type: "turn-item.updated",
                   threadId: item.threadId,
                   payload: {
-                    ...item,
-                    status: input.event.status,
+                    ...unread,
                     ...(input.event.read === true ? { providerRead: true as const } : {}),
+                    status: input.event.status,
                     completedAt: input.event.status === "pending" ? null : occurredAt,
                     updatedAt: occurredAt,
                   },

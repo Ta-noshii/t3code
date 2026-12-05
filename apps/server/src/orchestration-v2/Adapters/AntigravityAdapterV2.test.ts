@@ -3129,11 +3129,16 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
   );
 
   describe("deferred mid-turn prompt steers", () => {
+    // Timeline order only; the read receipt that follows the steer's prompt is checked apart.
     const steerEvents = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
       events.flatMap((event) =>
-        event.type === "steer.updated"
+        event.type === "steer.updated" && event.read !== true
           ? [[event.messageId, event.status, event.atPromptStart ?? false] as const]
           : [],
+      );
+    const readReceipts = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+      events.flatMap((event) =>
+        event.type === "steer.updated" && event.read === true ? [event.messageId] : [],
       );
 
     const finalAssistantTexts = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
@@ -3503,6 +3508,8 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
             [steerId, "pending", false],
             [steerId, "completed", false],
           ]);
+          // The agent answering the steer's prompt is its read receipt.
+          assert.deepEqual(readReceipts(run), [steerId]);
           return;
         }
 
@@ -3833,6 +3840,8 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
           yield* Fiber.join(stop);
           const run = yield* until((event) => event.type === "turn.terminal");
           assert.deepEqual(steerEvents(run), [[steerId, "pending", false]]);
+          // Stop came first, so the prompt resolving is no proof the agent read the steer.
+          assert.deepEqual(readReceipts(run), []);
         }).pipe(Effect.provide(layerSession)),
     );
   });

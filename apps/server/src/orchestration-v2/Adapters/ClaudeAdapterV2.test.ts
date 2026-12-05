@@ -7272,13 +7272,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.deepEqual(
         harness.events.flatMap((event) =>
           event.type === "steer.updated"
-            ? [[event.messageId, event.status, event.atPromptStart ?? false]]
+            ? [[event.messageId, event.status, event.atPromptStart ?? false, event.read ?? false]]
             : [],
         ),
         [
-          ["message-steer-started", "pending", false],
-          ["message-steer-dropped", "pending", false],
-          ["message-steer-started", "completed", true],
+          ["message-steer-started", "pending", false, false],
+          ["message-steer-dropped", "pending", false, false],
+          ["message-steer-started", "completed", true, true],
         ],
       );
     }).pipe(
@@ -7415,8 +7415,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         },
       });
       assert.deepEqual(
-        harness.events.flatMap((event) => (event.type === "steer.updated" ? [event.status] : [])),
-        ["pending", "completed"],
+        harness.events.flatMap((event) =>
+          event.type === "steer.updated" ? [[event.status, event.read ?? false]] : [],
+        ),
+        [
+          ["pending", false],
+          ["completed", true],
+        ],
       );
     }).pipe(
       Effect.scoped,

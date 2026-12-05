@@ -10573,7 +10573,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           messageId: MessageId,
           status: "pending" | "completed" | "cancelled",
           atPromptStart = false,
-          read = status === "completed",
+          read = false,
         ) =>
           emitProviderEvent({
             type: "steer.updated",
@@ -10630,6 +10630,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               steer.messageId,
               "completed",
               message.type !== "result",
+              true,
             );
           }
           // Claude removed the steer before reading it. Its item stays pending, so the orchestrator
@@ -15941,7 +15942,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ).pipe(
               Effect.onError(() =>
                 currentTurn.pendingSteers.delete(steerUuid)
-                  ? emitSteerStatus(currentTurn, messageId, "completed", false, false)
+                  ? emitSteerStatus(currentTurn, messageId, "completed")
                   : Effect.void,
               ),
             );
