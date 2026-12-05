@@ -12,15 +12,19 @@ export function delegatedTaskUsage(
   let cachedInputTokens = 0;
   let outputTokens = 0;
   let finishedTurns = 0;
+  let unmeasuredTurns = 0;
   let liveContextTokens: number | undefined;
   for (const turn of providerTurns) {
     if (turn.status === "running") {
       liveContextTokens = turn.tokenUsage?.usedTokens ?? liveContextTokens;
       continue;
     }
-    const usage = turn.turnTokenUsage;
-    if (!FINISHED.has(turn.status) || usage === undefined) continue;
+    if (!FINISHED.has(turn.status)) continue;
     finishedTurns += 1;
+    const usage = turn.turnTokenUsage;
+    // Partial or missing counts undercount the sums, so the caller learns how many turns did.
+    if (usage === undefined || usage.usageStatus !== "complete") unmeasuredTurns += 1;
+    if (usage === undefined) continue;
     inputTokens += usage.inputTokens ?? 0;
     cachedInputTokens += usage.cachedInputTokens ?? 0;
     outputTokens += usage.outputTokens ?? 0;
@@ -31,6 +35,7 @@ export function delegatedTaskUsage(
     cachedInputTokens,
     outputTokens,
     finishedTurns,
+    ...(unmeasuredTurns === 0 ? {} : { unmeasuredTurns }),
     ...(liveContextTokens === undefined ? {} : { liveContextTokens }),
   };
 }

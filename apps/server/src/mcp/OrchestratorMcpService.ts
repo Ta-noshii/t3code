@@ -4062,11 +4062,21 @@ const make = Effect.gen(function* () {
         !childRequests.some(
           (request) => request.status === "pending" && request.responseCapability.type === "live",
         );
+      // A delegated task's child reports its spend, as task_status does.
+      const usage =
+        parent !== undefined && taskId !== undefined
+          ? delegatedTaskUsage(
+              (yield* threadManagement
+                .getThreadRecords(input.threadId, ["providerTurns"])
+                .pipe(Effect.mapError(threadManagementFailure))).providerTurns,
+            )
+          : undefined;
       return {
         threadId: input.threadId,
         runId: result.run?.id ?? null,
         status,
         timedOut: result.timedOut,
+        ...(usage === undefined ? {} : { usage }),
         ...(wakesCaller ? { next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT } : {}),
         ...(result.resultRun === undefined
           ? {}

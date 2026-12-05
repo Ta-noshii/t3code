@@ -31,7 +31,30 @@ describe("delegatedTaskUsage", () => {
     });
   });
 
-  it("has nothing to report before any turn counts", () => {
-    expect(delegatedTaskUsage([{ status: "pending" }, { status: "completed" }])).toBeUndefined();
+  it("has nothing to report before any turn finishes", () => {
+    expect(delegatedTaskUsage([{ status: "pending" }])).toBeUndefined();
+  });
+
+  it("counts turns without full counts apart from measured zeroes", () => {
+    expect(
+      delegatedTaskUsage([
+        { status: "completed", turnTokenUsage: usage(0, 0) },
+        {
+          status: "completed",
+          turnTokenUsage: {
+            usageScope: "main_agent",
+            usageStatus: "unavailable",
+            hasSubagents: false,
+          },
+        },
+        { status: "failed" },
+      ]),
+    ).toEqual({
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+      finishedTurns: 3,
+      unmeasuredTurns: 2,
+    });
   });
 });

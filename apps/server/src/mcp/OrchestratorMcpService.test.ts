@@ -668,7 +668,18 @@ describe("OrchestratorMcpService", () => {
           messages: [],
           subagents: [],
           providerThreads: [],
-          providerTurns: [],
+          providerTurns: [
+            {
+              status: "completed",
+              turnTokenUsage: {
+                usageScope: "main_agent",
+                usageStatus: "complete",
+                hasSubagents: false,
+                inputTokens: 1_200,
+                outputTokens: 300,
+              },
+            },
+          ],
           runtimeRequests:
             pendingRequest === null
               ? []
@@ -759,6 +770,12 @@ describe("OrchestratorMcpService", () => {
         const waited = yield* service.waitForThread(scope, { threadId: childThreadId });
         assert.equal(waited.status, "completed");
         assert.notProperty(waited, "next");
+        assert.deepEqual(waited.usage, {
+          inputTokens: 1_200,
+          cachedInputTokens: 0,
+          outputTokens: 300,
+          finishedTurns: 1,
+        });
       }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
     }),
   );

@@ -235,10 +235,11 @@ export const OrchestratorMcpTaskUsage = Schema.Struct({
   cachedInputTokens: NonNegativeInt,
   outputTokens: NonNegativeInt,
   finishedTurns: NonNegativeInt,
+  unmeasuredTurns: Schema.optional(NonNegativeInt),
   liveContextTokens: Schema.optional(NonNegativeInt),
 }).annotate({
   description:
-    "The child's spend so far, summed over its finished turns; input includes cache reads. liveContextTokens: context size of a turn still running.",
+    "The child's spend so far, summed over its finished turns; input includes cache reads. unmeasuredTurns: finished turns whose provider reported no or partial counts, so the sums undercount. liveContextTokens: context size of a turn still running.",
 });
 export type OrchestratorMcpTaskUsage = typeof OrchestratorMcpTaskUsage.Type;
 
@@ -732,6 +733,8 @@ export const OrchestratorMcpThreadWaitResult = Schema.Struct({
   resultRun: Schema.optional(Schema.Struct({ runId: RunId, status: OrchestrationV2RunStatus })),
   /** What the run returned against the `outputSchema` it was sent with. Absent until submitted. */
   output: Schema.optional(Schema.Json),
+  /** For a delegated task's child. */
+  usage: Schema.optional(OrchestratorMcpTaskUsage),
 });
 export type OrchestratorMcpThreadWaitResult = typeof OrchestratorMcpThreadWaitResult.Type;
 
