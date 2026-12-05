@@ -6007,6 +6007,15 @@ interface ClaudeLiveQueryContext {
   transcriptPath: string | undefined;
 }
 
+/** Tools whose rows start from their own paths: subagent launches, questions, plans and todos. */
+const CLAUDE_TOOLS_STARTED_ELSEWHERE = new Set([
+  "Agent",
+  "Task",
+  "AskUserQuestion",
+  "ExitPlanMode",
+  "TodoWrite",
+]);
+
 interface ActiveClaudeToolCall {
   readonly nativeItemId: string;
   readonly toolName: string;
@@ -6019,6 +6028,8 @@ interface ActiveClaudeToolCall {
   readonly ordinal: number;
   readonly startedAt: DateTime.Utc;
   readonly presentation?: ClaudeToolPresentation;
+  /** Started from the stream before its input finished; the full call fills the input in. */
+  readonly inputPending?: true;
 }
 
 interface ClaudeSubagentProjectionTarget {
@@ -9658,14 +9669,25 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly toolInput: ClaudeNativeToolInput;
           readonly parentToolUseId: string | null;
           readonly presentation?: ClaudeToolPresentation | undefined;
+          readonly inputPending?: true;
         }) {
           const existing = findToolCall(input.context, input.nativeItemId);
           if (existing !== undefined) {
+            const fillsInput = existing.inputPending === true && input.inputPending !== true;
             // Permission callbacks can start calls before assistant frames provide their display name and icon.
-            if (input.presentation === undefined || existing.presentation !== undefined) {
+            if (
+              !fillsInput &&
+              (input.presentation === undefined || existing.presentation !== undefined)
+            ) {
               return existing;
             }
-            const presented = { ...existing, presentation: input.presentation };
+            const { inputPending: _pending, ...started } = existing;
+            const presentation = input.presentation ?? existing.presentation;
+            const presented: ActiveClaudeToolCall = {
+              ...(fillsInput ? started : existing),
+              ...(fillsInput ? { input: input.toolInput } : {}),
+              ...(presentation === undefined ? {} : { presentation }),
+            };
             toolCallsFor(input.context, presented).set(input.nativeItemId, presented);
             const updatedAt = yield* DateTime.now;
             yield* emitToolCallArtifacts(
@@ -9684,7 +9706,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 status: "running",
                 startedAt: presented.startedAt,
                 updatedAt,
-                presentation: input.presentation,
+                presentation,
               }),
             );
             return presented;
@@ -9711,6 +9733,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             rootNodeId: input.context.input.rootNodeId,
             ordinal: yield* resolveItemOrdinal(input.context, input.nativeItemId),
             registry: input.context.toolCalls,
+            ...(input.inputPending === undefined ? {} : { inputPending: input.inputPending }),
           });
         });
 
@@ -9726,8 +9749,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly ordinal: number;
           readonly startedAt: DateTime.Utc;
           readonly registry: Map<string, ActiveClaudeToolCall>;
+          readonly inputPending?: true;
         }) {
           const toolCall: ActiveClaudeToolCall = {
+            ...(input.inputPending === undefined ? {} : { inputPending: input.inputPending }),
             nativeItemId: input.nativeItemId,
             toolName: input.toolName,
             classification: classifyClaudeNativeTool(input.toolName),
@@ -12345,6 +12370,21 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 turnId: context.nativeTurnId,
                 itemId,
                 delta: event.content_block.text,
+              });
+            } else if (
+              event.type === "content_block_start" &&
+              event.content_block.type === "tool_use" &&
+              !CLAUDE_TOOLS_STARTED_ELSEWHERE.has(event.content_block.name)
+            ) {
+              // A long tool input (a whole script for Write) streams for a minute or more. Showing
+              // the call while it streams keeps the thread from looking stuck.
+              yield* ensureToolCallStarted({
+                context,
+                nativeItemId: event.content_block.id,
+                toolName: event.content_block.name,
+                toolInput: EMPTY_CLAUDE_NATIVE_TOOL_INPUT,
+                parentToolUseId: null,
+                inputPending: true,
               });
             } else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
               const itemId = context.assistant.streamBlocks.get(event.index);
