@@ -4464,21 +4464,21 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
       }),
     );
 
-    it.effect("settles a follow-up steered into the child's running turn as delivered", () =>
+    const steerFollowup = (name: string, steer: "read" | "dropped" | "requeued") =>
       Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const eventSink = yield* EventSink.EventSinkV2;
         const now = yield* DateTime.now;
-        const parentThreadId = ThreadId.make("thread:followup-steered-parent");
-        const projectId = ProjectId.make("project:followup-steered");
-        const parentRunId = RunId.make("run:followup-steered-parent");
-        const rootNodeId = NodeId.make("node:followup-steered-parent");
+        const parentThreadId = ThreadId.make(`thread:${name}-parent`);
+        const projectId = ProjectId.make(`project:${name}`);
+        const parentRunId = RunId.make(`run:${name}-parent`);
+        const rootNodeId = NodeId.make(`node:${name}-parent`);
         yield* seedParentWithTerminalTask({
           threadId: parentThreadId,
           projectId,
           runId: parentRunId,
           rootNodeId,
-          taskId: NodeId.make("node:followup-steered-seed"),
+          taskId: NodeId.make(`node:${name}-seed`),
           deliveryState: "acknowledged",
           now,
         });
@@ -4487,7 +4487,7 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
           projectId,
           parentRunId,
           rootNodeId,
-          name: "followup-steered-child",
+          name: `${name}-child`,
           completionWake: "always",
           continuationPending: false,
           runStatus: "completed",
@@ -4495,12 +4495,12 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
         });
         yield* orchestrator.recoverDelegatedTasks;
 
-        const followupMessageId = MessageId.make("message:followup-steered-send");
+        const followupMessageId = MessageId.make(`message:${name}-send`);
         yield* orchestrator.dispatch({
           type: "message.dispatch",
           createdBy: "agent",
           creationSource: "mcp",
-          commandId: CommandId.make("command:followup-steered-send"),
+          commandId: CommandId.make(`command:${name}-send`),
           threadId: child.childThreadId,
           senderThreadId: parentThreadId,
           messageId: followupMessageId,
@@ -4516,21 +4516,62 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
           (message) => message.id === followupMessageId,
         )!;
         const followupTaskId = followupRun.delegatedTaskId!;
+        const steerItem = (runId: RunId, status: "pending" | "completed" | "cancelled") => ({
+          id: EventId.make(`event:${name}-steer-item:${runId}:${status}`),
+          type: "turn-item.updated" as const,
+          threadId: child.childThreadId,
+          runId,
+          driver,
+          occurredAt: now,
+          payload: {
+            id: TurnItemId.make(`turn-item:${name}-steer:${runId}`),
+            threadId: child.childThreadId,
+            runId,
+            nodeId: null,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 99,
+            status,
+            title: null,
+            startedAt: now,
+            completedAt: status === "pending" ? null : now,
+            updatedAt: now,
+            type: "user_message" as const,
+            createdBy: "agent" as const,
+            creationSource: "mcp" as const,
+            inputIntent: "promoted_queued_to_steer" as const,
+            messageId: followupMessageId,
+            text: followupMessage.text,
+            attachments: [],
+          },
+        });
+        const followup = () =>
+          orchestrator
+            .getThreadProjection(parentThreadId)
+            .pipe(
+              Effect.map((parent) => parent.subagents.find((task) => task.id === followupTaskId)),
+            );
 
         // Steering moves the queued message onto the running turn and cancels its own run.
         yield* eventSink.write({
-          commandId: reconcileCommandId("followup-steered-into-turn"),
+          commandId: reconcileCommandId(`${name}-steered-into-turn`),
           events: [
             {
-              id: EventId.make("event:followup-steered-message"),
+              id: EventId.make(`event:${name}-steered-message`),
               type: "message.updated",
               threadId: child.childThreadId,
               runId: child.childRunId,
               occurredAt: now,
               payload: { ...followupMessage, runId: child.childRunId, updatedAt: now },
             },
+            steerItem(
+              child.childRunId,
+              steer === "read" ? "completed" : steer === "dropped" ? "cancelled" : "pending",
+            ),
             {
-              id: EventId.make("event:followup-steered-run-cancelled"),
+              id: EventId.make(`event:${name}-steered-run-cancelled`),
               type: "run.updated",
               threadId: child.childThreadId,
               runId: followupRun.id,
@@ -4540,18 +4581,42 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
                 status: "cancelled",
                 queuePosition: null,
                 completedAt: now,
+                steeredInto: { runId: child.childRunId, messageId: followupMessageId },
               },
             },
           ],
         });
+        // A steer unread when its turn ended is requeued as the child's next turn.
         yield* orchestrator.recoverDelegatedTasks;
+        const requeued = (yield* orchestrator.getThreadProjection(
+          child.childThreadId,
+        )).messages.find((message) => message.id === followupMessageId)?.runId;
+        return { task: yield* followup(), runId: requeued };
+      });
 
-        const followup = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents.find(
-          (task) => task.id === followupTaskId,
-        );
-        assert.equal(followup?.status, "completed");
-        assert.include(followup?.result ?? "", "Delivered into the child's running turn");
-        assert.equal(followup?.completionDelivery?.state, "disposed");
+    it.effect("settles a follow-up steered into the child's running turn as delivered", () =>
+      Effect.gen(function* () {
+        const { task } = yield* steerFollowup("followup-steered", "read");
+        assert.equal(task?.status, "completed");
+        assert.include(task?.result ?? "", "Delivered into the child's running turn");
+        assert.equal(task?.completionDelivery?.state, "disposed");
+      }),
+    );
+
+    it.effect("keeps a steered follow-up the child never read cancelled", () =>
+      Effect.gen(function* () {
+        const { task } = yield* steerFollowup("followup-steer-dropped", "dropped");
+        assert.equal(task?.status, "cancelled");
+        assert.notEqual(task?.completionDelivery?.state, "disposed");
+      }),
+    );
+
+    it.effect("settles a steered follow-up quietly once it is requeued as its own task", () =>
+      Effect.gen(function* () {
+        const { task, runId } = yield* steerFollowup("followup-steer-requeued", "requeued");
+        assert.equal(task?.status, "completed");
+        assert.include(task?.result ?? "", `requeued as the child's next turn (run ${runId})`);
+        assert.equal(task?.completionDelivery?.state, "disposed");
       }),
     );
 

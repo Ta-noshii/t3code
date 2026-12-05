@@ -1071,6 +1071,11 @@ export const OrchestrationV2Run = Schema.Struct({
   manualContinuationOfRunId: Schema.optional(RunId),
   usageLimitContinuationOfRunId: Schema.optional(RunId),
   delegatedTaskId: Schema.optional(NodeId),
+  /**
+   * A queued run cancelled because its message was steered into another run, alone or merged
+   * with others by Send all under `messageId`.
+   */
+  steeredInto: Schema.optional(Schema.Struct({ runId: RunId, messageId: MessageId })),
   workStartedAt: Schema.optional(Schema.DateTimeUtc),
   restartCancelledBackgroundWork: Schema.optional(
     Schema.Array(OrchestrationV2RestartCancelledBackgroundWork),

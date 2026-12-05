@@ -13568,6 +13568,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         status: "cancelled",
         queuePosition: null,
         completedAt: now,
+        steeredInto: { runId: command.targetRunId, messageId: queuedMessage.id },
       },
     });
     yield* emitEvent({
@@ -13695,6 +13696,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
       const now = yield* DateTime.now;
       const emitEvent = emit(events, command);
+      const steeredInto = { runId: command.targetRunId, messageId: first.message.id };
       for (const { run, rootNode, attempt } of sendable) {
         const scope = {
           threadId: command.threadId,
@@ -13706,7 +13708,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* emitEvent({
           type: "run.updated",
           ...scope,
-          payload: { ...run, status: "cancelled", queuePosition: null, completedAt: now },
+          payload: {
+            ...run,
+            status: "cancelled",
+            queuePosition: null,
+            completedAt: now,
+            steeredInto,
+          },
         });
         yield* emitEvent({
           type: "run-attempt.updated",
@@ -17240,17 +17248,38 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         );
       if ((cancelled || stopped) && terminalStatus === "completed")
         outcome = terminalStatus = "interrupted";
-      // A follow-up queued behind a busy turn is cancelled when it is steered into that turn. Its
-      // message still reached the child, so the parent hears about it with that turn's result.
+      // A follow-up queued behind a busy turn is cancelled when it is steered into that turn. It is
+      // delivered once the child reads it there. Unread when that turn ends, it is requeued as a
+      // follow-up task of its own, which reports instead. Dropped unread, it stays cancelled.
       let steeredIntoRunId: RunId | undefined;
-      if (childRun.status === "cancelled" && !cancelled && childRun.delegatedTaskId !== undefined) {
+      let requeuedAs: RunId | undefined;
+      const steeredInto =
+        childRun.status === "cancelled" && !cancelled && childRun.delegatedTaskId !== undefined
+          ? childRun.steeredInto
+          : undefined;
+      if (steeredInto !== undefined) {
         const { messages } = yield* projectionStore.getThreadRecords(childThreadId, ["messages"], {
-          messageIds: [childRun.userMessageId],
+          messageIds: [steeredInto.messageId],
         });
-        const sent = messages[0];
-        if (sent?.runId != null && sent.runId !== childRun.id) {
-          steeredIntoRunId = sent.runId;
+        const holderRunId = messages[0]?.runId ?? steeredInto.runId;
+        if (holderRunId !== steeredInto.runId) {
+          requeuedAs = holderRunId;
           outcome = terminalStatus = "completed";
+        } else {
+          const { turnItems } = yield* projectionStore.getThreadRecords(
+            childThreadId,
+            ["turnItems"],
+            { turnItemRunIds: [steeredInto.runId], turnItemTypes: ["user_message"] },
+          );
+          const steer = turnItems.find(
+            (item) => item.type === "user_message" && item.messageId === steeredInto.messageId,
+          );
+          // Not yet read: the child reads it later, or its turn's end requeues it.
+          if (steer?.status === "pending") return;
+          if (steer?.status === "completed") {
+            steeredIntoRunId = steeredInto.runId;
+            outcome = terminalStatus = "completed";
+          }
         }
       }
       // Every result the child sent is among its own transfers, far fewer than the parent's.
@@ -17277,17 +17306,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         options.earlierResultTransferIds?.has(existingResultTransfer.id) === true;
 
       const now = yield* DateTime.now;
+      const steerNote =
+        requeuedAs !== undefined
+          ? `The turn it was steered into ended before reading it, so it was requeued as the child's next turn (run ${requeuedAs}), which reports as a task of its own.`
+          : steeredIntoRunId !== undefined
+            ? `Delivered into the child's running turn (run ${steeredIntoRunId}); its reply comes with that turn's result.`
+            : undefined;
       const result =
-        steeredIntoRunId === undefined
+        steerNote === undefined
           ? subagentResultForRun(childProjection, { ...childRun, status: outcome })
-          : {
-              text: `Delivered into the child's running turn (run ${steeredIntoRunId}); its reply comes with that turn's result.`,
-              messageId: null,
-              turnItemId: null,
-            };
+          : { text: steerNote, messageId: null, turnItemId: null };
       // A report the child marked FYI settles without a parent turn; task_status still has it.
       const fyi =
-        steeredIntoRunId === undefined &&
+        steerNote === undefined &&
         terminalStatus === "completed" &&
         parseTrailingT3Blocks(
           childProjection.messages.find((message) => message.id === result.messageId)?.text ?? "",
@@ -17313,7 +17344,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               cancelledRunId: childRun.id,
               completionDelivery: { state: "disposed" as const, observedByRunId: null },
             }
-          : quietSharedResult || steeredIntoRunId !== undefined || fyi
+          : quietSharedResult || steerNote !== undefined || fyi
             ? { completionDelivery: { state: "disposed" as const, observedByRunId: null } }
             : {}),
       };
