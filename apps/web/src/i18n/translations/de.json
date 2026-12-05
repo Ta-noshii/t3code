@@ -15143,6 +15143,14 @@
   "1e4cf3ff5b623253": [["pending"], " von ", ["total"], " laufen"],
   "d9d94f6262580527": [["actionRequired"], " von ", ["total"], " warten auf Aktion"],
   "e9b143ff56fcc911": [["failed"], " fehlgeschlagen"],
+  "c74449188e96613f": [
+    "Subagenten: ",
+    ["finished"],
+    " von ",
+    ["total"],
+    " erledigt, verteilt auf ",
+    ["count"]
+  ],
   "65188586054eb059": [["failed"], " von ", ["total"], " schlagen fehl"],
   "6ec90227c1607200": "Alle Checks bestanden",
   "60da053abc3c4c8d": [["passed"], " von ", ["total"], " bestanden"],

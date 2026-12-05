@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
-import { agentProgressFinished } from "@t3tools/shared/agentProgress";
+import { agentProgressFinished, combineAgentProgress } from "@t3tools/shared/agentProgress";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { BotIcon } from "lucide-react";
@@ -42,6 +42,10 @@ export const SubagentProgressStrips = memo(function SubagentProgressStrips(props
   const navigate = useNavigate();
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
+  const combined = combineAgentProgress(
+    props.subagents.flatMap((thread) => (thread.progressSummary ? [thread.progressSummary] : [])),
+    gt`Subagents`,
+  );
   const rows = expanded
     ? props.subagents.map((thread) => {
         const summary = thread.progressSummary!;
@@ -96,8 +100,14 @@ export const SubagentProgressStrips = memo(function SubagentProgressStrips(props
     <div data-chat-composer-collapsed-controls="true">
       <ComposerBanner.Row
         render={<button type="button" />}
+        className={combined === null ? undefined : "min-w-0 gap-y-1 pb-1"}
         aria-expanded={expanded}
         aria-controls={listId}
+        aria-label={
+          combined === null
+            ? undefined
+            : gt`Subagents: ${{ finished: agentProgressFinished(combined) }} of ${{ total: combined.total }} finished across ${{ count: props.subagents.length }}`
+        }
         onPointerDown={(event) => event.preventDefault()}
         onClick={() => setExpanded((value) => !value)}
       >
@@ -108,9 +118,19 @@ export const SubagentProgressStrips = memo(function SubagentProgressStrips(props
           <span className="min-w-0 truncate font-medium">{gt`Subagents`}</span>
         </ComposerBanner.Content>
         <ComposerBanner.Actions className="flex-nowrap">
+          {combined === null ? null : (
+            <span className="whitespace-nowrap font-medium text-muted-foreground tabular-nums">
+              {agentProgressFinished(combined)}/{combined.total}
+            </span>
+          )}
           <ComposerBanner.Count>{props.subagents.length}</ComposerBanner.Count>
           <ComposerBanner.ToggleIcon expanded={expanded} />
         </ComposerBanner.Actions>
+        {combined === null ? null : (
+          <span aria-hidden className="col-start-2 col-end-4 row-start-2 block pe-1">
+            <ProgressBar summary={combined} items={null} />
+          </span>
+        )}
       </ComposerBanner.Row>
       <div id={listId} hidden={!expanded}>
         {expanded ? (

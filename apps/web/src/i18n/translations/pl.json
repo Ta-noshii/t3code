@@ -16398,6 +16398,14 @@
   "1e4cf3ff5b623253": [["pending"], " z ", ["total"], " uruchomionych"],
   "d9d94f6262580527": [["actionRequired"], " z ", ["total"], " oczekuje na działania"],
   "e9b143ff56fcc911": [["failed"], " nieudanych"],
+  "c74449188e96613f": [
+    "Subagenci: ",
+    ["finished"],
+    " z ",
+    ["total"],
+    " ukończonych, łącznie ",
+    ["count"]
+  ],
   "65188586054eb059": [["failed"], " z ", ["total"], " nieudanych"],
   "6ec90227c1607200": "Wszystkie sprawdzenia zakończyły się powodzeniem",
   "60da053abc3c4c8d": [["passed"], " z ", ["total"], " zakończonych powodzeniem"],

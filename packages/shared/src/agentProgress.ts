@@ -146,6 +146,30 @@ export function summarizeAgentProgress(
   };
 }
 
+/** Several trackers as one, items in the given order: a parent's view of its subagents. */
+export function combineAgentProgress(
+  summaries: ReadonlyArray<OrchestrationV2AgentProgressSummary>,
+  title: string,
+): OrchestrationV2AgentProgressSummary | null {
+  const first = summaries[0];
+  if (first === undefined) return null;
+  const sums = { total: 0, done: 0, failed: 0, skipped: 0, running: 0, partial: 0 };
+  let segments = "";
+  let updatedAt = first.updatedAt;
+  for (const summary of summaries) {
+    sums.total += summary.total;
+    sums.done += summary.done;
+    sums.failed += summary.failed;
+    sums.skipped += summary.skipped;
+    sums.running += summary.running;
+    sums.partial += summary.partial ?? 0;
+    segments += summary.segments;
+    if (summary.updatedAt > updatedAt) updatedAt = summary.updatedAt;
+  }
+  const { partial, ...counts } = sums;
+  return { title, ...counts, segments, ...(partial > 0 ? { partial } : {}), updatedAt };
+}
+
 /** How far an item's own counts are, 0 to 1, or null when it has none. */
 export function agentProgressItemFraction(
   item: Pick<AgentProgressItem, "completed" | "total">,

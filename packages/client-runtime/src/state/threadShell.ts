@@ -176,8 +176,16 @@ function sideChatRequest(thread: OrchestrationV2ThreadShell): PendingSubagentReq
   return kind === "user_input" ? "user_input" : "approval";
 }
 
+/** A subagent that ended its turn with a needs-reply mark asks the user, past its coordinator. */
+const subagentNeedsReply = (thread: OrchestrationV2ThreadShell) =>
+  thread.needsReply != null &&
+  (thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom !== undefined) &&
+  !isProviderNativeSubagentThread(thread);
+
 const asksParent = (thread: OrchestrationV2ThreadShell) =>
-  subagentRequest(thread) !== null || sideChatRequest(thread) !== null;
+  subagentRequest(thread) !== null ||
+  sideChatRequest(thread) !== null ||
+  subagentNeedsReply(thread);
 
 /**
  * The threads to flag for a subagent's live approval, up its
@@ -219,7 +227,9 @@ function pendingSubagentRequestsByThread(
       continue;
     }
     if (child.lineage.relationshipToParent !== "subagent") continue;
-    const request = rolledUpRequest(child, subagentRequest(child));
+    const request =
+      rolledUpRequest(child, subagentRequest(child)) ??
+      (subagentNeedsReply(child) ? "user_only_input" : null);
     if (request !== null) flag(parentId, request, new Set([child.id]));
   }
   for (const task of delegated) flag(task.parentThreadId, task.request, new Set());
