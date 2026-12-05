@@ -230,6 +230,18 @@ const OrchestratorMcpExecutedModel = Schema.NullOr(Schema.String).annotate({
     "Model the provider reported running, or null when unavailable. Can differ from the requested `model`.",
 });
 
+export const OrchestratorMcpTaskUsage = Schema.Struct({
+  inputTokens: NonNegativeInt,
+  cachedInputTokens: NonNegativeInt,
+  outputTokens: NonNegativeInt,
+  finishedTurns: NonNegativeInt,
+  liveContextTokens: Schema.optional(NonNegativeInt),
+}).annotate({
+  description:
+    "The child's spend so far, summed over its finished turns; input includes cache reads. liveContextTokens: context size of a turn still running.",
+});
+export type OrchestratorMcpTaskUsage = typeof OrchestratorMcpTaskUsage.Type;
+
 export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   taskId: NodeId,
   /** Null for a task that runs in a linked environment; see `remoteChild`. */
@@ -271,6 +283,7 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   waitTimedOut: Schema.Boolean.annotate({
     description: "True only on the timed-out wait call. The child keeps running.",
   }),
+  usage: Schema.optional(OrchestratorMcpTaskUsage),
   next: Schema.optional(OrchestratorMcpRunningTaskNext),
 });
 export type OrchestratorMcpDelegateTaskResult = typeof OrchestratorMcpDelegateTaskResult.Type;
