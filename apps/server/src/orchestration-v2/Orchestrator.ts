@@ -17344,17 +17344,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           // Unread when its turn ended: the requeue moves it to a run of its own.
           if (steer?.status === "pending") return;
           // The steer item is created completed, so a steer that failed or was cancelled before
-          // the provider took it was never read. The adapter marks it pending before sending and
-          // completed again once the provider reads it, which outlasts a restart or Stop
-          // cancelling the effect afterwards.
-          const readByProvider =
-            steer?.startedAt != null &&
-            steer.completedAt != null &&
-            DateTime.isGreaterThan(steer.completedAt, steer.startedAt);
+          // the provider took it was never read. The adapter's read acknowledgement outlasts a
+          // restart or Stop cancelling the effect afterwards.
           const steerSent =
             effect === undefined ||
             effect.status === "succeeded" ||
-            (effect.status === "cancelled" && readByProvider);
+            (effect.status === "cancelled" &&
+              steer?.type === "user_message" &&
+              steer.providerRead === true);
           if (steer?.status === "completed" && steerSent) {
             steeredIntoRunId = steeredInto.runId;
             outcome = terminalStatus = "completed";

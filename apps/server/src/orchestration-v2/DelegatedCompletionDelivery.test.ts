@@ -4615,13 +4615,9 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
             status,
             title: null,
             startedAt: now,
-            // The adapter re-completes a steer the provider read, after the item was created.
-            completedAt:
-              status === "pending"
-                ? null
-                : options.steerReadByProvider === true
-                  ? DateTime.add(now, { seconds: 1 })
-                  : now,
+            // Error cleanup re-completes an unread steer too, so only providerRead proves a read.
+            completedAt: status === "pending" ? null : DateTime.add(now, { seconds: 1 }),
+            ...(options.steerReadByProvider === true ? { providerRead: true as const } : {}),
             updatedAt: now,
             type: "user_message" as const,
             createdBy: "agent" as const,

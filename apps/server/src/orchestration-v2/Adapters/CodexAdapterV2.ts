@@ -2755,7 +2755,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           const steer = clientId == null ? undefined : context.pendingSteers?.get(clientId);
           if (clientId == null || steer === undefined) return Effect.void;
           context.pendingSteers?.delete(clientId);
-          return emitProviderEvent({ ...steer, status: "completed", atPromptStart: true });
+          return emitProviderEvent({
+            ...steer,
+            status: "completed",
+            atPromptStart: true,
+            read: true,
+          });
         };
 
         // Every Codex thread shares this session, so a phase names the one thread it describes.

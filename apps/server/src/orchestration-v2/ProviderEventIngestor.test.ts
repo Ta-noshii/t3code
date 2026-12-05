@@ -1792,7 +1792,7 @@ layer("ProviderEventIngestorV2", (it) => {
         threadId: threadEvent.threadId,
         itemId: steer.id,
       });
-      const steerUpdated = (status: "pending" | "completed") =>
+      const steerUpdated = (status: "pending" | "completed", read = status === "completed") =>
         ingest({
           type: "steer.updated",
           driver: CODEX_DRIVER,
@@ -1800,10 +1800,18 @@ layer("ProviderEventIngestorV2", (it) => {
           runId,
           messageId,
           status,
-          ...(atPromptStart && status === "completed" ? { atPromptStart: true } : {}),
+          ...(atPromptStart && read ? { atPromptStart: true } : {}),
+          ...(read ? { read: true } : {}),
         });
 
       yield* ingest({ type: "turn_item.updated", driver: CODEX_DRIVER, turnItem: steer });
+      // A failed send clears its pending mark without the provider reading the steer.
+      yield* steerUpdated("pending");
+      yield* steerUpdated("completed", false);
+      assert.deepInclude(yield* projected, { status: "completed" });
+      assert.isUndefined(
+        ((yield* projected) as { readonly providerRead?: true } | undefined)?.providerRead,
+      );
       yield* steerUpdated("pending");
       assert.deepInclude(yield* projected, { status: "pending", completedAt: null });
       const firstPosition = (yield* projected)!.ordinal;
@@ -1837,6 +1845,7 @@ layer("ProviderEventIngestorV2", (it) => {
       yield* steerUpdated("completed");
       const readSteer = yield* projected;
       assert.equal(readSteer?.status, "completed");
+      assert.isTrue(readSteer?.type === "user_message" && readSteer.providerRead === true);
       assert.equal(readSteer?.ordinal, atPromptStart ? answerPosition + 1 : firstPosition);
       yield* steerUpdated("completed");
       assert.equal((yield* projected)?.ordinal, readSteer?.ordinal);

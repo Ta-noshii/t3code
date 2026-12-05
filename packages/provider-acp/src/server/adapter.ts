@@ -4251,6 +4251,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             messageId,
             status,
             ...(atPromptStart ? { atPromptStart: true } : {}),
+            // ACP completes a steer only once the agent has taken it.
+            ...(status === "completed" ? { read: true } : {}),
           });
 
         const emitPendingSteer = Effect.fnUntraced(function* (

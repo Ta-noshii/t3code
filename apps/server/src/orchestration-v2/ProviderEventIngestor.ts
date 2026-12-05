@@ -684,7 +684,8 @@ export const layer: Layer.Layer<
               if (
                 item?.type !== "user_message" ||
                 item.runId !== input.event.runId ||
-                item.status === input.event.status ||
+                (item.status === input.event.status &&
+                  (input.event.read !== true || item.providerRead === true)) ||
                 (item.status !== "pending" && item.status !== "completed")
               ) {
                 return [];
@@ -697,6 +698,7 @@ export const layer: Layer.Layer<
                   payload: {
                     ...item,
                     status: input.event.status,
+                    ...(input.event.read === true ? { providerRead: true as const } : {}),
                     completedAt: input.event.status === "pending" ? null : occurredAt,
                     updatedAt: occurredAt,
                   },

@@ -10573,6 +10573,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           messageId: MessageId,
           status: "pending" | "completed" | "cancelled",
           atPromptStart = false,
+          read = status === "completed",
         ) =>
           emitProviderEvent({
             type: "steer.updated",
@@ -10582,6 +10583,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             messageId,
             status,
             ...(atPromptStart ? { atPromptStart: true } : {}),
+            ...(read ? { read: true } : {}),
           });
 
         // A held result's usage joins the steered segments once another result settles the turn.
@@ -15939,7 +15941,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ).pipe(
               Effect.onError(() =>
                 currentTurn.pendingSteers.delete(steerUuid)
-                  ? emitSteerStatus(currentTurn, messageId, "completed")
+                  ? emitSteerStatus(currentTurn, messageId, "completed", false, false)
                   : Effect.void,
               ),
             );
