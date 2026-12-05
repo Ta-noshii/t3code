@@ -10470,8 +10470,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ${indexedField("$.pinnedAt")} AS pinned_at,
           ${indexedField("$.pinOrderKey")} AS pin_order_key,
           ${indexedField("$.snoozedUntil")} AS snoozed_until,
-          -- A superset of isLiveSubagentShell: the sources of its run status, pending request,
-          -- and pending background work. Each source is one list for the whole read, found
+          -- A superset of isLiveSubagentShell and a subagent's reply mark: the sources of its
+          -- run status, pending request, and pending background work. Each source is one list
+          -- for the whole read, found
           -- through its partial index, so finished threads cost no lookups.
           (
             t.thread_id IN (
@@ -10507,6 +10508,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 THEN json_array_length(provider_thread.payload_json, '$.pendingBackgroundTasks') > 0
                 ELSE 0 END
             )
+            -- A subagent whose latest run ended asking the user for a reply. Only subagents read
+            -- their payload; the mark goes stale once a newer run starts.
+            OR CASE WHEN ${indexedField("$.lineage.relationshipToParent")} = 'subagent'
+              THEN CASE WHEN json_extract(t.payload_json, '$.replyRequest.runId') IS NULL THEN 0
+                ELSE json_extract(t.payload_json, '$.replyRequest.runId') = (
+                  SELECT latest.run_id FROM orchestration_v2_projection_runs latest
+                  WHERE latest.thread_id = t.thread_id
+                  ORDER BY latest.ordinal DESC LIMIT 1
+                ) END
+              ELSE 0 END
             -- Only a thread with a pull request link reads its payload. CASE, not AND: SQLite
             -- 3.50 evaluates both AND operands here.
             OR CASE WHEN ${indexedField("$.pullRequests[0]", "json_type")} IS NOT NULL

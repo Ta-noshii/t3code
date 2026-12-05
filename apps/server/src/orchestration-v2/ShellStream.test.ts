@@ -203,6 +203,10 @@ describe("omitIdleSubagentShells", () => {
       row("background", "root", {
         pendingBackgroundTasks: [{ kind: "subagent" } as never],
       }),
+      // Finished, but its parent shows the reply it waits on.
+      row("needs-reply", "root", {
+        needsReply: { note: null, requestedAt: "2026-12-05T10:00:00.000Z" as never },
+      }),
       // Idle, but a woken grandchild walks through it to reach the root's badge.
       row("middle", "root"),
       row("grandchild", "middle"),
@@ -213,6 +217,7 @@ describe("omitIdleSubagentShells", () => {
       "queued",
       "asking",
       "background",
+      "needs-reply",
       "middle",
     ]);
   });
