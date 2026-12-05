@@ -661,6 +661,54 @@ function canvasDigest(tool: string, fields: Fields): ToolDigest {
   };
 }
 
+/** A send to several threads: one row per target, refusals marked with their reason. */
+function broadcastDigest(results: ReadonlyArray<Fields>): ToolDigest {
+  const rows = results.map((result): ToolDigestRow => {
+    const threadId = str(result.threadId);
+    const title = str(result.name) ?? threadId ?? "Thread";
+    if (result.ok !== true) {
+      return {
+        title,
+        kind: "message",
+        ...(threadId ? { threadId } : {}),
+        status: { label: "Refused", tone: "error" },
+        ...(str(result.message) ? { detail: str(result.message) } : {}),
+      };
+    }
+    const followUpError = str(result.followUpError);
+    return {
+      title,
+      kind: "message",
+      ...(threadId ? { threadId } : {}),
+      status: {
+        label: str(result.delivery) === "queued" ? "Queued" : "Sent",
+        tone: followUpError ? "warning" : "success",
+      },
+      ...(followUpError ? { detail: followUpError } : {}),
+    };
+  });
+  const sent = results.filter((result) => result.ok === true).length;
+  return {
+    kind: "message",
+    title:
+      sent === results.length
+        ? `Message sent to ${sent} ${sent === 1 ? "thread" : "threads"}`
+        : `Message sent to ${sent} of ${results.length} threads`,
+    ...(sent < results.length
+      ? {
+          status: {
+            label: sent === 0 ? "Refused" : "Partly sent",
+            tone: sent === 0 ? "error" : "warning",
+          },
+        }
+      : {}),
+    meta: [],
+    threads: [],
+    details: [],
+    ...(rows.length > 0 ? { rows } : {}),
+  };
+}
+
 function presenterDigest(tool: string, fields: Fields, input: Fields | undefined): ToolDigest {
   switch (tool) {
     case "delegate_task":
@@ -671,6 +719,7 @@ function presenterDigest(tool: string, fields: Fields, input: Fields | undefined
     case "t3_thread_read":
       return isRecord(fields.thread) ? threadDigest(fields.thread) : genericDigest(fields);
     case "t3_thread_send": {
+      if (Array.isArray(fields.results)) return broadcastDigest(fields.results.filter(isRecord));
       const digest = genericDigest(fields);
       const delivery = str(fields.delivery);
       return {
