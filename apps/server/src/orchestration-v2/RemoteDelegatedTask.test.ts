@@ -238,6 +238,36 @@ it.layer(layerTest)("a delegated task in a linked environment", (it) => {
     }),
   );
 
+  it.effect("settles a linked task's FYI report without waking the parent", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const parent = yield* seedLiveParent("remote-fyi");
+      yield* orchestrator.dispatch({
+        type: "delegated_task.remote.request",
+        commandId: CommandId.make("command:remote-delegate:remote-fyi"),
+        parentThreadId: parent.threadId,
+        parentRunId: parent.runId,
+        parentNodeId: parent.rootNodeId,
+        task: "Run a check.",
+        driver: ProviderDriverKind.make("remote"),
+        modelSelection,
+        remoteChild,
+      });
+      const task = (yield* orchestrator.getThreadProjection(parent.threadId)).subagents[0]!;
+      yield* orchestrator.dispatch({
+        type: "delegated_task.remote.complete",
+        commandId: CommandId.make("command:result:remote-fyi"),
+        parentThreadId: parent.threadId,
+        taskId: task.id,
+        status: "completed",
+        result: "Noted, carrying on.\n\n```t3-fyi\n```",
+      });
+      const settled = (yield* orchestrator.getThreadProjection(parent.threadId)).subagents[0]!;
+      assert.equal(settled.status, "completed");
+      assert.equal(settled.completionDelivery?.state, "disposed");
+    }),
+  );
+
   it.effect("keeps a newer stop recoverable after an older acknowledgement", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;

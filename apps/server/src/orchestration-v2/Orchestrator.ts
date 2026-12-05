@@ -11938,6 +11938,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return;
     }
     const now = yield* DateTime.now;
+    // As for a local child, a report it marked FYI settles without a parent turn.
+    const fyi =
+      command.status === "completed" && parseTrailingT3Blocks(command.result).fyi === true;
     const updatedTask: OrchestrationV2Subagent = {
       ...task,
       remoteChild,
@@ -11946,6 +11949,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(command.executedModel === undefined ? {} : { executedModel: command.executedModel }),
       completedAt: now,
       updatedAt: now,
+      ...(fyi ? { completionDelivery: { state: "disposed" as const, observedByRunId: null } } : {}),
     };
     const parentRun =
       task.runId === null
