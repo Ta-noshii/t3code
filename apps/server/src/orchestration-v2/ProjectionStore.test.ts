@@ -2881,6 +2881,10 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
     [...(yield* store.listAppOwnedChildThreadIds(threadId))],
     [childThreadIds.delivered, childThreadIds["no-delivery"]],
   );
+  assert.sameMembers(
+    (yield* store.listAppOwnedChildren(threadId)).map((child) => child.threadId),
+    [childThreadIds.delivered, childThreadIds["no-delivery"]],
+  );
   // The owed-task hold starts from settled tasks, not from every turn item of the thread.
   const { statements, tracer } = traceSqlStatements();
   yield* store.getThreadShell(threadId).pipe(Effect.withTracer(tracer));

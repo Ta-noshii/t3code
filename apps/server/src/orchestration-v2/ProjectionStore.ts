@@ -583,6 +583,13 @@ export interface OlderSettledThreadsListing {
   readonly counts: ReadonlyArray<OrchestrationV2OlderSettledCount>;
 }
 
+export interface AppOwnedChild {
+  readonly threadId: ThreadId;
+  readonly name: string | null;
+  readonly live: boolean;
+  readonly latestTaskId: NodeId;
+}
+
 export interface ProjectionStoreV2Shape {
   readonly searchThreadStream: (
     input: OrchestrationV2SearchThreadInput,
@@ -618,6 +625,13 @@ export interface ProjectionStoreV2Shape {
   readonly listAppOwnedChildThreadIds: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlyArray<ThreadId>, ProjectionStoreV2Error>;
+  /**
+   * The same children with the name their first named task gave them, the newest task's id, and
+   * whether the child is still an undeleted thread of this parent.
+   */
+  readonly listAppOwnedChildren: (
+    threadId: ThreadId,
+  ) => Effect.Effect<ReadonlyArray<AppOwnedChild>, ProjectionStoreV2Error>;
   /** Undeleted subagents and side chats in the thread's root family, archived or not, with their parent. */
   readonly listLiveNestedThreads: (
     threadId: ThreadId,
@@ -7177,6 +7191,40 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         Effect.map((rows) => [...new Set(rows.map((row) => ThreadId.make(row.child_thread_id)))]),
         Effect.mapError(controlReadError(threadId)),
       );
+    const listAppOwnedChildren: ProjectionStoreV2Shape["listAppOwnedChildren"] = (threadId) =>
+      sql<{
+        readonly child_thread_id: string;
+        readonly subagent_id: string;
+        readonly name: string | null;
+        readonly live: number;
+      }>`SELECT
+          subagent.child_thread_id,
+          subagent.subagent_id,
+          json_extract(subagent.payload_json, '$.name') AS name,
+          child.thread_id IS NOT NULL AND child.deleted_at IS NULL
+            AND json_extract(child.payload_json, '$.lineage.parentThreadId') = subagent.thread_id
+            AS live
+        FROM orchestration_v2_projection_subagents AS subagent
+        LEFT JOIN orchestration_v2_projection_threads AS child
+          ON child.thread_id = subagent.child_thread_id
+        WHERE subagent.thread_id = ${threadId} AND subagent.origin = 'app_owned'
+          AND subagent.child_thread_id IS NOT NULL
+        ORDER BY COALESCE(subagent.started_at, ''), subagent.subagent_id ASC`.pipe(
+        Effect.map((rows) => {
+          const children = new Map<string, AppOwnedChild>();
+          for (const row of rows) {
+            const known = children.get(row.child_thread_id);
+            children.set(row.child_thread_id, {
+              threadId: ThreadId.make(row.child_thread_id),
+              name: known?.name ?? (typeof row.name === "string" ? row.name : null),
+              live: row.live === 1,
+              latestTaskId: NodeId.make(row.subagent_id),
+            });
+          }
+          return [...children.values()];
+        }),
+        Effect.mapError(controlReadError(threadId)),
+      );
     // Subagents and side chats share their parent's root, so the root index bounds the read.
     const listLiveNestedThreads: ProjectionStoreV2Shape["listLiveNestedThreads"] = (threadId) =>
       sql<{ readonly thread_id: string; readonly parent_thread_id: string }>`SELECT
@@ -10796,6 +10844,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getSubagentCount: readOnReader(getSubagentCount),
       getRunCount: readOnReader(getRunCount),
       listAppOwnedChildThreadIds: readOnReader(listAppOwnedChildThreadIds),
+      listAppOwnedChildren: readOnReader(listAppOwnedChildren),
       listLiveNestedThreads: readOnReader(listLiveNestedThreads),
       hasPendingDelegatedCompletion: readOnReader(hasPendingDelegatedCompletion),
       getNextTurnItemOrdinal: readOnReader(getNextTurnItemOrdinal),

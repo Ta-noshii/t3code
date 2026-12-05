@@ -1,4 +1,10 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import {
+  OrchestratorMcpFailure,
+  type NodeId,
+  type OrchestratorMcpThreadBroadcastResult,
+  type OrchestratorMcpThreadSendInput,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
 
@@ -7,11 +13,74 @@ import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
+import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import { readChildren, resolveTaskRef, resolveThreadRef } from "../../childNames.ts";
 import { readCaller } from "../../threadAccess.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
+
+/** `threadId` given as the short name of one of the caller's children becomes that child's id. */
+const withChildThread = Effect.fn("withChildThread")(function* <
+  P extends { readonly threadId: ThreadId },
+>(params: P) {
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  return { ...params, threadId: yield* resolveThreadRef(threads, params.threadId) };
+});
+
+const withChildTask = Effect.fn("withChildTask")(function* <
+  P extends { readonly taskId: NodeId },
+>(params: P) {
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  return { ...params, taskId: yield* resolveTaskRef(threads, params.taskId) };
+});
+
+/** A task result with its child's short name, so the caller can address the child by it. */
+const withChildName = Effect.fn("withChildName")(function* <
+  A extends { readonly childThreadId: ThreadId | null },
+>(result: A) {
+  if (result.childThreadId === null) return result;
+  const scope = yield* McpInvocationContext.McpInvocationContext;
+  if (scope.thread === undefined) return result;
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  const child = (yield* readChildren(threads, scope.thread.threadId)).find(
+    (candidate) => candidate.threadId === result.childThreadId,
+  );
+  return child === undefined ? result : { ...result, name: child.label };
+});
+
+const invalidSend = (message: string) =>
+  new OrchestratorMcpFailure({ code: "invalid_request", message });
+
+/** Exactly one of `threadId`, `threadIds` and `children`, with names resolved to thread ids. */
+const withSendTargets = Effect.fn("withSendTargets")(function* (
+  input: OrchestratorMcpThreadSendInput,
+) {
+  const given = [input.threadId, input.threadIds, input.children || undefined].filter(
+    (target) => target !== undefined,
+  ).length;
+  if (given !== 1) return yield* invalidSend("Pass one of `threadId`, `threadIds` or `children`.");
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  let resolved: OrchestratorMcpThreadSendInput;
+  if (input.threadId !== undefined) {
+    resolved = { ...input, threadId: yield* resolveThreadRef(threads, input.threadId) };
+  } else if (input.threadIds !== undefined) {
+    const ids: Array<ThreadId> = [];
+    for (const ref of input.threadIds) ids.push(yield* resolveThreadRef(threads, ref));
+    resolved = { ...input, threadIds: [...new Set(ids)] };
+  } else {
+    const scope = yield* McpInvocationContext.McpInvocationContext;
+    const caller = yield* McpInvocationContext.requireThreadScope(scope, "`children`");
+    const live = (yield* readChildren(threads, caller.thread.threadId)).filter(
+      (child) => child.live,
+    );
+    if (live.length === 0) return yield* invalidSend("You have no live child threads.");
+    const { children: _children, ...rest } = input;
+    resolved = { ...rest, threadIds: live.map((child) => child.threadId) };
+  }
+  return resolved;
+});
 
 const handlers = {
   orchestrator_capabilities: McpToolAccess.reads((input) =>
@@ -25,7 +94,7 @@ const handlers = {
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-      return yield* service.delegateTask(scope, input);
+      return yield* withChildName(yield* service.delegateTask(scope, input));
     }),
   ),
   codex_review: McpToolAccess.actsAsCaller((input) =>
@@ -35,19 +104,25 @@ const handlers = {
       return yield* service.codexReview(scope, input);
     }),
   ),
-  task_status: McpToolAccess.actsAsCaller(({ taskId }) =>
-    Effect.gen(function* () {
-      const scope = yield* McpInvocationContext.McpInvocationContext;
-      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-      return yield* service.taskStatus(scope, taskId);
-    }),
+  task_status: McpToolAccess.resolvingParams(
+    withChildTask,
+    McpToolAccess.actsAsCaller(({ taskId }) =>
+      Effect.gen(function* () {
+        const scope = yield* McpInvocationContext.McpInvocationContext;
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        return yield* withChildName(yield* service.taskStatus(scope, taskId));
+      }),
+    ),
   ),
-  task_cancel: McpToolAccess.actsAsCaller((input) =>
-    Effect.gen(function* () {
-      const scope = yield* McpInvocationContext.McpInvocationContext;
-      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-      return yield* service.cancelTask(scope, input);
-    }),
+  task_cancel: McpToolAccess.resolvingParams(
+    withChildTask,
+    McpToolAccess.actsAsCaller((input) =>
+      Effect.gen(function* () {
+        const scope = yield* McpInvocationContext.McpInvocationContext;
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        return yield* service.cancelTask(scope, input);
+      }),
+    ),
   ),
   t3_workflow_stop: McpToolAccess.writesThreads(
     (input) => [input.threadId],
@@ -168,12 +243,15 @@ const handlers = {
       return yield* service.listThreads(scope, input);
     }),
   ),
-  t3_thread_read: McpToolAccess.readsHistory((input) =>
-    Effect.gen(function* () {
-      const scope = yield* McpInvocationContext.McpInvocationContext;
-      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-      return yield* service.readThread(scope, input);
-    }),
+  t3_thread_read: McpToolAccess.resolvingParams(
+    withChildThread,
+    McpToolAccess.readsHistory((input) =>
+      Effect.gen(function* () {
+        const scope = yield* McpInvocationContext.McpInvocationContext;
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        return yield* service.readThread(scope, input);
+      }),
+    ),
   ),
   t3_thread_update: McpToolAccess.writesThreads(
     (input) => [input.threadId],
@@ -185,29 +263,66 @@ const handlers = {
       }),
   ),
   t3_thread_send: McpToolAccess.afterForwarding(
-    McpToolAccess.writesThreads(
-      (input) => [input.threadId],
-      (input) =>
-        Effect.gen(function* () {
-          const scope = yield* McpInvocationContext.McpInvocationContext;
-          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-          return yield* service.sendToThread(scope, input);
-        }),
+    McpToolAccess.resolvingParams(
+      withSendTargets,
+      McpToolAccess.writesThreads(
+        // Broadcast targets are checked one by one below, so one refusal fails only its own send.
+        (input) => [input.threadId],
+        ({ threadIds, children: _children, ...input }) =>
+          Effect.gen(function* () {
+            const scope = yield* McpInvocationContext.McpInvocationContext;
+            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+            if (threadIds === undefined) {
+              if (input.threadId === undefined) return yield* invalidSend("Pass `threadId`.");
+              return yield* service.sendToThread(scope, { ...input, threadId: input.threadId });
+            }
+            const results: Array<OrchestratorMcpThreadBroadcastResult["results"][number]> = [];
+            for (const threadId of threadIds) {
+              const sent = yield* McpToolAccess.assertWritesThread(threadId).pipe(
+                Effect.andThen(
+                  service.sendToThread(scope, {
+                    ...input,
+                    threadId,
+                    // Each target needs its own idempotency key.
+                    ...(input.clientRequestId === undefined
+                      ? {}
+                      : { clientRequestId: `${input.clientRequestId}#${threadId}` }),
+                  }),
+                ),
+                Effect.map((result) => ({ ok: true as const, ...result })),
+                Effect.catch((error) =>
+                  Effect.succeed({
+                    ok: false as const,
+                    threadId,
+                    code: error.code,
+                    message: error.message,
+                  }),
+                ),
+              );
+              results.push(sent);
+            }
+            return { results } satisfies OrchestratorMcpThreadBroadcastResult;
+          }),
+      ),
     ),
     // There the thread's parent is here, so only this side can make a follow-up a task.
     (input, environmentId, sent) =>
       Effect.gen(function* () {
+        if ("results" in sent) return sent;
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const remote = yield* RemoteDelegation.RemoteDelegation;
         return yield* remote.followUp(scope, environmentId, input, sent);
       }),
   ),
-  t3_thread_wait: McpToolAccess.reads((input) =>
-    Effect.gen(function* () {
-      const scope = yield* McpInvocationContext.McpInvocationContext;
-      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-      return yield* service.waitForThread(scope, input);
-    }),
+  t3_thread_wait: McpToolAccess.resolvingParams(
+    withChildThread,
+    McpToolAccess.reads((input) =>
+      Effect.gen(function* () {
+        const scope = yield* McpInvocationContext.McpInvocationContext;
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        return yield* service.waitForThread(scope, input);
+      }),
+    ),
   ),
   t3_thread_handoff: McpToolAccess.writesThreads(
     () => [],
@@ -276,14 +391,17 @@ const handlers = {
       return { environmentId, ...result };
     }),
   ),
-  t3_thread_interrupt: McpToolAccess.writesThreads(
-    (input) => [input.threadId],
-    (input) =>
-      Effect.gen(function* () {
-        const scope = yield* McpInvocationContext.McpInvocationContext;
-        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-        return yield* service.interruptThread(scope, input);
-      }),
+  t3_thread_interrupt: McpToolAccess.resolvingParams(
+    withChildThread,
+    McpToolAccess.writesThreads(
+      (input) => [input.threadId],
+      (input) =>
+        Effect.gen(function* () {
+          const scope = yield* McpInvocationContext.McpInvocationContext;
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          return yield* service.interruptThread(scope, input);
+        }),
+    ),
   ),
 } satisfies McpToolAccess.Handlers<typeof OrchestratorToolkit.tools>;
 
