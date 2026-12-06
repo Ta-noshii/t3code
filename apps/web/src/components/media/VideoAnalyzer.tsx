@@ -96,6 +96,7 @@ export function VideoAnalyzer({
         previous &&
         metadata.presentedFrames === previous.presented + 1 &&
         !video.paused &&
+        !video.seeking &&
         video.playbackRate <= 1
       ) {
         const delta = metadata.mediaTime - previous.mediaTime;
@@ -103,7 +104,7 @@ export function VideoAnalyzer({
           const gaps = frameGaps.current;
           gaps.push(delta);
           if (gaps.length > 600) gaps.shift();
-          if (gaps.length >= 8) {
+          if (gaps.length >= 4) {
             setDetectedFps(frameRateFromInterval(frameIntervalFromGaps(gaps)));
           }
         }
@@ -122,7 +123,12 @@ export function VideoAnalyzer({
     const pauseWhenHidden = () => {
       if (document.hidden) video.pause();
     };
+    // A seek's jump is not a frame interval, so the next gap starts fresh.
+    const forgetLastFrame = () => {
+      lastFrame.current = null;
+    };
     document.addEventListener("visibilitychange", pauseWhenHidden);
+    video.addEventListener("seeking", forgetLastFrame);
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const box = video.parentElement!.getBoundingClientRect();
@@ -138,6 +144,7 @@ export function VideoAnalyzer({
     video.parentElement!.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       document.removeEventListener("visibilitychange", pauseWhenHidden);
+      video.removeEventListener("seeking", forgetLastFrame);
       video.parentElement?.removeEventListener("wheel", onWheel);
       if (frameCallback.current !== null && typeof video.cancelVideoFrameCallback === "function") {
         video.cancelVideoFrameCallback(frameCallback.current);
