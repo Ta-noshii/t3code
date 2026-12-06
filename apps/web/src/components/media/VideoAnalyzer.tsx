@@ -20,6 +20,7 @@ import {
   analyzerFrameIndex,
   analyzerFrameTime,
   formatAnalyzerTime,
+  frameIntervalFromGaps,
   frameRateFromInterval,
   zoomAround,
 } from "./videoAnalyzerMath";
@@ -56,10 +57,7 @@ export function VideoAnalyzer({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
   const frameCallback = useRef<number | null>(null);
-  const frameInterval = useRef<{ shortest: number; samples: number }>({
-    shortest: Number.POSITIVE_INFINITY,
-    samples: 0,
-  });
+  const frameGaps = useRef<number[]>([]);
   const lastFrame = useRef<{ mediaTime: number; presented: number } | null>(null);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const [time, setTime] = useState(startTime);
@@ -93,9 +91,7 @@ export function VideoAnalyzer({
     if (typeof video.requestVideoFrameCallback !== "function") return;
     const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
       const previous = lastFrame.current;
-      // Faster than 1x the display drops source frames, so neighbouring presented frames can
-      // be two source frames apart. Dropping only lengthens a gap, so the shortest one is the
-      // source's frame interval.
+      // Faster than 1x the display drops source frames too often to read the rate.
       if (
         previous &&
         metadata.presentedFrames === previous.presented + 1 &&
@@ -104,13 +100,11 @@ export function VideoAnalyzer({
       ) {
         const delta = metadata.mediaTime - previous.mediaTime;
         if (delta > 0) {
-          const interval = frameInterval.current;
-          frameInterval.current = {
-            shortest: Math.min(interval.shortest, delta),
-            samples: interval.samples + 1,
-          };
-          if (frameInterval.current.samples >= 4) {
-            setDetectedFps(frameRateFromInterval(frameInterval.current.shortest));
+          const gaps = frameGaps.current;
+          gaps.push(delta);
+          if (gaps.length > 600) gaps.shift();
+          if (gaps.length >= 8) {
+            setDetectedFps(frameRateFromInterval(frameIntervalFromGaps(gaps)));
           }
         }
       }

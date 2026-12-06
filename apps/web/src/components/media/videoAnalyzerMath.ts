@@ -16,6 +16,17 @@ export function analyzerFrameTime(index: number, fps: number): number {
 }
 
 /** The frame rate for a source frame interval, snapped to the nearest standard rate within 1%. */
+/**
+ * The source frame interval from gaps between consecutive presented frames. Timestamps are
+ * rounded to the timebase (30 fps arrives as 33 and 34 ms gaps) and dropped frames show up as
+ * double gaps, so average the gaps near the shortest one.
+ */
+export function frameIntervalFromGaps(gaps: readonly number[]): number {
+  const shortest = Math.min(...gaps);
+  const single = gaps.filter((gap) => gap < shortest * 1.5);
+  return single.reduce((sum, gap) => sum + gap, 0) / single.length;
+}
+
 export function frameRateFromInterval(interval: number): number {
   const raw = 1 / interval;
   const nearest = COMMON_FRAME_RATES.reduce((best, rate) =>

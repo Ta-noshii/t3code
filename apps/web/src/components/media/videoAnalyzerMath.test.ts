@@ -4,6 +4,7 @@ import {
   analyzerFrameIndex,
   analyzerFrameTime,
   formatAnalyzerTime,
+  frameIntervalFromGaps,
   frameRateFromInterval,
   zoomAround,
 } from "./videoAnalyzerMath";
@@ -21,6 +22,12 @@ describe("videoAnalyzerMath", () => {
     expect(frameRateFromInterval(1 / 29.97)).toBe(29.97);
     expect(frameRateFromInterval(1 / 60)).toBe(60);
     expect(frameRateFromInterval(1 / 12.5)).toBe(12.5);
+  });
+
+  it("reads the frame interval through timestamp rounding and dropped frames", () => {
+    // 30 fps in a millisecond timebase, with one dropped frame.
+    const rounded = [0.033, 0.033, 0.034, 0.033, 0.067, 0.033, 0.034, 0.033, 0.033, 0.034];
+    expect(frameRateFromInterval(frameIntervalFromGaps(rounded))).toBe(30);
   });
 
   it("formats times to the millisecond", () => {
