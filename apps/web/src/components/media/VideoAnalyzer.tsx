@@ -11,6 +11,8 @@ import {
   RepeatIcon,
   StepBackIcon,
   StepForwardIcon,
+  Volume2Icon,
+  VolumeXIcon,
   XIcon,
 } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
@@ -76,6 +78,8 @@ export function VideoAnalyzer({
   const [duration, setDuration] = useState(0);
   const [paused, setPaused] = useState(!startPlaying);
   const [speed, setSpeed] = useState(1);
+  const [volume, setVolumeState] = useState(1);
+  const [muted, setMutedState] = useState(false);
   const [detectedFps, setDetectedFps] = useState<number | null>(null);
   const [chosenFps, setChosenFps] = useState<number | null>(null);
   const [loop, setLoopState] = useState<LoopRange>(NO_LOOP);
@@ -187,6 +191,22 @@ export function VideoAnalyzer({
     video.currentTime = Math.min(Math.max(seconds, 0), video.duration || seconds);
   };
 
+  const setVolume = (next: number) => {
+    if (videoRef.current) {
+      videoRef.current.volume = next;
+      videoRef.current.muted = next === 0;
+    }
+    setVolumeState(next);
+    setMutedState(next === 0);
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    if (videoRef.current) videoRef.current.muted = next;
+    setMutedState(next);
+    if (!next && volume === 0) setVolume(1);
+  };
+
   const changeSpeed = (direction: 1 | -1) => {
     const index = SPEEDS.findIndex((value) => value >= speed);
     const next = SPEEDS[Math.min(Math.max(index + direction, 0), SPEEDS.length - 1)]!;
@@ -237,7 +257,8 @@ export function VideoAnalyzer({
   const close = () => onClose(videoRef.current?.currentTime ?? time);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.target instanceof HTMLSelectElement) return;
+    if (event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement)
+      return;
     // Ctrl, Alt and Meta combinations belong to the browser and the OS (Ctrl+S, Ctrl+A, ...).
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
@@ -303,6 +324,10 @@ export function VideoAnalyzer({
         case "s":
         case "S":
           saveFrame();
+          return true;
+        case "m":
+        case "M":
+          toggleMute();
           return true;
         case "?":
           setShortcutsOpen((current) => !current);
@@ -420,6 +445,8 @@ export function VideoAnalyzer({
                 const video = event.currentTarget;
                 setDuration(video.duration);
                 video.playbackRate = speed;
+                video.volume = volume;
+                video.muted = muted;
                 if (startTime > 0) video.currentTime = startTime;
               }}
               onDurationChange={(event) => setDuration(event.currentTarget.duration)}
@@ -521,6 +548,26 @@ export function VideoAnalyzer({
                 {gt`Frame ${{ frame }} / ${{ totalFrames }}`}
               </span>
               <span className="ml-auto flex flex-wrap items-center gap-1">
+                <Button
+                  size="icon-sm"
+                  variant="media-control"
+                  aria-label={muted ? gt`Unmute` : gt`Mute`}
+                  title={gt`Mute or unmute (M)`}
+                  aria-pressed={muted}
+                  onClick={toggleMute}
+                >
+                  {muted || volume === 0 ? <VolumeXIcon /> : <Volume2Icon />}
+                </Button>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={muted ? 0 : volume}
+                  aria-label={gt`Volume`}
+                  onChange={(event) => setVolume(Number(event.currentTarget.value))}
+                  className="mr-2 w-20 accent-white"
+                />
                 <label className="flex items-center gap-1 text-white/70">
                   {gt`Speed`}
                   <select
@@ -646,6 +693,7 @@ function AnalyzerShortcuts({
     [["Z", "0"], gt`Reset zoom`],
     [["P"], gt`Sharp pixels when zoomed`],
     [["S"], gt`Save frame as PNG`],
+    [["M"], gt`Mute or unmute`],
     [["?"], gt`Show or hide shortcuts`],
     [[gt`Esc`], gt`Close shortcuts, then the analyzer`],
   ];
