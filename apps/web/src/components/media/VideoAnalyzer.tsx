@@ -227,6 +227,17 @@ export function VideoAnalyzer({
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.target instanceof HTMLSelectElement) return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    // A keyboard-focused button keeps Space and Enter; after a click, Space still plays.
+    if (
+      (event.key === " " || event.key === "Enter") &&
+      target instanceof HTMLButtonElement &&
+      target.matches(":focus-visible")
+    ) {
+      return;
+    }
+    // The open shortcuts list scrolls with its own keys.
+    if (target?.closest("[data-analyzer-shortcuts]") && event.key !== "?") return;
     const step = event.shiftKey ? 10 : 1;
     const handled = (() => {
       switch (event.key) {
@@ -418,7 +429,10 @@ export function VideoAnalyzer({
             />
           </div>
           {shortcutsOpen ? (
-            <AnalyzerShortcuts onDismiss={() => setShortcutsOpen(false)} />
+            <AnalyzerShortcuts
+              onDismiss={() => setShortcutsOpen(false)}
+              returnFocus={() => popupRef.current?.focus()}
+            />
           ) : null}
           <div className="flex flex-col gap-2 border-t border-white/10 bg-black px-3 pt-2 pb-3">
             <div className="relative flex h-5 items-center">
@@ -599,7 +613,13 @@ export function VideoAnalyzer({
   );
 }
 
-function AnalyzerShortcuts({ onDismiss }: { onDismiss: () => void }) {
+function AnalyzerShortcuts({
+  onDismiss,
+  returnFocus,
+}: {
+  onDismiss: () => void;
+  returnFocus: () => void;
+}) {
   const gt = useGT();
   const keys: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
     [[gt`Space`, "K"], gt`Play or pause`],
@@ -622,14 +642,24 @@ function AnalyzerShortcuts({ onDismiss }: { onDismiss: () => void }) {
     [gt`Click`, gt`Play or pause`],
     [gt`Double-click`, gt`Reset zoom`],
   ];
+  // Focus the list so arrow keys scroll it, and hand focus back so analyzer keys work after.
+  const focusList = (section: HTMLElement) => {
+    section.focus();
+    return () => {
+      if (section.contains(document.activeElement)) returnFocus();
+    };
+  };
   return (
     <div
       className="absolute inset-0 z-10 flex items-center justify-center bg-black/70 p-4"
       onClick={onDismiss}
     >
       <section
+        ref={focusList}
+        tabIndex={0}
+        data-analyzer-shortcuts
         aria-label={gt`Keyboard shortcuts`}
-        className="max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-white/15 bg-black/90 p-4 text-sm shadow-lg"
+        className="max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-white/15 bg-black/90 p-4 text-sm shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60"
         onClick={(event) => event.stopPropagation()}
       >
         <h2 className="mb-3 font-medium text-white">{gt`Keyboard shortcuts`}</h2>
