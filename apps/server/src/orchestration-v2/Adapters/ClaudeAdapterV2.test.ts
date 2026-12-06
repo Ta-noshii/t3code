@@ -7423,6 +7423,84 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     ),
   );
 
+  it.effect("shows a tool call while its input still streams, then fills the input in", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeWakeHarness;
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("tool-stream-attempt"),
+          text: "Write the script",
+          attachments: [],
+        }),
+      );
+      const stream = (event: unknown) =>
+        claudeSdkFrame({
+          type: "stream_event",
+          event,
+          parent_tool_use_id: null,
+          session_id: WAKE_NATIVE_SESSION,
+          uuid: "tool-stream-frame",
+        });
+      yield* harness.offerAndWait(
+        stream({ type: "message_start", message: { id: "tool-message" } }),
+      );
+      yield* harness.offerAndWait(
+        stream({
+          type: "content_block_start",
+          index: 0,
+          content_block: { type: "tool_use", id: "toolu_streamed_write", name: "Write", input: {} },
+        }),
+      );
+      const toolItems = () =>
+        harness.events.flatMap((event) =>
+          event.type === "turn_item.updated" &&
+          event.turnItem.nativeItemRef?.nativeId === "toolu_streamed_write"
+            ? [event.turnItem]
+            : [],
+        );
+      yield* harness.until(() => toolItems().length > 0);
+      assert.equal(toolItems().at(-1)?.status, "running");
+
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          type: "assistant",
+          uuid: "tool-snapshot",
+          session_id: WAKE_NATIVE_SESSION,
+          parent_tool_use_id: null,
+          message: {
+            id: "tool-message",
+            model: "claude-sonnet-4-6",
+            content: [
+              {
+                type: "tool_use",
+                id: "toolu_streamed_write",
+                name: "Write",
+                input: { file_path: "/tmp/render.py", content: "print(1)" },
+              },
+            ],
+          },
+        }),
+      );
+      yield* harness.until(() => JSON.stringify(toolItems().at(-1)).includes("/tmp/render.py"));
+      assert.equal(new Set(toolItems().map((item) => item.id)).size, 1);
+      yield* Queue.offer(harness.sdkMessages, makeResultFrame({ uuid: "tool-result", result: "" }));
+      yield* Queue.take(harness.terminalReceipts);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
   // regression: #15892 non-execution metadata is carried through, not guessed from result text
   it.effect.each(["cancelled", undefined])(
     "preserves native tool non-execution metadata %s without inferring a denial from text",

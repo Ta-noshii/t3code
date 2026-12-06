@@ -14898,6 +14898,14 @@
   "1e4cf3ff5b623253": [["pending"], " of ", ["total"], " running"],
   "d9d94f6262580527": [["actionRequired"], " of ", ["total"], " awaiting action"],
   "e9b143ff56fcc911": [["failed"], " failed"],
+  "c74449188e96613f": [
+    "Subagents: ",
+    ["finished"],
+    " of ",
+    ["total"],
+    " finished across ",
+    ["count"]
+  ],
   "65188586054eb059": [["failed"], " of ", ["total"], " failing"],
   "6ec90227c1607200": "All checks passed",
   "60da053abc3c4c8d": [["passed"], " of ", ["total"], " passing"],
@@ -22656,11 +22664,26 @@
   "2bd9525821b0c374": "Next frame (→)",
   "04a613f7dd3be54e": "Forward 10 frames",
   "1da9a580da87012a": "Forward 10 frames (Shift+→)",
-  "0cc9cefa74a01dfb": ["Frame ", ["frame"], " / ", ["totalFrames"]],
+  "0cc9cefa74a01dfb": [
+    "Frame ",
+    [
+      "frame"
+    ],
+    " / ",
+    [
+      "totalFrames"
+    ]
+  ],
   "b971c34c2a6001c1": "Speed",
   "cb795076ebe62e96": "Frame rate",
   "b3de647036aeda5d": "Auto (play to detect)",
-  "202e834d9cf6a614": ["Auto (", ["fps"], ")"],
+  "202e834d9cf6a614": [
+    "Auto (",
+    [
+      "fps"
+    ],
+    ")"
+  ],
   "5a7461960fe622a2": "Set loop start (A)",
   "17f810c19f53287b": "Set loop end (B)",
   "1c1c4e16a105768a": "Clear loop",
@@ -22691,5 +22714,12 @@
   "81cdda58967fe49b": "Pan when zoomed",
   "1a19ffd5300cba52": "Click",
   "f1b4a5d04da711a7": "Double-click",
-  "e95e4528de9acc0a": "Mouse"
+  "e95e4528de9acc0a": "Mouse",
+  "1e5217f3d7cd4a72": "When Claude decides",
+  "7cd727c187e21e68": "Only when full",
+  "a32c010bb2ff8705": "When Claude decides compacts mid-turn as it fills. Between turns compacts right after a turn once the context nears that point, and Claude compacts mid-turn only when one turn fills it. Threads can choose their own.",
+  "46b22e525ded0dd9": "Failed to update compaction",
+  "2a3621c27a6755b7": "Between turns",
+  "5ace9bd7e9aa8db5": "Compaction",
+  "78984c6bcee98604": "Compact during work"
 }

@@ -2939,6 +2939,7 @@ export default function ChatView(props: ChatViewProps) {
     activeContextWindow &&
     pendingHandoff === null &&
     !freshSessionPending &&
+    serverThreadShell?.compaction !== "whenFull" &&
     resolveIdleCompaction(
       settings,
       activeProviderInstanceId ?? ProviderInstanceId.make("claudeAgent"),
@@ -3095,7 +3096,11 @@ export default function ChatView(props: ChatViewProps) {
     ) : (
       <>
         {ownProgressStrip}
-        <SubagentProgressStrips environmentId={environmentId} subagents={subagentTrackers} />
+        <SubagentProgressStrips
+          key={`${environmentId}:${activeThreadShell?.id}`}
+          environmentId={environmentId}
+          subagents={subagentTrackers}
+        />
       </>
     );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);

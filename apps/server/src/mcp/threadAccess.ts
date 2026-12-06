@@ -27,6 +27,7 @@ import * as Effect from "effect/Effect";
 import type { OrchestratorV2Error } from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { resolveInteractionMode, resolveRuntimeMode } from "./delegatedTaskModes.ts";
+import { listedChildren, readChildren } from "./childNames.ts";
 import { fencingLinkOrigin } from "./linkOrigin.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 
@@ -89,7 +90,10 @@ const candidateThreadIds = (threadId: ThreadId, environmentId: EnvironmentId) =>
  * machine miss here too. The link hint is static: listing links probes peers.
  */
 export const threadNotFound = Effect.fn("OrchestratorMcpService.threadNotFound")(function* (
-  threads: Pick<ThreadManagement.ThreadManagementService["Service"], "getThreadShell">,
+  threads: Pick<
+    ThreadManagement.ThreadManagementService["Service"],
+    "getThreadShell" | "listAppOwnedChildren"
+  >,
   scope: McpInvocationContext.McpInvocationScope,
   threadId: ThreadId,
   message: string,
@@ -120,9 +124,13 @@ export const threadNotFound = Effect.fn("OrchestratorMcpService.threadNotFound")
     fencingLinkOrigin({ scope, caller: caller ?? undefined }) !== undefined
       ? ""
       : " Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one.";
+  const childrenHint =
+    scope.thread === undefined || suggested !== null
+      ? ""
+      : listedChildren(yield* readChildren(threads, scope.thread.threadId));
   return yield* new OrchestratorMcpFailure({
     code: "thread_not_found",
-    message: `${message}${mcpHint}${linksHint}`,
+    message: `${message}${mcpHint}${childrenHint}${linksHint}`,
   });
 });
 

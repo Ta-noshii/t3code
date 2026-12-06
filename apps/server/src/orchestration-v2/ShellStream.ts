@@ -248,6 +248,10 @@ function hiddenChildAncestorIds(
   return ancestorIds;
 }
 
+/** A finished subagent still waiting on the user stays, so its parent can show the request. */
+const keepsSubagentShell = (thread: OrchestrationV2ThreadShell) =>
+  isLiveSubagentShell(thread) || thread.needsReply != null;
+
 function omitIdleSubagentShellsWith(
   threads: ReadonlyArray<OrchestrationV2ThreadShell>,
   facts: Pick<ShellTrimFacts, "subagentParentIds" | "remoteTaskParentIds">,
@@ -255,7 +259,7 @@ function omitIdleSubagentShellsWith(
   return threads.filter(
     (thread) =>
       thread.lineage.relationshipToParent !== "subagent" ||
-      isLiveSubagentShell(thread) ||
+      keepsSubagentShell(thread) ||
       facts.subagentParentIds.has(thread.id) ||
       facts.remoteTaskParentIds.has(thread.id),
   );
@@ -283,7 +287,7 @@ function omitOlderSettledShellsWith(
       !isOlderSettledThreadShell(thread, beforeMs) ||
       thread.pinnedAt != null ||
       (thread.snoozedUntil != null && DateTime.toEpochMillis(thread.snoozedUntil) > nowMs) ||
-      isLiveSubagentShell(thread) ||
+      keepsSubagentShell(thread) ||
       ancestorIds.has(thread.id) ||
       facts.remoteTaskParentIds.has(thread.id),
   );
@@ -525,6 +529,7 @@ const ACKNOWLEDGED_THREAD_EVENTS: ReadonlySet<string> = new Set<
   "thread.snoozed",
   "thread.unsnoozed",
   "thread.auto-settle-set",
+  "thread.compaction-set",
   "thread.pinned",
   "thread.unpinned",
   "thread.pin-reordered",

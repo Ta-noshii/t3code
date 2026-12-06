@@ -1,4 +1,5 @@
 import { CanvasFolder } from "./canvas.ts";
+import type { ThreadCompaction } from "./compaction.ts";
 import { Pinboard } from "./pinboard.ts";
 import { EasDeviceHostConfigs, SimlockDeviceHostConfigs, SshDeviceHostConfigs } from "./device.ts";
 import {
@@ -827,6 +828,13 @@ const InstanceIdleCompaction = Schema.Literals(
   INSTANCE_IDLE_COMPACTION_MODES.map((mode) => mode.value),
 );
 
+export const COMPACTION_TIMINGS = [
+  { value: "claude", label: "When Claude decides" },
+  { value: "betweenTurns", label: "Between turns" },
+] as const;
+export const CompactionTiming = Schema.Literals(COMPACTION_TIMINGS.map((timing) => timing.value));
+export type CompactionTiming = typeof CompactionTiming.Type;
+
 export const ClaudeSettings = makeProviderSettingsSchema(
   {
     enabled: Schema.Boolean.pipe(
@@ -878,6 +886,19 @@ export const ClaudeSettings = makeProviderSettingsSchema(
         },
       }),
     ),
+    compactionTiming: CompactionTiming.pipe(
+      Schema.withDecodingDefault(Effect.succeed("claude" as const)),
+      Schema.annotateKey({
+        title: "Compact during work",
+        description:
+          "When Claude decides compacts mid-turn as it fills. Between turns compacts right after a turn once the context nears that point, and Claude compacts mid-turn only when one turn fills it. Threads can choose their own.",
+        providerSettingsForm: {
+          control: "select",
+          options: COMPACTION_TIMINGS,
+          clearWhenEmpty: "omit",
+        },
+      }),
+    ),
     idleCompaction: InstanceIdleCompaction.pipe(
       Schema.withDecodingDefault(Effect.succeed("default" as const)),
       Schema.annotateKey({
@@ -893,7 +914,14 @@ export const ClaudeSettings = makeProviderSettingsSchema(
     ),
   },
   {
-    order: ["binaryPath", "homePath", "autoCompactWindow", "idleCompaction", "launchArgs"],
+    order: [
+      "binaryPath",
+      "homePath",
+      "autoCompactWindow",
+      "compactionTiming",
+      "idleCompaction",
+      "launchArgs",
+    ],
   },
 );
 export type ClaudeSettings = typeof ClaudeSettings.Type;
@@ -1849,6 +1877,22 @@ export const resolveIdleCompaction = (
     Option.getOrElse(() => "default" as const),
   );
   return override === "default" ? globalIdleCompaction(settings) : override;
+};
+
+/** How a thread compacts: its own choice, else its Claude instance's timing. */
+export const resolveThreadCompaction = (
+  settings: Pick<ServerSettings, "providerInstances">,
+  instanceId: ProviderInstanceId,
+  threadCompaction: ThreadCompaction | undefined,
+): ThreadCompaction => {
+  if (threadCompaction !== undefined) return threadCompaction;
+  const instance = Object.hasOwn(settings.providerInstances, instanceId)
+    ? settings.providerInstances[instanceId]
+    : undefined;
+  return decodeClaudeSettings(instance?.config ?? {}).pipe(
+    Option.map((config) => config.compactionTiming),
+    Option.getOrElse(() => "claude" as const),
+  );
 };
 
 export const ServerSettingsOperation = Schema.Literals([

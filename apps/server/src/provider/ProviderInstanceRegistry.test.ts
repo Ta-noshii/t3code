@@ -112,6 +112,7 @@ const makeClaudeConfig = (overrides: Partial<ClaudeSettings>): ClaudeSettings =>
   customModels: [],
   launchArgs: "",
   autoCompactWindow: "",
+  compactionTiming: "claude",
   idleCompaction: "default",
   ...overrides,
 });

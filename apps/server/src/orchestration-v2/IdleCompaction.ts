@@ -24,12 +24,10 @@ export type IdleCompactionRecords = Pick<
 >;
 
 /**
- * When an idle Claude thread should compact, or null when it should not. The
- * window ends when the prompt cache of Claude's last request expires (1h on
- * subscriptions, 5m on API keys); compacting after that pays a full uncached
- * read.
+ * The completed run a Claude thread could compact after, with its latest context usage, or null
+ * when compacting now would lose work or save nothing.
  */
-export function idleCompactionWindow(
+function compactionCandidate(
   {
     thread,
     runs,
@@ -41,11 +39,7 @@ export function idleCompactionWindow(
     contextTransfers,
   }: IdleCompactionRecords,
   nowMs: number,
-): {
-  readonly runId: (typeof runs)[number]["id"];
-  readonly startMs: number;
-  readonly endMs: number;
-} | null {
+) {
   if (thread.deletedAt !== null || thread.archivedAt !== null) return null;
   if (thread.settledAt !== null || thread.settledOverride === "settled") return null;
   if (thread.snoozedUntil != null && DateTime.toEpochMillis(thread.snoozedUntil) > nowMs)
@@ -99,11 +93,52 @@ export function idleCompactionWindow(
     .filter((turn) => turn.providerThreadId === providerThread.id && turn.tokenUsage !== undefined)
     .map((turn) => turn.tokenUsage!)
     .toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));
-  if ((usages[0]?.usedTokens ?? 0) < MIN_CONTEXT_TOKENS) return null;
+  const usage = usages[0];
+  if (usage === undefined) return null;
+  return { runId: latestRun.id, usage };
+}
+
+/**
+ * When an idle Claude thread should compact, or null when it should not. The
+ * window ends when the prompt cache of Claude's last request expires (1h on
+ * subscriptions, 5m on API keys); compacting after that pays a full uncached
+ * read.
+ */
+export function idleCompactionWindow(
+  records: IdleCompactionRecords,
+  nowMs: number,
+): {
+  readonly runId: IdleCompactionRecords["runs"][number]["id"];
+  readonly startMs: number;
+  readonly endMs: number;
+} | null {
+  const candidate = compactionCandidate(records, nowMs);
+  if (candidate === null || candidate.usage.usedTokens < MIN_CONTEXT_TOKENS) return null;
   // A request served fully from cache creates no cache entry and reports no
   // TTL, but it still refreshes the cache. Treat it as unknown and skip.
-  const expiresAt = usages[0]?.promptCacheExpiresAt;
+  const expiresAt = candidate.usage.promptCacheExpiresAt;
   const endMs = expiresAt === undefined ? Number.NaN : Date.parse(expiresAt);
   if (!Number.isFinite(endMs) || nowMs >= endMs) return null;
-  return { runId: latestRun.id, startMs: endMs - LEAD_MS, endMs };
+  return { runId: candidate.runId, startMs: endMs - LEAD_MS, endMs };
+}
+
+// Claude compacts this far short of its window; see ClaudeAdapterV2's reserve.
+const CLAUDE_AUTO_COMPACT_RESERVE_TOKENS = 33_000;
+// Compacting this far toward Claude's own threshold leaves a typical turn room to finish first.
+const BETWEEN_TURNS_SHARE = 0.8;
+
+/**
+ * The run to compact after right away, so Claude's own compaction does not land mid-turn, or
+ * null while the context has room left.
+ */
+export function betweenTurnsCompactionRun(records: IdleCompactionRecords, nowMs: number) {
+  const candidate = compactionCandidate(records, nowMs);
+  if (candidate === null) return null;
+  const { usage } = candidate;
+  const threshold =
+    usage.autoCompactThreshold ??
+    (usage.maxTokens == null ? null : usage.maxTokens - CLAUDE_AUTO_COMPACT_RESERVE_TOKENS);
+  return threshold !== null && usage.usedTokens >= threshold * BETWEEN_TURNS_SHARE
+    ? candidate.runId
+    : null;
 }

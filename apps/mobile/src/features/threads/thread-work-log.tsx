@@ -1164,8 +1164,8 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const digestContext: ToolDigestContext = {
     environmentId: props.environmentId,
     renderMarkdown: props.renderReasoning,
-    onOpenThread: (threadId) =>
-      openLinkedThread({ environmentId: String(props.environmentId), threadId }),
+    onOpenThread: (threadId, environmentId) =>
+      openLinkedThread({ environmentId: environmentId ?? String(props.environmentId), threadId }),
     onOpenCanvas: (path) =>
       navigation.navigate("Canvas", { environmentId: props.environmentId, path }),
   };

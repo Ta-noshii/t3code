@@ -684,18 +684,22 @@ export const layer: Layer.Layer<
               if (
                 item?.type !== "user_message" ||
                 item.runId !== input.event.runId ||
-                item.status === input.event.status ||
+                (item.status === input.event.status &&
+                  (input.event.read !== true || item.providerRead === true)) ||
                 (item.status !== "pending" && item.status !== "completed")
               ) {
                 return [];
               }
               const occurredAt = yield* DateTime.now;
+              // A steer sent back to pending is unread again.
+              const { providerRead: _earlierRead, ...unread } = item;
               return [
                 yield* makeDomainEvent(input, {
                   type: "turn-item.updated",
                   threadId: item.threadId,
                   payload: {
-                    ...item,
+                    ...unread,
+                    ...(input.event.read === true ? { providerRead: true as const } : {}),
                     status: input.event.status,
                     completedAt: input.event.status === "pending" ? null : occurredAt,
                     updatedAt: occurredAt,

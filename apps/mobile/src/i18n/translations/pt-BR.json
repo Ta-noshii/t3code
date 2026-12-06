@@ -13425,8 +13425,20 @@
       "count",
       "plural",
       {
-        "one": ["Verificou os servidores MCP ", ["count"], " vez"],
-        "other": ["Verificou os servidores MCP ", ["count"], " vezes"]
+        "one": [
+          "Verificou os servidores MCP ",
+          [
+            "count"
+          ],
+          " vez"
+        ],
+        "other": [
+          "Verificou os servidores MCP ",
+          [
+            "count"
+          ],
+          " vezes"
+        ]
       }
     ]
   ],
@@ -13449,8 +13461,20 @@
       "count",
       "plural",
       {
-        "one": ["Removeu ", ["count"], " servidor MCP"],
-        "other": ["Removeu ", ["count"], " servidores MCP"]
+        "one": [
+          "Removeu ",
+          [
+            "count"
+          ],
+          " servidor MCP"
+        ],
+        "other": [
+          "Removeu ",
+          [
+            "count"
+          ],
+          " servidores MCP"
+        ]
       }
     ]
   ],
@@ -13474,8 +13498,20 @@
       "count",
       "plural",
       {
-        "one": ["Configurou ", ["count"], " servidor MCP"],
-        "other": ["Configurou ", ["count"], " servidores MCP"]
+        "one": [
+          "Configurou ",
+          [
+            "count"
+          ],
+          " servidor MCP"
+        ],
+        "other": [
+          "Configurou ",
+          [
+            "count"
+          ],
+          " servidores MCP"
+        ]
       }
     ]
   ],
@@ -13498,8 +13534,20 @@
       "count",
       "plural",
       {
-        "one": ["Tentou configurar ", ["count"], " servidor MCP"],
-        "other": ["Tentou configurar ", ["count"], " servidores MCP"]
+        "one": [
+          "Tentou configurar ",
+          [
+            "count"
+          ],
+          " servidor MCP"
+        ],
+        "other": [
+          "Tentou configurar ",
+          [
+            "count"
+          ],
+          " servidores MCP"
+        ]
       }
     ]
   ],
@@ -13508,8 +13556,20 @@
       "count",
       "plural",
       {
-        "one": ["Tentou remover ", ["count"], " servidor MCP"],
-        "other": ["Tentou remover ", ["count"], " servidores MCP"]
+        "one": [
+          "Tentou remover ",
+          [
+            "count"
+          ],
+          " servidor MCP"
+        ],
+        "other": [
+          "Tentou remover ",
+          [
+            "count"
+          ],
+          " servidores MCP"
+        ]
       }
     ]
   ],
@@ -13518,8 +13578,20 @@
       "count",
       "plural",
       {
-        "one": ["Tentou verificar os servidores MCP ", ["count"], " vez"],
-        "other": ["Tentou verificar os servidores MCP ", ["count"], " vezes"]
+        "one": [
+          "Tentou verificar os servidores MCP ",
+          [
+            "count"
+          ],
+          " vez"
+        ],
+        "other": [
+          "Tentou verificar os servidores MCP ",
+          [
+            "count"
+          ],
+          " vezes"
+        ]
       }
     ]
   ],
@@ -13533,8 +13605,20 @@
       "count",
       "plural",
       {
-        "one": ["Used canvas tools ", ["count"], " time"],
-        "other": ["Used canvas tools ", ["count"], " times"]
+        "one": [
+          "Used canvas tools ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Used canvas tools ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13543,8 +13627,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to use canvas tools ", ["count"], " time"],
-        "other": ["Tried to use canvas tools ", ["count"], " times"]
+        "one": [
+          "Tried to use canvas tools ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to use canvas tools ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13553,8 +13649,20 @@
       "count",
       "plural",
       {
-        "one": ["Updated progress ", ["count"], " time"],
-        "other": ["Updated progress ", ["count"], " times"]
+        "one": [
+          "Updated progress ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Updated progress ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13563,8 +13671,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to update progress ", ["count"], " time"],
-        "other": ["Tried to update progress ", ["count"], " times"]
+        "one": [
+          "Tried to update progress ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to update progress ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13574,20 +13694,38 @@
   "6ce3f9798b539467": "Alta",
   "635ffab8cf340ec3": "Média",
   "44dba9cfdc88dd00": "Economia de dados",
-  "b822a2c7800b2ebe": ["Tamanho real, até ", ["fps"], " fps, até ", ["megabits"], " Mbit/s"],
-  "bf5c951c3a6a8574": [
-    ["width"],
-    " px de largura, ",
-    ["fps"],
+  "b822a2c7800b2ebe": [
+    "Tamanho real, até ",
+    [
+      "fps"
+    ],
     " fps, até ",
-    ["megabits"],
+    [
+      "megabits"
+    ],
+    " Mbit/s"
+  ],
+  "bf5c951c3a6a8574": [
+    [
+      "width"
+    ],
+    " px de largura, ",
+    [
+      "fps"
+    ],
+    " fps, até ",
+    [
+      "megabits"
+    ],
     " Mbit/s"
   ],
   "7a7b9874d10a9bd6": "Your status",
   "b9bf41549c41e2f3": "Este dispositivo não consegue reproduzir o vídeo da área de trabalho.",
   "2544d65e060397b9": [
     "Não foi possível carregar o vídeo da área de trabalho (HTTP ",
-    ["status"],
+    [
+      "status"
+    ],
     ")."
   ],
   "028a35201af44dfd": "A conexão com a área de trabalho foi perdida.",
@@ -13596,9 +13734,13 @@
   "15166c1be00d83be": "Unavailable",
   "56887f5f0910f499": [
     "Saved on ",
-    ["saved"],
+    [
+      "saved"
+    ],
     " of ",
-    ["total"],
+    [
+      "total"
+    ],
     " servers. The others get it when they reconnect."
   ],
   "9bd836962df8fce4": "Saved.",
@@ -13618,26 +13760,48 @@
   "777314d3e1466190": "Copy the value, then paste it here.",
   "89e00f73e6833b00": [
     "Pasted ",
-    ["count"],
+    [
+      "count"
+    ],
     " characters on ",
     [
       "lines",
       "plural",
       {
-        "one": [["lines"], " line"],
-        "other": [["lines"], " lines"]
+        "one": [
+          [
+            "lines"
+          ],
+          " line"
+        ],
+        "other": [
+          [
+            "lines"
+          ],
+          " lines"
+        ]
       }
     ]
   ],
   "e210444d674a40d1": "Paste",
   "6a7ba6b76fa8ef8c": "Revisor",
-  "351e55ce58cdf0bf": ["Use suggestion: ", ["suggestion"]],
+  "351e55ce58cdf0bf": [
+    "Use suggestion: ",
+    [
+      "suggestion"
+    ]
+  ],
   "f2c896914bf2ce48": "Edit in new thread",
   "154bb452476d20a7": "Conectando à área de trabalho…",
   "2f6f34f2517fa960": "Fechar visualizador da área de trabalho",
   "56a64b58d8ccf18b": "Girar imagem",
   "70751242da1d1894": "Qualidade do vídeo",
-  "5eac9aa5fac00f5e": ["Qualidade do vídeo: ", ["quality"]],
+  "5eac9aa5fac00f5e": [
+    "Qualidade do vídeo: ",
+    [
+      "quality"
+    ]
+  ],
   "a9220b34c7c2f779": "Ocultar controles da área de trabalho",
   "fea06107abbda1a9": "Mostrar controles da área de trabalho",
   "573c5a2f4a4780ee": "Áreas de trabalho dos agentes",
@@ -13645,17 +13809,74 @@
   "1b5f510446751580": "As áreas de trabalho dos agentes aparecem aqui quando um agente abre uma em uma máquina Linux que tem a ferramenta agent-desktop.",
   "b5c0c51599bf6fe6": "Nenhuma área de trabalho de agente está aberta.",
   "3a504c434a1e4800": "Esta máquina não pode mostrar áreas de trabalho de agentes. Elas precisam de Linux e da ferramenta agent-desktop.",
-  "0001ea9fbc7099c9": ["Assistir ", ["desktop"]],
+  "0001ea9fbc7099c9": [
+    "Assistir ",
+    [
+      "desktop"
+    ]
+  ],
   "5c74c47acedd4468": [
     [
       "count",
       "plural",
       {
         "=1": "Assistir à área de trabalho do agente",
-        "one": ["Assistir a ", ["count"], " área de trabalho de agente"],
-        "other": ["Assistir a ", ["count"], " áreas de trabalho de agentes"]
+        "one": [
+          "Assistir a ",
+          [
+            "count"
+          ],
+          " área de trabalho de agente"
+        ],
+        "other": [
+          "Assistir a ",
+          [
+            "count"
+          ],
+          " áreas de trabalho de agentes"
+        ]
       }
     ]
   ],
-  "e460abeab4b9f9cc": "Mostra as áreas de trabalho abertas pelos agentes deste thread"
+  "e460abeab4b9f9cc": "Mostra as áreas de trabalho abertas pelos agentes deste thread",
+  "7cd727c187e21e68": "Só quando estiver cheio",
+  "3b8ec573a967948e": [
+    [
+      "title"
+    ],
+    ": ",
+    [
+      "finished"
+    ],
+    " de ",
+    [
+      "total"
+    ],
+    " concluídos, ",
+    [
+      "failed"
+    ],
+    " com falha"
+  ],
+  "578106867b3a4868": "Não foi possível atualizar a compactação",
+  "1e5217f3d7cd4a72": "Quando o Claude decidir",
+  "2a3621c27a6755b7": "Entre turnos",
+  "d2e1cac036e555ef": "Não foi possível alterar a configuração de compactação da thread.",
+  "1b6e1300ac4d6db6": "Dispensar progresso",
+  "f905dbe139bb3b2e": [
+    [
+      "title"
+    ],
+    ": ",
+    [
+      "finished"
+    ],
+    " de ",
+    [
+      "total"
+    ],
+    " concluídos"
+  ],
+  "9a471246c0b75e69": "Subagentes",
+  "5ace9bd7e9aa8db5": "Compactação"
 }

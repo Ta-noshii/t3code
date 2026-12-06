@@ -12707,7 +12707,13 @@
       "count",
       "plural",
       {
-        "other": ["MCP サーバーを ", ["count"], " 回確認しました"]
+        "other": [
+          "MCP サーバーを ",
+          [
+            "count"
+          ],
+          " 回確認しました"
+        ]
       }
     ]
   ],
@@ -12730,7 +12736,13 @@
       "count",
       "plural",
       {
-        "other": ["MCP サーバーを ", ["count"], " 件削除しました"]
+        "other": [
+          "MCP サーバーを ",
+          [
+            "count"
+          ],
+          " 件削除しました"
+        ]
       }
     ]
   ],
@@ -12754,7 +12766,13 @@
       "count",
       "plural",
       {
-        "other": ["MCP サーバーを ", ["count"], " 件設定しました"]
+        "other": [
+          "MCP サーバーを ",
+          [
+            "count"
+          ],
+          " 件設定しました"
+        ]
       }
     ]
   ],
@@ -12777,7 +12795,13 @@
       "count",
       "plural",
       {
-        "other": ["MCP サーバー ", ["count"], " 件の設定を試みました"]
+        "other": [
+          "MCP サーバー ",
+          [
+            "count"
+          ],
+          " 件の設定を試みました"
+        ]
       }
     ]
   ],
@@ -12786,7 +12810,13 @@
       "count",
       "plural",
       {
-        "other": ["MCP サーバー ", ["count"], " 件の削除を試みました"]
+        "other": [
+          "MCP サーバー ",
+          [
+            "count"
+          ],
+          " 件の削除を試みました"
+        ]
       }
     ]
   ],
@@ -12795,7 +12825,13 @@
       "count",
       "plural",
       {
-        "other": ["MCP サーバーの確認を ", ["count"], " 回試みました"]
+        "other": [
+          "MCP サーバーの確認を ",
+          [
+            "count"
+          ],
+          " 回試みました"
+        ]
       }
     ]
   ],
@@ -12809,8 +12845,20 @@
       "count",
       "plural",
       {
-        "one": ["Used canvas tools ", ["count"], " time"],
-        "other": ["Used canvas tools ", ["count"], " times"]
+        "one": [
+          "Used canvas tools ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Used canvas tools ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -12819,8 +12867,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to use canvas tools ", ["count"], " time"],
-        "other": ["Tried to use canvas tools ", ["count"], " times"]
+        "one": [
+          "Tried to use canvas tools ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to use canvas tools ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -12829,8 +12889,20 @@
       "count",
       "plural",
       {
-        "one": ["Updated progress ", ["count"], " time"],
-        "other": ["Updated progress ", ["count"], " times"]
+        "one": [
+          "Updated progress ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Updated progress ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -12839,8 +12911,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to update progress ", ["count"], " time"],
-        "other": ["Tried to update progress ", ["count"], " times"]
+        "one": [
+          "Tried to update progress ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to update progress ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -12850,20 +12934,54 @@
   "6ce3f9798b539467": "高",
   "635ffab8cf340ec3": "中",
   "44dba9cfdc88dd00": "データセーバー",
-  "b822a2c7800b2ebe": ["フルサイズ、最大 ", ["fps"], " fps、最大 ", ["megabits"], " Mbit/s"],
-  "bf5c951c3a6a8574": ["幅 ", ["width"], " px、", ["fps"], " fps、最大 ", ["megabits"], " Mbit/s"],
+  "b822a2c7800b2ebe": [
+    "フルサイズ、最大 ",
+    [
+      "fps"
+    ],
+    " fps、最大 ",
+    [
+      "megabits"
+    ],
+    " Mbit/s"
+  ],
+  "bf5c951c3a6a8574": [
+    "幅 ",
+    [
+      "width"
+    ],
+    " px、",
+    [
+      "fps"
+    ],
+    " fps、最大 ",
+    [
+      "megabits"
+    ],
+    " Mbit/s"
+  ],
   "7a7b9874d10a9bd6": "Your status",
   "b9bf41549c41e2f3": "このデバイスではデスクトップの動画を再生できません。",
-  "2544d65e060397b9": ["デスクトップの動画を読み込めませんでした (HTTP ", ["status"], ")。"],
+  "2544d65e060397b9": [
+    "デスクトップの動画を読み込めませんでした (HTTP ",
+    [
+      "status"
+    ],
+    ")。"
+  ],
   "028a35201af44dfd": "デスクトップとの接続が切れました。",
   "03004458f843ef8d": "このデスクトップは閉じられました。",
   "8ac7383058617d75": "Available",
   "15166c1be00d83be": "Unavailable",
   "56887f5f0910f499": [
     "Saved on ",
-    ["saved"],
+    [
+      "saved"
+    ],
     " of ",
-    ["total"],
+    [
+      "total"
+    ],
     " servers. The others get it when they reconnect."
   ],
   "9bd836962df8fce4": "Saved.",
@@ -12883,26 +13001,48 @@
   "777314d3e1466190": "Copy the value, then paste it here.",
   "89e00f73e6833b00": [
     "Pasted ",
-    ["count"],
+    [
+      "count"
+    ],
     " characters on ",
     [
       "lines",
       "plural",
       {
-        "one": [["lines"], " line"],
-        "other": [["lines"], " lines"]
+        "one": [
+          [
+            "lines"
+          ],
+          " line"
+        ],
+        "other": [
+          [
+            "lines"
+          ],
+          " lines"
+        ]
       }
     ]
   ],
   "e210444d674a40d1": "Paste",
   "6a7ba6b76fa8ef8c": "レビュアー",
-  "351e55ce58cdf0bf": ["Use suggestion: ", ["suggestion"]],
+  "351e55ce58cdf0bf": [
+    "Use suggestion: ",
+    [
+      "suggestion"
+    ]
+  ],
   "f2c896914bf2ce48": "Edit in new thread",
   "154bb452476d20a7": "デスクトップに接続しています…",
   "2f6f34f2517fa960": "デスクトップビューアを閉じる",
   "56a64b58d8ccf18b": "画面を回転",
   "70751242da1d1894": "動画の画質",
-  "5eac9aa5fac00f5e": ["動画の画質: ", ["quality"]],
+  "5eac9aa5fac00f5e": [
+    "動画の画質: ",
+    [
+      "quality"
+    ]
+  ],
   "a9220b34c7c2f779": "デスクトップのコントロールを非表示",
   "fea06107abbda1a9": "デスクトップのコントロールを表示",
   "573c5a2f4a4780ee": "エージェントのデスクトップ",
@@ -12910,16 +13050,66 @@
   "1b5f510446751580": "agent-desktop ツールがある Linux マシンでエージェントがデスクトップを開くと、ここに表示されます。",
   "b5c0c51599bf6fe6": "開いているエージェントのデスクトップはありません。",
   "3a504c434a1e4800": "このマシンではエージェントのデスクトップを表示できません。Linux と agent-desktop ツールが必要です。",
-  "0001ea9fbc7099c9": [["desktop"], " を見る"],
+  "0001ea9fbc7099c9": [
+    [
+      "desktop"
+    ],
+    " を見る"
+  ],
   "5c74c47acedd4468": [
     [
       "count",
       "plural",
       {
         "=1": "エージェントのデスクトップを見る",
-        "other": [["count"], " 個のエージェントのデスクトップを見る"]
+        "other": [
+          [
+            "count"
+          ],
+          " 個のエージェントのデスクトップを見る"
+        ]
       }
     ]
   ],
-  "e460abeab4b9f9cc": "このスレッドのエージェントが開いたデスクトップを表示します"
+  "e460abeab4b9f9cc": "このスレッドのエージェントが開いたデスクトップを表示します",
+  "7cd727c187e21e68": "満杯のときのみ",
+  "3b8ec573a967948e": [
+    [
+      "title"
+    ],
+    ": ",
+    [
+      "finished"
+    ],
+    " / ",
+    [
+      "total"
+    ],
+    " 完了、",
+    [
+      "failed"
+    ],
+    " 件失敗"
+  ],
+  "578106867b3a4868": "圧縮設定を更新できませんでした",
+  "1e5217f3d7cd4a72": "Claude の判断で",
+  "2a3621c27a6755b7": "ターンの合間",
+  "d2e1cac036e555ef": "スレッドの圧縮設定を変更できませんでした。",
+  "1b6e1300ac4d6db6": "進捗を閉じる",
+  "f905dbe139bb3b2e": [
+    [
+      "title"
+    ],
+    ": ",
+    [
+      "finished"
+    ],
+    " / ",
+    [
+      "total"
+    ],
+    " 完了"
+  ],
+  "9a471246c0b75e69": "サブエージェント",
+  "5ace9bd7e9aa8db5": "圧縮"
 }

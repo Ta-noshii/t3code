@@ -13482,8 +13482,20 @@
       "count",
       "plural",
       {
-        "one": ["Serveurs MCP vérifiés ", ["count"], " fois"],
-        "other": ["Serveurs MCP vérifiés ", ["count"], " fois"]
+        "one": [
+          "Serveurs MCP vérifiés ",
+          [
+            "count"
+          ],
+          " fois"
+        ],
+        "other": [
+          "Serveurs MCP vérifiés ",
+          [
+            "count"
+          ],
+          " fois"
+        ]
       }
     ]
   ],
@@ -13506,8 +13518,20 @@
       "count",
       "plural",
       {
-        "one": ["", ["count"], " serveur MCP retiré"],
-        "other": ["", ["count"], " serveurs MCP retirés"]
+        "one": [
+          "",
+          [
+            "count"
+          ],
+          " serveur MCP retiré"
+        ],
+        "other": [
+          "",
+          [
+            "count"
+          ],
+          " serveurs MCP retirés"
+        ]
       }
     ]
   ],
@@ -13531,8 +13555,20 @@
       "count",
       "plural",
       {
-        "one": ["", ["count"], " serveur MCP configuré"],
-        "other": ["", ["count"], " serveurs MCP configurés"]
+        "one": [
+          "",
+          [
+            "count"
+          ],
+          " serveur MCP configuré"
+        ],
+        "other": [
+          "",
+          [
+            "count"
+          ],
+          " serveurs MCP configurés"
+        ]
       }
     ]
   ],
@@ -13555,8 +13591,20 @@
       "count",
       "plural",
       {
-        "one": ["Tentative de configuration de ", ["count"], " serveur MCP"],
-        "other": ["Tentative de configuration de ", ["count"], " serveurs MCP"]
+        "one": [
+          "Tentative de configuration de ",
+          [
+            "count"
+          ],
+          " serveur MCP"
+        ],
+        "other": [
+          "Tentative de configuration de ",
+          [
+            "count"
+          ],
+          " serveurs MCP"
+        ]
       }
     ]
   ],
@@ -13565,8 +13613,20 @@
       "count",
       "plural",
       {
-        "one": ["Tentative de retrait de ", ["count"], " serveur MCP"],
-        "other": ["Tentative de retrait de ", ["count"], " serveurs MCP"]
+        "one": [
+          "Tentative de retrait de ",
+          [
+            "count"
+          ],
+          " serveur MCP"
+        ],
+        "other": [
+          "Tentative de retrait de ",
+          [
+            "count"
+          ],
+          " serveurs MCP"
+        ]
       }
     ]
   ],
@@ -13575,8 +13635,20 @@
       "count",
       "plural",
       {
-        "one": ["Tentative de vérification des serveurs MCP ", ["count"], " fois"],
-        "other": ["Tentative de vérification des serveurs MCP ", ["count"], " fois"]
+        "one": [
+          "Tentative de vérification des serveurs MCP ",
+          [
+            "count"
+          ],
+          " fois"
+        ],
+        "other": [
+          "Tentative de vérification des serveurs MCP ",
+          [
+            "count"
+          ],
+          " fois"
+        ]
       }
     ]
   ],
@@ -13590,8 +13662,20 @@
       "count",
       "plural",
       {
-        "one": ["Used canvas tools ", ["count"], " time"],
-        "other": ["Used canvas tools ", ["count"], " times"]
+        "one": [
+          "Used canvas tools ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Used canvas tools ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13600,8 +13684,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to use canvas tools ", ["count"], " time"],
-        "other": ["Tried to use canvas tools ", ["count"], " times"]
+        "one": [
+          "Tried to use canvas tools ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to use canvas tools ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13610,8 +13706,20 @@
       "count",
       "plural",
       {
-        "one": ["Updated progress ", ["count"], " time"],
-        "other": ["Updated progress ", ["count"], " times"]
+        "one": [
+          "Updated progress ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Updated progress ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13620,8 +13728,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to update progress ", ["count"], " time"],
-        "other": ["Tried to update progress ", ["count"], " times"]
+        "one": [
+          "Tried to update progress ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to update progress ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13633,31 +13753,51 @@
   "44dba9cfdc88dd00": "Économie de données",
   "b822a2c7800b2ebe": [
     "Taille réelle, jusqu’à ",
-    ["fps"],
+    [
+      "fps"
+    ],
     " i/s, jusqu’à ",
-    ["megabits"],
+    [
+      "megabits"
+    ],
     " Mbit/s"
   ],
   "bf5c951c3a6a8574": [
-    ["width"],
+    [
+      "width"
+    ],
     " px de large, ",
-    ["fps"],
+    [
+      "fps"
+    ],
     " i/s, jusqu’à ",
-    ["megabits"],
+    [
+      "megabits"
+    ],
     " Mbit/s"
   ],
   "7a7b9874d10a9bd6": "Your status",
   "b9bf41549c41e2f3": "Cet appareil ne peut pas lire la vidéo du bureau.",
-  "2544d65e060397b9": ["La vidéo du bureau n’a pas pu se charger (HTTP ", ["status"], ")."],
+  "2544d65e060397b9": [
+    "La vidéo du bureau n’a pas pu se charger (HTTP ",
+    [
+      "status"
+    ],
+    ")."
+  ],
   "028a35201af44dfd": "La connexion au bureau a été perdue.",
   "03004458f843ef8d": "Ce bureau a été fermé.",
   "8ac7383058617d75": "Available",
   "15166c1be00d83be": "Unavailable",
   "56887f5f0910f499": [
     "Saved on ",
-    ["saved"],
+    [
+      "saved"
+    ],
     " of ",
-    ["total"],
+    [
+      "total"
+    ],
     " servers. The others get it when they reconnect."
   ],
   "9bd836962df8fce4": "Saved.",
@@ -13677,26 +13817,48 @@
   "777314d3e1466190": "Copy the value, then paste it here.",
   "89e00f73e6833b00": [
     "Pasted ",
-    ["count"],
+    [
+      "count"
+    ],
     " characters on ",
     [
       "lines",
       "plural",
       {
-        "one": [["lines"], " line"],
-        "other": [["lines"], " lines"]
+        "one": [
+          [
+            "lines"
+          ],
+          " line"
+        ],
+        "other": [
+          [
+            "lines"
+          ],
+          " lines"
+        ]
       }
     ]
   ],
   "e210444d674a40d1": "Paste",
   "6a7ba6b76fa8ef8c": "Relecteur",
-  "351e55ce58cdf0bf": ["Use suggestion: ", ["suggestion"]],
+  "351e55ce58cdf0bf": [
+    "Use suggestion: ",
+    [
+      "suggestion"
+    ]
+  ],
   "f2c896914bf2ce48": "Edit in new thread",
   "154bb452476d20a7": "Connexion au bureau…",
   "2f6f34f2517fa960": "Fermer la vue du bureau",
   "56a64b58d8ccf18b": "Faire pivoter l’image",
   "70751242da1d1894": "Qualité vidéo",
-  "5eac9aa5fac00f5e": ["Qualité vidéo : ", ["quality"]],
+  "5eac9aa5fac00f5e": [
+    "Qualité vidéo : ",
+    [
+      "quality"
+    ]
+  ],
   "a9220b34c7c2f779": "Masquer les contrôles du bureau",
   "fea06107abbda1a9": "Afficher les contrôles du bureau",
   "573c5a2f4a4780ee": "Bureaux des agents",
@@ -13704,17 +13866,74 @@
   "1b5f510446751580": "Les bureaux des agents apparaissent ici quand un agent en ouvre un sur une machine Linux qui dispose de l’outil agent-desktop.",
   "b5c0c51599bf6fe6": "Aucun bureau d’agent n’est ouvert.",
   "3a504c434a1e4800": "Cette machine ne peut pas afficher les bureaux des agents. Il faut Linux et l’outil agent-desktop.",
-  "0001ea9fbc7099c9": ["Regarder ", ["desktop"]],
+  "0001ea9fbc7099c9": [
+    "Regarder ",
+    [
+      "desktop"
+    ]
+  ],
   "5c74c47acedd4468": [
     [
       "count",
       "plural",
       {
         "=1": "Regarder le bureau de l’agent",
-        "one": ["Regarder ", ["count"], " bureau d’agent"],
-        "other": ["Regarder ", ["count"], " bureaux d’agents"]
+        "one": [
+          "Regarder ",
+          [
+            "count"
+          ],
+          " bureau d’agent"
+        ],
+        "other": [
+          "Regarder ",
+          [
+            "count"
+          ],
+          " bureaux d’agents"
+        ]
       }
     ]
   ],
-  "e460abeab4b9f9cc": "Affiche les bureaux ouverts par les agents de ce fil"
+  "e460abeab4b9f9cc": "Affiche les bureaux ouverts par les agents de ce fil",
+  "7cd727c187e21e68": "Seulement quand il est plein",
+  "3b8ec573a967948e": [
+    [
+      "title"
+    ],
+    " : ",
+    [
+      "finished"
+    ],
+    " sur ",
+    [
+      "total"
+    ],
+    " terminés, ",
+    [
+      "failed"
+    ],
+    " en échec"
+  ],
+  "578106867b3a4868": "Impossible de mettre à jour le compactage",
+  "1e5217f3d7cd4a72": "Quand Claude le décide",
+  "2a3621c27a6755b7": "Entre les tours",
+  "d2e1cac036e555ef": "Le réglage de compactage du fil n’a pas pu être modifié.",
+  "1b6e1300ac4d6db6": "Masquer la progression",
+  "f905dbe139bb3b2e": [
+    [
+      "title"
+    ],
+    " : ",
+    [
+      "finished"
+    ],
+    " sur ",
+    [
+      "total"
+    ],
+    " terminés"
+  ],
+  "9a471246c0b75e69": "Sous-agents",
+  "5ace9bd7e9aa8db5": "Compactage"
 }

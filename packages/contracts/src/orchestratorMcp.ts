@@ -170,8 +170,22 @@ export const OrchestratorMcpTerminalDelegatedTaskStatus = Schema.Literals([
 export type OrchestratorMcpTerminalDelegatedTaskStatus =
   typeof OrchestratorMcpTerminalDelegatedTaskStatus.Type;
 
+/** Matched without case. `c<n>` is every child's automatic name, so a chosen one cannot take that form. */
+export const OrchestratorMcpChildName = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z][A-Za-z0-9_-]{0,15}$/),
+  Schema.makeFilter((value) =>
+    /^c\d+$/i.test(value) ? "c1, c2 and so on are the automatic names; pick another." : true,
+  ),
+);
+
 export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   task: OrchestratorMcpPrompt,
+  name: Schema.optional(
+    OrchestratorMcpChildName.annotate({
+      description:
+        "Short name (e.g. 'p1') you can pass as `threadId` for this child, unique among your children. Default c1, c2, ...",
+    }),
+  ),
   // Some providers send the whole target object as JSON text.
   target: Schema.optional(
     Schema.Union([OrchestratorMcpTarget, Schema.fromJsonString(OrchestratorMcpTarget)]),
@@ -216,10 +230,25 @@ const OrchestratorMcpExecutedModel = Schema.NullOr(Schema.String).annotate({
     "Model the provider reported running, or null when unavailable. Can differ from the requested `model`.",
 });
 
+export const OrchestratorMcpTaskUsage = Schema.Struct({
+  inputTokens: NonNegativeInt,
+  cachedInputTokens: NonNegativeInt,
+  outputTokens: NonNegativeInt,
+  finishedTurns: NonNegativeInt,
+  unmeasuredTurns: Schema.optional(NonNegativeInt),
+  liveContextTokens: Schema.optional(NonNegativeInt),
+}).annotate({
+  description:
+    "The child's spend so far, summed over its finished turns; input includes cache reads. unmeasuredTurns: finished turns whose provider reported no or partial counts, so the sums undercount. liveContextTokens: context size of a turn still running.",
+});
+export type OrchestratorMcpTaskUsage = typeof OrchestratorMcpTaskUsage.Type;
+
 export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   taskId: NodeId,
   /** Null for a task that runs in a linked environment; see `remoteChild`. */
   childThreadId: Schema.NullOr(ThreadId),
+  /** The child's short name, which works as `threadId`. Absent for a task in a linked environment. */
+  name: Schema.optional(Schema.String),
   /** The linked environment and thread a remote task runs as. */
   remoteChild: Schema.optional(
     Schema.Struct({ environmentId: EnvironmentId, threadId: ThreadId, label: Schema.String }),
@@ -255,6 +284,7 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   waitTimedOut: Schema.Boolean.annotate({
     description: "True only on the timed-out wait call. The child keeps running.",
   }),
+  usage: Schema.optional(OrchestratorMcpTaskUsage),
   next: Schema.optional(OrchestratorMcpRunningTaskNext),
 });
 export type OrchestratorMcpDelegateTaskResult = typeof OrchestratorMcpDelegateTaskResult.Type;
@@ -612,7 +642,15 @@ export type OrchestratorMcpThreadReadResult = typeof OrchestratorMcpThreadReadRe
 
 export const OrchestratorMcpThreadSendInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
-  threadId: ThreadId,
+  threadId: Schema.optional(ThreadId),
+  threadIds: Schema.optional(
+    Schema.Array(ThreadId)
+      .check(Schema.isMinLength(1), Schema.isMaxLength(20))
+      .annotate({ description: "Send to each of these threads instead. Max 20." }),
+  ),
+  children: Schema.optional(
+    Schema.Boolean.annotate({ description: "Send to each of your delegated child threads." }),
+  ),
   message: OrchestratorMcpPrompt,
   mode: Schema.optional(Schema.Literals(["auto", "queue", "steer", "restart"])),
   freshContext: Schema.optional(
@@ -641,6 +679,29 @@ export const OrchestratorMcpThreadSendResult = Schema.Struct({
   delivery: Schema.Literals(["started", "queued", "steered", "restarted"]),
 });
 export type OrchestratorMcpThreadSendResult = typeof OrchestratorMcpThreadSendResult.Type;
+
+/** One entry per target of a `threadIds` or `children` send, in send order. */
+export const OrchestratorMcpThreadBroadcastResult = Schema.Struct({
+  results: Schema.Array(
+    Schema.Union([
+      Schema.Struct({
+        ok: Schema.Literal(true),
+        name: Schema.optional(Schema.String),
+        ...OrchestratorMcpThreadSendResult.fields,
+        /** Sent, but not recorded as a follow-up task, so its answer wakes no one. */
+        followUpError: Schema.optional(Schema.String),
+      }),
+      Schema.Struct({
+        ok: Schema.Literal(false),
+        threadId: ThreadId,
+        name: Schema.optional(Schema.String),
+        code: Schema.String,
+        message: Schema.String,
+      }),
+    ]),
+  ),
+});
+export type OrchestratorMcpThreadBroadcastResult = typeof OrchestratorMcpThreadBroadcastResult.Type;
 
 export const OrchestratorMcpThreadWaitInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
@@ -674,6 +735,8 @@ export const OrchestratorMcpThreadWaitResult = Schema.Struct({
   resultRun: Schema.optional(Schema.Struct({ runId: RunId, status: OrchestrationV2RunStatus })),
   /** What the run returned against the `outputSchema` it was sent with. Absent until submitted. */
   output: Schema.optional(Schema.Json),
+  /** For a delegated task's child. */
+  usage: Schema.optional(OrchestratorMcpTaskUsage),
 });
 export type OrchestratorMcpThreadWaitResult = typeof OrchestratorMcpThreadWaitResult.Type;
 

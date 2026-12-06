@@ -43,6 +43,7 @@ function sendInput(
     readonly promptOutsideWindow?: boolean;
     readonly text?: string;
     readonly threadIdle?: boolean;
+    readonly compaction?: "whenFull";
   } = {},
 ) {
   const source = overrides.source ?? claude;
@@ -85,6 +86,7 @@ function sendInput(
     ...v2Projection,
     thread: {
       ...v2Projection.thread,
+      ...(overrides.compaction === undefined ? {} : { compaction: overrides.compaction }),
       providerInstanceId: source,
       modelSelection: sourceSelection,
       activeProviderThreadId: ProviderThreadId.make("provider-thread-current"),

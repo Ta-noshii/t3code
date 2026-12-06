@@ -15160,6 +15160,14 @@
   "1e4cf3ff5b623253": [["pending"], " sur ", ["total"], " en cours"],
   "d9d94f6262580527": [["actionRequired"], " sur ", ["total"], " en attente d’action"],
   "e9b143ff56fcc911": [["failed"], " en échec"],
+  "c74449188e96613f": [
+    "Sous-agents : ",
+    ["finished"],
+    " sur ",
+    ["total"],
+    " terminés, répartis sur ",
+    ["count"]
+  ],
   "65188586054eb059": [["failed"], " sur ", ["total"], " en échec"],
   "6ec90227c1607200": "Tous les checks sont passés",
   "60da053abc3c4c8d": [["passed"], " sur ", ["total"], " réussis"],
@@ -23076,11 +23084,26 @@
   "2bd9525821b0c374": "Image suivante (→)",
   "04a613f7dd3be54e": "Avancer de 10 images",
   "1da9a580da87012a": "Avancer de 10 images (Maj+→)",
-  "0cc9cefa74a01dfb": ["Image ", ["frame"], " / ", ["totalFrames"]],
+  "0cc9cefa74a01dfb": [
+    "Image ",
+    [
+      "frame"
+    ],
+    " / ",
+    [
+      "totalFrames"
+    ]
+  ],
   "b971c34c2a6001c1": "Vitesse",
   "cb795076ebe62e96": "Fréquence d’images",
   "b3de647036aeda5d": "Auto (lire pour détecter)",
-  "202e834d9cf6a614": ["Auto (", ["fps"], ")"],
+  "202e834d9cf6a614": [
+    "Auto (",
+    [
+      "fps"
+    ],
+    ")"
+  ],
   "5a7461960fe622a2": "Définir le début de la boucle (A)",
   "17f810c19f53287b": "Définir la fin de la boucle (B)",
   "1c1c4e16a105768a": "Supprimer la boucle",
@@ -23111,5 +23134,12 @@
   "81cdda58967fe49b": "Déplacer en zoom",
   "1a19ffd5300cba52": "Clic",
   "f1b4a5d04da711a7": "Double-clic",
-  "e95e4528de9acc0a": "Souris"
+  "e95e4528de9acc0a": "Souris",
+  "1e5217f3d7cd4a72": "Quand Claude le décide",
+  "7cd727c187e21e68": "Seulement quand il est plein",
+  "a32c010bb2ff8705": "« Quand Claude le décide » compacte en cours de tour à mesure que le contexte se remplit. « Entre les tours » compacte juste après un tour quand le contexte approche de ce point, et Claude ne compacte en cours de tour que si un seul tour le remplit. Chaque fil peut choisir le sien.",
+  "46b22e525ded0dd9": "Impossible de mettre à jour le compactage",
+  "2a3621c27a6755b7": "Entre les tours",
+  "5ace9bd7e9aa8db5": "Compactage",
+  "78984c6bcee98604": "Compacter pendant le travail"
 }

@@ -15137,6 +15137,14 @@
   "1e4cf3ff5b623253": [["pending"], " von ", ["total"], " laufen"],
   "d9d94f6262580527": [["actionRequired"], " von ", ["total"], " warten auf Aktion"],
   "e9b143ff56fcc911": [["failed"], " fehlgeschlagen"],
+  "c74449188e96613f": [
+    "Subagenten: ",
+    ["finished"],
+    " von ",
+    ["total"],
+    " erledigt, verteilt auf ",
+    ["count"]
+  ],
   "65188586054eb059": [["failed"], " von ", ["total"], " schlagen fehl"],
   "6ec90227c1607200": "Alle Checks bestanden",
   "60da053abc3c4c8d": [["passed"], " von ", ["total"], " bestanden"],
@@ -23020,11 +23028,26 @@
   "2bd9525821b0c374": "Nächstes Bild (→)",
   "04a613f7dd3be54e": "10 Bilder vor",
   "1da9a580da87012a": "10 Bilder vor (Umschalt+→)",
-  "0cc9cefa74a01dfb": ["Bild ", ["frame"], " / ", ["totalFrames"]],
+  "0cc9cefa74a01dfb": [
+    "Bild ",
+    [
+      "frame"
+    ],
+    " / ",
+    [
+      "totalFrames"
+    ]
+  ],
   "b971c34c2a6001c1": "Tempo",
   "cb795076ebe62e96": "Bildrate",
   "b3de647036aeda5d": "Auto (zum Erkennen abspielen)",
-  "202e834d9cf6a614": ["Auto (", ["fps"], ")"],
+  "202e834d9cf6a614": [
+    "Auto (",
+    [
+      "fps"
+    ],
+    ")"
+  ],
   "5a7461960fe622a2": "Schleifenanfang setzen (A)",
   "17f810c19f53287b": "Schleifenende setzen (B)",
   "1c1c4e16a105768a": "Schleife entfernen",
@@ -23055,5 +23078,12 @@
   "81cdda58967fe49b": "Beim Zoomen verschieben",
   "1a19ffd5300cba52": "Klicken",
   "f1b4a5d04da711a7": "Doppelklick",
-  "e95e4528de9acc0a": "Maus"
+  "e95e4528de9acc0a": "Maus",
+  "1e5217f3d7cd4a72": "Wenn Claude entscheidet",
+  "7cd727c187e21e68": "Nur wenn voll",
+  "a32c010bb2ff8705": "„Wenn Claude entscheidet“ komprimiert mitten im Durchgang, sobald der Kontext voll wird. „Zwischen Durchgängen“ komprimiert direkt nach einem Durchgang, wenn sich der Kontext diesem Punkt nähert; Claude komprimiert dann nur noch mitten im Durchgang, wenn ein einzelner Durchgang ihn füllt. Threads können eine eigene Wahl treffen.",
+  "46b22e525ded0dd9": "Komprimierung konnte nicht aktualisiert werden",
+  "2a3621c27a6755b7": "Zwischen Durchgängen",
+  "5ace9bd7e9aa8db5": "Komprimierung",
+  "78984c6bcee98604": "Während der Arbeit komprimieren"
 }

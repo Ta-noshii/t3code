@@ -2866,6 +2866,10 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
             [steerId, "pending", false],
             [steerId, "completed", false],
           ]);
+          // ACP has no event proving a read, so a steer cancelled by a restart stays unread.
+          assert.isFalse(
+            run.some((event) => event.type === "steer.updated" && event.read === true),
+          );
           return;
         }
 

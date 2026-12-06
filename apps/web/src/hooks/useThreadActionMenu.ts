@@ -14,6 +14,7 @@ import {
   type ScopedThreadRef,
   type ThreadId,
   type ContextMenuSource,
+  type ThreadCompaction,
 } from "@t3tools/contracts";
 import { useRouter } from "@tanstack/react-router";
 import { msg } from "gt-react";
@@ -40,6 +41,7 @@ import { readEnvironmentScope } from "../state/session";
 import {
   readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
+  readEnvironmentSupportsThreadCompaction,
   readThreadShell,
   useProjects,
 } from "../state/entities";
@@ -94,6 +96,7 @@ export function useThreadActionMenu(input: {
     pinThread,
     confirmAndUnpinThread,
     setThreadAutoSettle,
+    setThreadCompaction,
     archiveThread,
     deleteThread,
     markThreadUnread,
@@ -131,6 +134,10 @@ export function useThreadActionMenu(input: {
     const supports = {
       settlement: configLoaded,
       autoSettleOptOut: readEnvironmentSupportsAutoSettleOptOut(threadRef.environmentId),
+      compaction: readEnvironmentSupportsThreadCompaction(
+        threadRef.environmentId,
+        thread.providerInstanceId,
+      ),
       snooze: configLoaded,
       pinning: configLoaded,
       titleRegeneration: configLoaded,
@@ -147,6 +154,7 @@ export function useThreadActionMenu(input: {
       isPinned: thread.pinnedAt != null,
       isSettled: supports.settlement && thread.settledOverride === "settled",
       autoSettleEnabled: thread.autoSettleDisabledAt == null,
+      compaction: thread.compaction,
       isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
       canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
       isRegeneratingTitle,
@@ -254,6 +262,19 @@ export function useThreadActionMenu(input: {
         case "unpin": {
           await reportFailure(m(msg("Failed to unpin thread")), () =>
             confirmAndUnpinThread(threadRef),
+          );
+          return;
+        }
+        case "compaction:default":
+        case "compaction:betweenTurns":
+        case "compaction:claude":
+        case "compaction:whenFull": {
+          const choice = action.slice("compaction:".length);
+          await reportFailure(m(msg("Failed to update compaction")), () =>
+            setThreadCompaction(
+              threadRef,
+              choice === "default" ? null : (choice as ThreadCompaction),
+            ),
           );
           return;
         }

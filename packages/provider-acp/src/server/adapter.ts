@@ -4304,6 +4304,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             messageId,
             status,
             ...(atPromptStart ? { atPromptStart: true } : {}),
+            // No read receipt: a prompt resolving can still be a refusal, a busy rejection or a
+            // held reply, so ACP gives no single event proving the agent read the steer.
           });
 
         const emitPendingSteer = Effect.fnUntraced(function* (

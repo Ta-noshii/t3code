@@ -252,6 +252,7 @@ export type ProjectionSettlementCandidate = Pick<
   | "settledOverride"
   | "pinnedAt"
   | "autoSettleDisabledAt"
+  | "compaction"
   | "snoozedUntil"
   | "snoozedAt"
   | "latestRunId"
@@ -585,6 +586,13 @@ export interface OlderSettledThreadsListing {
   readonly counts: ReadonlyArray<OrchestrationV2OlderSettledCount>;
 }
 
+export interface AppOwnedChild {
+  readonly threadId: ThreadId;
+  readonly name: string | null;
+  readonly live: boolean;
+  readonly latestTaskId: NodeId;
+}
+
 export interface ProjectionStoreV2Shape {
   readonly searchThreadStream: (
     input: OrchestrationV2SearchThreadInput,
@@ -624,6 +632,13 @@ export interface ProjectionStoreV2Shape {
   readonly findAppOwnedTaskThreadId: (
     taskId: NodeId,
   ) => Effect.Effect<ThreadId | null, ProjectionStoreV2Error>;
+  /**
+   * The same children with the name their first named task gave them, the newest task's id, and
+   * whether the child is still an undeleted thread of this parent.
+   */
+  readonly listAppOwnedChildren: (
+    threadId: ThreadId,
+  ) => Effect.Effect<ReadonlyArray<AppOwnedChild>, ProjectionStoreV2Error>;
   /** Undeleted subagents and side chats in the thread's root family, archived or not, with their parent. */
   readonly listLiveNestedThreads: (
     threadId: ThreadId,
@@ -1124,6 +1139,7 @@ export function applyToProjection(
     case "thread.snoozed":
     case "thread.unsnoozed":
     case "thread.auto-settle-set":
+    case "thread.compaction-set":
     case "thread.pinned":
     case "thread.unpinned":
     case "thread.pin-reordered":
@@ -2131,6 +2147,9 @@ export function threadShellFromProjection(
     pinnedAt: projection.thread.pinnedAt ?? null,
 
     autoSettleDisabledAt: projection.thread.autoSettleDisabledAt ?? null,
+    ...(projection.thread.compaction === undefined
+      ? {}
+      : { compaction: projection.thread.compaction }),
     pinOrderKey: projection.thread.pinOrderKey ?? null,
     ...(projection.thread.tags?.length ? { tags: projection.thread.tags } : {}),
     ...(projection.thread.toolOverrides === undefined
@@ -2444,6 +2463,9 @@ function shellFromState(input: {
     pinnedAt: input.state.thread.pinnedAt ?? null,
 
     autoSettleDisabledAt: input.state.thread.autoSettleDisabledAt ?? null,
+    ...(input.state.thread.compaction === undefined
+      ? {}
+      : { compaction: input.state.thread.compaction }),
     pinOrderKey: input.state.thread.pinOrderKey ?? null,
     ...(input.state.thread.tags?.length ? { tags: input.state.thread.tags } : {}),
     ...(input.state.thread.toolOverrides === undefined
@@ -2652,6 +2674,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             case "thread.snoozed":
             case "thread.unsnoozed":
             case "thread.auto-settle-set":
+            case "thread.compaction-set":
             case "thread.pinned":
             case "thread.unpinned":
             case "thread.pin-reordered":
@@ -3549,6 +3572,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             event.type !== "thread.snoozed" &&
             event.type !== "thread.unsnoozed" &&
             event.type !== "thread.auto-settle-set" &&
+            event.type !== "thread.compaction-set" &&
             event.type !== "thread.pinned" &&
             event.type !== "thread.unpinned" &&
             event.type !== "thread.pin-reordered" &&
@@ -7187,8 +7211,44 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       sql<{ readonly child_thread_id: string }>`SELECT child_thread_id
         FROM orchestration_v2_projection_subagents
         WHERE thread_id = ${threadId} AND origin = 'app_owned' AND child_thread_id IS NOT NULL
-        ORDER BY COALESCE(started_at, ''), subagent_id ASC`.pipe(
+        ORDER BY COALESCE(started_at, ''), rowid ASC`.pipe(
         Effect.map((rows) => [...new Set(rows.map((row) => ThreadId.make(row.child_thread_id)))]),
+        Effect.mapError(controlReadError(threadId)),
+      );
+    const listAppOwnedChildren: ProjectionStoreV2Shape["listAppOwnedChildren"] = (threadId) =>
+      sql<{
+        readonly child_thread_id: string;
+        readonly subagent_id: string;
+        readonly name: string | null;
+        readonly live: number;
+      }>`SELECT
+          subagent.child_thread_id,
+          subagent.subagent_id,
+          json_extract(subagent.payload_json, '$.name') AS name,
+          child.thread_id IS NOT NULL AND child.deleted_at IS NULL
+            AND json_extract(child.payload_json, '$.lineage.parentThreadId') = subagent.thread_id
+            AS live
+        FROM orchestration_v2_projection_subagents AS subagent
+        LEFT JOIN orchestration_v2_projection_threads AS child
+          ON child.thread_id = subagent.child_thread_id
+        WHERE subagent.thread_id = ${threadId} AND subagent.origin = 'app_owned'
+          AND subagent.child_thread_id IS NOT NULL
+        -- Ties on started_at keep insert order (upserts keep the rowid), so a child's automatic
+        -- name never moves to a later delegation.
+        ORDER BY COALESCE(subagent.started_at, ''), subagent.rowid ASC`.pipe(
+        Effect.map((rows) => {
+          const children = new Map<string, AppOwnedChild>();
+          for (const row of rows) {
+            const known = children.get(row.child_thread_id);
+            children.set(row.child_thread_id, {
+              threadId: ThreadId.make(row.child_thread_id),
+              name: known?.name ?? (typeof row.name === "string" ? row.name : null),
+              live: row.live === 1,
+              latestTaskId: NodeId.make(row.subagent_id),
+            });
+          }
+          return [...children.values()];
+        }),
         Effect.mapError(controlReadError(threadId)),
       );
     // Subagents and side chats share their parent's root, so the root index bounds the read.
@@ -10431,8 +10491,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ${indexedField("$.pinnedAt")} AS pinned_at,
           ${indexedField("$.pinOrderKey")} AS pin_order_key,
           ${indexedField("$.snoozedUntil")} AS snoozed_until,
-          -- A superset of isLiveSubagentShell: the sources of its run status, pending request,
-          -- and pending background work. Each source is one list for the whole read, found
+          -- A superset of isLiveSubagentShell and a subagent's reply mark: the sources of its
+          -- run status, pending request, and pending background work. Each source is one list
+          -- for the whole read, found
           -- through its partial index, so finished threads cost no lookups.
           (
             t.thread_id IN (
@@ -10468,6 +10529,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 THEN json_array_length(provider_thread.payload_json, '$.pendingBackgroundTasks') > 0
                 ELSE 0 END
             )
+            -- A subagent whose presented run ended asking the user for a reply, by the same run
+            -- rule as the shell's needsReply. Only subagents read their payload.
+            OR CASE WHEN ${indexedField("$.lineage.relationshipToParent")} = 'subagent'
+              THEN CASE WHEN json_extract(t.payload_json, '$.replyRequest.runId') IS NULL THEN 0
+                ELSE json_extract(t.payload_json, '$.replyRequest.runId') =
+                  ${presentedShellRunId(sql.literal("t.thread_id"))} END
+              ELSE 0 END
             -- Only a thread with a pull request link reads its payload. CASE, not AND: SQLite
             -- 3.50 evaluates both AND operands here.
             OR CASE WHEN ${indexedField("$.pullRequests[0]", "json_type")} IS NOT NULL
@@ -10816,6 +10884,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getRunCount: readOnReader(getRunCount),
       listAppOwnedChildThreadIds: readOnReader(listAppOwnedChildThreadIds),
       findAppOwnedTaskThreadId: readOnReader(findAppOwnedTaskThreadId),
+      listAppOwnedChildren: readOnReader(listAppOwnedChildren),
       listLiveNestedThreads: readOnReader(listLiveNestedThreads),
       hasPendingDelegatedCompletion: readOnReader(hasPendingDelegatedCompletion),
       getNextTurnItemOrdinal: readOnReader(getNextTurnItemOrdinal),

@@ -14478,10 +14478,34 @@
       "count",
       "plural",
       {
-        "one": ["Sprawdzono serwery MCP ", ["count"], " raz"],
-        "few": ["Sprawdzono serwery MCP ", ["count"], " razy"],
-        "many": ["Sprawdzono serwery MCP ", ["count"], " razy"],
-        "other": ["Sprawdzono serwery MCP ", ["count"], " razy"]
+        "one": [
+          "Sprawdzono serwery MCP ",
+          [
+            "count"
+          ],
+          " raz"
+        ],
+        "few": [
+          "Sprawdzono serwery MCP ",
+          [
+            "count"
+          ],
+          " razy"
+        ],
+        "many": [
+          "Sprawdzono serwery MCP ",
+          [
+            "count"
+          ],
+          " razy"
+        ],
+        "other": [
+          "Sprawdzono serwery MCP ",
+          [
+            "count"
+          ],
+          " razy"
+        ]
       }
     ]
   ],
@@ -14504,10 +14528,34 @@
       "count",
       "plural",
       {
-        "one": ["Usunięto ", ["count"], " serwer MCP"],
-        "few": ["Usunięto ", ["count"], " serwery MCP"],
-        "many": ["Usunięto ", ["count"], " serwerów MCP"],
-        "other": ["Usunięto ", ["count"], " serwera MCP"]
+        "one": [
+          "Usunięto ",
+          [
+            "count"
+          ],
+          " serwer MCP"
+        ],
+        "few": [
+          "Usunięto ",
+          [
+            "count"
+          ],
+          " serwery MCP"
+        ],
+        "many": [
+          "Usunięto ",
+          [
+            "count"
+          ],
+          " serwerów MCP"
+        ],
+        "other": [
+          "Usunięto ",
+          [
+            "count"
+          ],
+          " serwera MCP"
+        ]
       }
     ]
   ],
@@ -14531,10 +14579,34 @@
       "count",
       "plural",
       {
-        "one": ["Skonfigurowano ", ["count"], " serwer MCP"],
-        "few": ["Skonfigurowano ", ["count"], " serwery MCP"],
-        "many": ["Skonfigurowano ", ["count"], " serwerów MCP"],
-        "other": ["Skonfigurowano ", ["count"], " serwera MCP"]
+        "one": [
+          "Skonfigurowano ",
+          [
+            "count"
+          ],
+          " serwer MCP"
+        ],
+        "few": [
+          "Skonfigurowano ",
+          [
+            "count"
+          ],
+          " serwery MCP"
+        ],
+        "many": [
+          "Skonfigurowano ",
+          [
+            "count"
+          ],
+          " serwerów MCP"
+        ],
+        "other": [
+          "Skonfigurowano ",
+          [
+            "count"
+          ],
+          " serwera MCP"
+        ]
       }
     ]
   ],
@@ -14557,10 +14629,34 @@
       "count",
       "plural",
       {
-        "one": ["Próbowano skonfigurować ", ["count"], " serwer MCP"],
-        "few": ["Próbowano skonfigurować ", ["count"], " serwery MCP"],
-        "many": ["Próbowano skonfigurować ", ["count"], " serwerów MCP"],
-        "other": ["Próbowano skonfigurować ", ["count"], " serwera MCP"]
+        "one": [
+          "Próbowano skonfigurować ",
+          [
+            "count"
+          ],
+          " serwer MCP"
+        ],
+        "few": [
+          "Próbowano skonfigurować ",
+          [
+            "count"
+          ],
+          " serwery MCP"
+        ],
+        "many": [
+          "Próbowano skonfigurować ",
+          [
+            "count"
+          ],
+          " serwerów MCP"
+        ],
+        "other": [
+          "Próbowano skonfigurować ",
+          [
+            "count"
+          ],
+          " serwera MCP"
+        ]
       }
     ]
   ],
@@ -14569,10 +14665,34 @@
       "count",
       "plural",
       {
-        "one": ["Próbowano usunąć ", ["count"], " serwer MCP"],
-        "few": ["Próbowano usunąć ", ["count"], " serwery MCP"],
-        "many": ["Próbowano usunąć ", ["count"], " serwerów MCP"],
-        "other": ["Próbowano usunąć ", ["count"], " serwera MCP"]
+        "one": [
+          "Próbowano usunąć ",
+          [
+            "count"
+          ],
+          " serwer MCP"
+        ],
+        "few": [
+          "Próbowano usunąć ",
+          [
+            "count"
+          ],
+          " serwery MCP"
+        ],
+        "many": [
+          "Próbowano usunąć ",
+          [
+            "count"
+          ],
+          " serwerów MCP"
+        ],
+        "other": [
+          "Próbowano usunąć ",
+          [
+            "count"
+          ],
+          " serwera MCP"
+        ]
       }
     ]
   ],
@@ -14581,10 +14701,34 @@
       "count",
       "plural",
       {
-        "one": ["Próbowano sprawdzić serwery MCP ", ["count"], " raz"],
-        "few": ["Próbowano sprawdzić serwery MCP ", ["count"], " razy"],
-        "many": ["Próbowano sprawdzić serwery MCP ", ["count"], " razy"],
-        "other": ["Próbowano sprawdzić serwery MCP ", ["count"], " razy"]
+        "one": [
+          "Próbowano sprawdzić serwery MCP ",
+          [
+            "count"
+          ],
+          " raz"
+        ],
+        "few": [
+          "Próbowano sprawdzić serwery MCP ",
+          [
+            "count"
+          ],
+          " razy"
+        ],
+        "many": [
+          "Próbowano sprawdzić serwery MCP ",
+          [
+            "count"
+          ],
+          " razy"
+        ],
+        "other": [
+          "Próbowano sprawdzić serwery MCP ",
+          [
+            "count"
+          ],
+          " razy"
+        ]
       }
     ]
   ],
@@ -14598,8 +14742,20 @@
       "count",
       "plural",
       {
-        "one": ["Used canvas tools ", ["count"], " time"],
-        "other": ["Used canvas tools ", ["count"], " times"]
+        "one": [
+          "Used canvas tools ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Used canvas tools ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -14608,8 +14764,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to use canvas tools ", ["count"], " time"],
-        "other": ["Tried to use canvas tools ", ["count"], " times"]
+        "one": [
+          "Tried to use canvas tools ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to use canvas tools ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -14618,8 +14786,20 @@
       "count",
       "plural",
       {
-        "one": ["Updated progress ", ["count"], " time"],
-        "other": ["Updated progress ", ["count"], " times"]
+        "one": [
+          "Updated progress ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Updated progress ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -14628,8 +14808,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to update progress ", ["count"], " time"],
-        "other": ["Tried to update progress ", ["count"], " times"]
+        "one": [
+          "Tried to update progress ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to update progress ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -14639,27 +14831,53 @@
   "6ce3f9798b539467": "Wysoka",
   "635ffab8cf340ec3": "Średnia",
   "44dba9cfdc88dd00": "Oszczędzanie danych",
-  "b822a2c7800b2ebe": ["Pełny rozmiar, do ", ["fps"], " kl./s, do ", ["megabits"], " Mbit/s"],
-  "bf5c951c3a6a8574": [
-    ["width"],
-    " px szerokości, ",
-    ["fps"],
+  "b822a2c7800b2ebe": [
+    "Pełny rozmiar, do ",
+    [
+      "fps"
+    ],
     " kl./s, do ",
-    ["megabits"],
+    [
+      "megabits"
+    ],
+    " Mbit/s"
+  ],
+  "bf5c951c3a6a8574": [
+    [
+      "width"
+    ],
+    " px szerokości, ",
+    [
+      "fps"
+    ],
+    " kl./s, do ",
+    [
+      "megabits"
+    ],
     " Mbit/s"
   ],
   "7a7b9874d10a9bd6": "Your status",
   "b9bf41549c41e2f3": "To urządzenie nie może odtworzyć wideo z pulpitu.",
-  "2544d65e060397b9": ["Nie udało się wczytać wideo z pulpitu (HTTP ", ["status"], ")."],
+  "2544d65e060397b9": [
+    "Nie udało się wczytać wideo z pulpitu (HTTP ",
+    [
+      "status"
+    ],
+    ")."
+  ],
   "028a35201af44dfd": "Utracono połączenie z pulpitem.",
   "03004458f843ef8d": "Ten pulpit został zamknięty.",
   "8ac7383058617d75": "Available",
   "15166c1be00d83be": "Unavailable",
   "56887f5f0910f499": [
     "Saved on ",
-    ["saved"],
+    [
+      "saved"
+    ],
     " of ",
-    ["total"],
+    [
+      "total"
+    ],
     " servers. The others get it when they reconnect."
   ],
   "9bd836962df8fce4": "Saved.",
@@ -14679,26 +14897,48 @@
   "777314d3e1466190": "Copy the value, then paste it here.",
   "89e00f73e6833b00": [
     "Pasted ",
-    ["count"],
+    [
+      "count"
+    ],
     " characters on ",
     [
       "lines",
       "plural",
       {
-        "one": [["lines"], " line"],
-        "other": [["lines"], " lines"]
+        "one": [
+          [
+            "lines"
+          ],
+          " line"
+        ],
+        "other": [
+          [
+            "lines"
+          ],
+          " lines"
+        ]
       }
     ]
   ],
   "e210444d674a40d1": "Paste",
   "6a7ba6b76fa8ef8c": "Reviewer",
-  "351e55ce58cdf0bf": ["Use suggestion: ", ["suggestion"]],
+  "351e55ce58cdf0bf": [
+    "Use suggestion: ",
+    [
+      "suggestion"
+    ]
+  ],
   "f2c896914bf2ce48": "Edit in new thread",
   "154bb452476d20a7": "Łączenie z pulpitem…",
   "2f6f34f2517fa960": "Zamknij podgląd pulpitu",
   "56a64b58d8ccf18b": "Obróć obraz",
   "70751242da1d1894": "Jakość wideo",
-  "5eac9aa5fac00f5e": ["Jakość wideo: ", ["quality"]],
+  "5eac9aa5fac00f5e": [
+    "Jakość wideo: ",
+    [
+      "quality"
+    ]
+  ],
   "a9220b34c7c2f779": "Ukryj sterowanie pulpitem",
   "fea06107abbda1a9": "Pokaż sterowanie pulpitem",
   "573c5a2f4a4780ee": "Pulpity agentów",
@@ -14706,16 +14946,67 @@
   "1b5f510446751580": "Pulpity agentów pojawiają się tutaj, gdy agent otworzy pulpit na maszynie z Linuksem, która ma narzędzie agent-desktop.",
   "b5c0c51599bf6fe6": "Nie ma otwartych pulpitów agentów.",
   "3a504c434a1e4800": "Ta maszyna nie może pokazywać pulpitów agentów. Potrzebny jest Linux i narzędzie agent-desktop.",
-  "0001ea9fbc7099c9": ["Oglądaj ", ["desktop"]],
+  "0001ea9fbc7099c9": [
+    "Oglądaj ",
+    [
+      "desktop"
+    ]
+  ],
   "5c74c47acedd4468": [
     [
       "count",
       "plural",
       {
         "=1": "Oglądaj pulpit agenta",
-        "other": ["Oglądaj pulpity agentów (", ["count"], ")"]
+        "other": [
+          "Oglądaj pulpity agentów (",
+          [
+            "count"
+          ],
+          ")"
+        ]
       }
     ]
   ],
-  "e460abeab4b9f9cc": "Pokazuje pulpity otwarte przez agentów tego wątku"
+  "e460abeab4b9f9cc": "Pokazuje pulpity otwarte przez agentów tego wątku",
+  "7cd727c187e21e68": "Tylko gdy pełny",
+  "3b8ec573a967948e": [
+    [
+      "title"
+    ],
+    ": ",
+    [
+      "finished"
+    ],
+    " z ",
+    [
+      "total"
+    ],
+    " ukończono, ",
+    [
+      "failed"
+    ],
+    " nieudanych"
+  ],
+  "578106867b3a4868": "Nie można zaktualizować kompaktowania",
+  "1e5217f3d7cd4a72": "Gdy Claude zdecyduje",
+  "2a3621c27a6755b7": "Między turami",
+  "d2e1cac036e555ef": "Nie udało się zmienić ustawienia kompaktowania wątku.",
+  "1b6e1300ac4d6db6": "Ukryj postęp",
+  "f905dbe139bb3b2e": [
+    [
+      "title"
+    ],
+    ": ",
+    [
+      "finished"
+    ],
+    " z ",
+    [
+      "total"
+    ],
+    " ukończono"
+  ],
+  "9a471246c0b75e69": "Podagenci",
+  "5ace9bd7e9aa8db5": "Kompaktowanie"
 }

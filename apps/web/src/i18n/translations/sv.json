@@ -15023,6 +15023,14 @@
   "1e4cf3ff5b623253": [["pending"], " av ", ["total"], " körs"],
   "d9d94f6262580527": [["actionRequired"], " av ", ["total"], " väntar på åtgärd"],
   "e9b143ff56fcc911": [["failed"], " misslyckades"],
+  "c74449188e96613f": [
+    "Subagenter: ",
+    ["finished"],
+    " av ",
+    ["total"],
+    " klara, fördelat på ",
+    ["count"]
+  ],
   "65188586054eb059": [["failed"], " av ", ["total"], " misslyckas"],
   "6ec90227c1607200": "Alla kontroller godkända",
   "60da053abc3c4c8d": [["passed"], " av ", ["total"], " godkända"],
@@ -22818,11 +22826,26 @@
   "2bd9525821b0c374": "Nästa bildruta (→)",
   "04a613f7dd3be54e": "10 bildrutor framåt",
   "1da9a580da87012a": "10 bildrutor framåt (Skift+→)",
-  "0cc9cefa74a01dfb": ["Bildruta ", ["frame"], " / ", ["totalFrames"]],
+  "0cc9cefa74a01dfb": [
+    "Bildruta ",
+    [
+      "frame"
+    ],
+    " / ",
+    [
+      "totalFrames"
+    ]
+  ],
   "b971c34c2a6001c1": "Hastighet",
   "cb795076ebe62e96": "Bildfrekvens",
   "b3de647036aeda5d": "Auto (spela för att upptäcka)",
-  "202e834d9cf6a614": ["Auto (", ["fps"], ")"],
+  "202e834d9cf6a614": [
+    "Auto (",
+    [
+      "fps"
+    ],
+    ")"
+  ],
   "5a7461960fe622a2": "Ange loopstart (A)",
   "17f810c19f53287b": "Ange loopslut (B)",
   "1c1c4e16a105768a": "Ta bort loop",
@@ -22853,5 +22876,12 @@
   "81cdda58967fe49b": "Panorera vid zoom",
   "1a19ffd5300cba52": "Klick",
   "f1b4a5d04da711a7": "Dubbelklick",
-  "e95e4528de9acc0a": "Mus"
+  "e95e4528de9acc0a": "Mus",
+  "1e5217f3d7cd4a72": "När Claude bestämmer",
+  "7cd727c187e21e68": "Bara när det är fullt",
+  "a32c010bb2ff8705": "”När Claude bestämmer” komprimerar mitt i en omgång när kontexten fylls. ”Mellan omgångar” komprimerar direkt efter en omgång när kontexten närmar sig den punkten, och Claude komprimerar mitt i en omgång bara om en enda omgång fyller den. Trådar kan välja sitt eget.",
+  "46b22e525ded0dd9": "Det gick inte att uppdatera komprimeringen",
+  "2a3621c27a6755b7": "Mellan omgångar",
+  "5ace9bd7e9aa8db5": "Komprimering",
+  "78984c6bcee98604": "Komprimera under arbetet"
 }

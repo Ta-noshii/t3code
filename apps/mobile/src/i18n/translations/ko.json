@@ -12617,7 +12617,13 @@
       "count",
       "plural",
       {
-        "other": ["MCP 서버 ", ["count"], "회 확인함"]
+        "other": [
+          "MCP 서버 ",
+          [
+            "count"
+          ],
+          "회 확인함"
+        ]
       }
     ]
   ],
@@ -12640,7 +12646,13 @@
       "count",
       "plural",
       {
-        "other": ["MCP 서버 ", ["count"], "개 제거함"]
+        "other": [
+          "MCP 서버 ",
+          [
+            "count"
+          ],
+          "개 제거함"
+        ]
       }
     ]
   ],
@@ -12664,7 +12676,13 @@
       "count",
       "plural",
       {
-        "other": ["MCP 서버 ", ["count"], "개 설정함"]
+        "other": [
+          "MCP 서버 ",
+          [
+            "count"
+          ],
+          "개 설정함"
+        ]
       }
     ]
   ],
@@ -12687,7 +12705,13 @@
       "count",
       "plural",
       {
-        "other": ["MCP 서버 ", ["count"], "개 설정을 시도함"]
+        "other": [
+          "MCP 서버 ",
+          [
+            "count"
+          ],
+          "개 설정을 시도함"
+        ]
       }
     ]
   ],
@@ -12696,7 +12720,13 @@
       "count",
       "plural",
       {
-        "other": ["MCP 서버 ", ["count"], "개 제거를 시도함"]
+        "other": [
+          "MCP 서버 ",
+          [
+            "count"
+          ],
+          "개 제거를 시도함"
+        ]
       }
     ]
   ],
@@ -12705,7 +12735,13 @@
       "count",
       "plural",
       {
-        "other": ["MCP 서버 확인을 ", ["count"], "회 시도함"]
+        "other": [
+          "MCP 서버 확인을 ",
+          [
+            "count"
+          ],
+          "회 시도함"
+        ]
       }
     ]
   ],
@@ -12719,8 +12755,20 @@
       "count",
       "plural",
       {
-        "one": ["Used canvas tools ", ["count"], " time"],
-        "other": ["Used canvas tools ", ["count"], " times"]
+        "one": [
+          "Used canvas tools ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Used canvas tools ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -12729,8 +12777,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to use canvas tools ", ["count"], " time"],
-        "other": ["Tried to use canvas tools ", ["count"], " times"]
+        "one": [
+          "Tried to use canvas tools ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to use canvas tools ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -12739,8 +12799,20 @@
       "count",
       "plural",
       {
-        "one": ["Updated progress ", ["count"], " time"],
-        "other": ["Updated progress ", ["count"], " times"]
+        "one": [
+          "Updated progress ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Updated progress ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -12749,8 +12821,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to update progress ", ["count"], " time"],
-        "other": ["Tried to update progress ", ["count"], " times"]
+        "one": [
+          "Tried to update progress ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to update progress ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -12760,20 +12844,54 @@
   "6ce3f9798b539467": "높음",
   "635ffab8cf340ec3": "보통",
   "44dba9cfdc88dd00": "데이터 절약",
-  "b822a2c7800b2ebe": ["원래 크기, 최대 ", ["fps"], "fps, 최대 ", ["megabits"], "Mbit/s"],
-  "bf5c951c3a6a8574": ["너비 ", ["width"], "px, ", ["fps"], "fps, 최대 ", ["megabits"], "Mbit/s"],
+  "b822a2c7800b2ebe": [
+    "원래 크기, 최대 ",
+    [
+      "fps"
+    ],
+    "fps, 최대 ",
+    [
+      "megabits"
+    ],
+    "Mbit/s"
+  ],
+  "bf5c951c3a6a8574": [
+    "너비 ",
+    [
+      "width"
+    ],
+    "px, ",
+    [
+      "fps"
+    ],
+    "fps, 최대 ",
+    [
+      "megabits"
+    ],
+    "Mbit/s"
+  ],
   "7a7b9874d10a9bd6": "Your status",
   "b9bf41549c41e2f3": "이 기기에서는 데스크톱 동영상을 재생할 수 없습니다.",
-  "2544d65e060397b9": ["데스크톱 동영상을 불러오지 못했습니다(HTTP ", ["status"], ")."],
+  "2544d65e060397b9": [
+    "데스크톱 동영상을 불러오지 못했습니다(HTTP ",
+    [
+      "status"
+    ],
+    ")."
+  ],
   "028a35201af44dfd": "데스크톱과의 연결이 끊어졌습니다.",
   "03004458f843ef8d": "이 데스크톱이 닫혔습니다.",
   "8ac7383058617d75": "Available",
   "15166c1be00d83be": "Unavailable",
   "56887f5f0910f499": [
     "Saved on ",
-    ["saved"],
+    [
+      "saved"
+    ],
     " of ",
-    ["total"],
+    [
+      "total"
+    ],
     " servers. The others get it when they reconnect."
   ],
   "9bd836962df8fce4": "Saved.",
@@ -12793,26 +12911,48 @@
   "777314d3e1466190": "Copy the value, then paste it here.",
   "89e00f73e6833b00": [
     "Pasted ",
-    ["count"],
+    [
+      "count"
+    ],
     " characters on ",
     [
       "lines",
       "plural",
       {
-        "one": [["lines"], " line"],
-        "other": [["lines"], " lines"]
+        "one": [
+          [
+            "lines"
+          ],
+          " line"
+        ],
+        "other": [
+          [
+            "lines"
+          ],
+          " lines"
+        ]
       }
     ]
   ],
   "e210444d674a40d1": "Paste",
   "6a7ba6b76fa8ef8c": "검토자",
-  "351e55ce58cdf0bf": ["Use suggestion: ", ["suggestion"]],
+  "351e55ce58cdf0bf": [
+    "Use suggestion: ",
+    [
+      "suggestion"
+    ]
+  ],
   "f2c896914bf2ce48": "Edit in new thread",
   "154bb452476d20a7": "데스크톱에 연결하는 중…",
   "2f6f34f2517fa960": "데스크톱 뷰어 닫기",
   "56a64b58d8ccf18b": "화면 회전",
   "70751242da1d1894": "동영상 화질",
-  "5eac9aa5fac00f5e": ["동영상 화질: ", ["quality"]],
+  "5eac9aa5fac00f5e": [
+    "동영상 화질: ",
+    [
+      "quality"
+    ]
+  ],
   "a9220b34c7c2f779": "데스크톱 컨트롤 숨기기",
   "fea06107abbda1a9": "데스크톱 컨트롤 표시",
   "573c5a2f4a4780ee": "에이전트 데스크톱",
@@ -12820,16 +12960,67 @@
   "1b5f510446751580": "agent-desktop 도구가 있는 Linux 머신에서 에이전트가 데스크톱을 열면 여기에 표시됩니다.",
   "b5c0c51599bf6fe6": "열려 있는 에이전트 데스크톱이 없습니다.",
   "3a504c434a1e4800": "이 머신에서는 에이전트 데스크톱을 표시할 수 없습니다. Linux와 agent-desktop 도구가 필요합니다.",
-  "0001ea9fbc7099c9": [["desktop"], " 보기"],
+  "0001ea9fbc7099c9": [
+    [
+      "desktop"
+    ],
+    " 보기"
+  ],
   "5c74c47acedd4468": [
     [
       "count",
       "plural",
       {
         "=1": "에이전트 데스크톱 보기",
-        "other": ["에이전트 데스크톱 ", ["count"], "개 보기"]
+        "other": [
+          "에이전트 데스크톱 ",
+          [
+            "count"
+          ],
+          "개 보기"
+        ]
       }
     ]
   ],
-  "e460abeab4b9f9cc": "이 스레드의 에이전트가 연 데스크톱을 표시합니다"
+  "e460abeab4b9f9cc": "이 스레드의 에이전트가 연 데스크톱을 표시합니다",
+  "7cd727c187e21e68": "가득 찼을 때만",
+  "3b8ec573a967948e": [
+    [
+      "title"
+    ],
+    ": ",
+    [
+      "finished"
+    ],
+    " / ",
+    [
+      "total"
+    ],
+    " 완료, ",
+    [
+      "failed"
+    ],
+    " 실패"
+  ],
+  "578106867b3a4868": "압축 설정을 업데이트할 수 없습니다",
+  "1e5217f3d7cd4a72": "Claude가 결정할 때",
+  "2a3621c27a6755b7": "턴 사이",
+  "d2e1cac036e555ef": "스레드의 압축 설정을 변경할 수 없습니다.",
+  "1b6e1300ac4d6db6": "진행 상황 닫기",
+  "f905dbe139bb3b2e": [
+    [
+      "title"
+    ],
+    ": ",
+    [
+      "finished"
+    ],
+    " / ",
+    [
+      "total"
+    ],
+    " 완료"
+  ],
+  "9a471246c0b75e69": "하위 에이전트",
+  "5ace9bd7e9aa8db5": "압축"
 }

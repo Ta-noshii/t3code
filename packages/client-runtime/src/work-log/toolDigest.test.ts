@@ -1,3 +1,5 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { formatHostedThreadLink, formatThreadLink } from "@t3tools/shared/threadLinks";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -110,6 +112,90 @@ describe("toolResultDigest", () => {
       text: "Saved 3 screenshots.",
       textLabel: "Result",
       meta: [{ kind: "model", providerInstanceId: "codex", model: "gpt-6.1-sol" }],
+    });
+  });
+
+  it("lists a broadcast's targets with each refusal's reason", () => {
+    const peer = EnvironmentId.make("environment:peer");
+    const digest = toolResultDigest("mcp__t3-code__t3_thread_send", {
+      results: [
+        {
+          ok: true,
+          threadId: "thread:a",
+          name: "c1",
+          runId: "run:a",
+          delivery: "started",
+          // A linked environment's receipt links the thread in its own environment.
+          link: "[c1](t3-thread://v2/environment:peer/thread:a)",
+        },
+        {
+          ok: true,
+          threadId: "thread:c",
+          runId: "run:c",
+          delivery: "queued",
+          link: "[Docs pass](t3-thread://v2/environment:local/thread:c)",
+        },
+        // Ids with brackets are wrapped in angle brackets.
+        {
+          ok: true,
+          threadId: "thread:docs(pass)",
+          runId: "run:d",
+          delivery: "started",
+          link: formatThreadLink(
+            { environmentId: peer, threadId: ThreadId.make("thread:docs(pass)") },
+            "Docs (pass)",
+          ),
+        },
+        {
+          ok: true,
+          threadId: "thread:e",
+          runId: "run:e",
+          delivery: "started",
+          link: formatHostedThreadLink(
+            { environmentId: peer, threadId: ThreadId.make("thread:e") },
+            "Review",
+          ),
+        },
+        // An untitled thread's link is a bare autolink.
+        {
+          ok: true,
+          threadId: "thread:f",
+          runId: "run:f",
+          delivery: "started",
+          link: formatThreadLink({ environmentId: peer, threadId: ThreadId.make("thread:f") }, ""),
+        },
+        {
+          ok: false,
+          threadId: "thread:b",
+          name: "c2",
+          code: "thread_not_found",
+          message: "No such thread.",
+        },
+      ],
+    });
+    expect(digest).toMatchObject({
+      kind: "message",
+      title: "Message sent to 5 of 6 threads",
+      status: { label: "Partly sent", tone: "warning" },
+      rows: [
+        {
+          title: "c1",
+          threadId: "thread:a",
+          environmentId: "environment:peer",
+          status: { label: "Sent", tone: "success" },
+        },
+        // Sent by id: the receipt's link names the thread.
+        { title: "Docs pass", threadId: "thread:c", status: { label: "Queued" } },
+        { title: "Docs (pass)", threadId: "thread:docs(pass)", environmentId: "environment:peer" },
+        { title: "Review", threadId: "thread:e", environmentId: "environment:peer" },
+        { title: "thread:f", threadId: "thread:f", environmentId: "environment:peer" },
+        {
+          title: "c2",
+          threadId: "thread:b",
+          status: { label: "Refused", tone: "error" },
+          detail: "No such thread.",
+        },
+      ],
     });
   });
 

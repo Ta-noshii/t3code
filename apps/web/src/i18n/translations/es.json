@@ -15083,6 +15083,14 @@
   "1e4cf3ff5b623253": [["pending"], " de ", ["total"], " en curso"],
   "d9d94f6262580527": [["actionRequired"], " de ", ["total"], " esperando una acción"],
   "e9b143ff56fcc911": [["failed"], " fallidas"],
+  "c74449188e96613f": [
+    "Subagentes: ",
+    ["finished"],
+    " de ",
+    ["total"],
+    " terminados entre ",
+    ["count"]
+  ],
   "65188586054eb059": [["failed"], " de ", ["total"], " fallando"],
   "6ec90227c1607200": "Todas las comprobaciones se superaron",
   "60da053abc3c4c8d": [["passed"], " de ", ["total"], " superadas"],
@@ -22956,11 +22964,26 @@
   "2bd9525821b0c374": "Fotograma siguiente (→)",
   "04a613f7dd3be54e": "Avanzar 10 fotogramas",
   "1da9a580da87012a": "Avanzar 10 fotogramas (Mayús+→)",
-  "0cc9cefa74a01dfb": ["Fotograma ", ["frame"], " / ", ["totalFrames"]],
+  "0cc9cefa74a01dfb": [
+    "Fotograma ",
+    [
+      "frame"
+    ],
+    " / ",
+    [
+      "totalFrames"
+    ]
+  ],
   "b971c34c2a6001c1": "Velocidad",
   "cb795076ebe62e96": "Fotogramas por segundo",
   "b3de647036aeda5d": "Auto (reproduce para detectar)",
-  "202e834d9cf6a614": ["Auto (", ["fps"], ")"],
+  "202e834d9cf6a614": [
+    "Auto (",
+    [
+      "fps"
+    ],
+    ")"
+  ],
   "5a7461960fe622a2": "Fijar inicio del bucle (A)",
   "17f810c19f53287b": "Fijar fin del bucle (B)",
   "1c1c4e16a105768a": "Quitar bucle",
@@ -22991,5 +23014,12 @@
   "81cdda58967fe49b": "Mover con zoom",
   "1a19ffd5300cba52": "Clic",
   "f1b4a5d04da711a7": "Doble clic",
-  "e95e4528de9acc0a": "Ratón"
+  "e95e4528de9acc0a": "Ratón",
+  "1e5217f3d7cd4a72": "Cuando Claude decida",
+  "7cd727c187e21e68": "Solo cuando esté lleno",
+  "a32c010bb2ff8705": "«Cuando Claude decida» compacta a mitad de turno a medida que se llena. «Entre turnos» compacta justo después de un turno cuando el contexto se acerca a ese punto, y Claude solo compacta a mitad de turno si un único turno lo llena. Cada hilo puede elegir el suyo.",
+  "46b22e525ded0dd9": "No se pudo actualizar la compactación",
+  "2a3621c27a6755b7": "Entre turnos",
+  "5ace9bd7e9aa8db5": "Compactación",
+  "78984c6bcee98604": "Compactar durante el trabajo"
 }

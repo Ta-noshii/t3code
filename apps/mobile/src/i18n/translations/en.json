@@ -13222,8 +13222,20 @@
       "count",
       "plural",
       {
-        "one": ["Checked MCP servers ", ["count"], " time"],
-        "other": ["Checked MCP servers ", ["count"], " times"]
+        "one": [
+          "Checked MCP servers ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Checked MCP servers ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13246,8 +13258,20 @@
       "count",
       "plural",
       {
-        "one": ["Removed ", ["count"], " MCP server"],
-        "other": ["Removed ", ["count"], " MCP servers"]
+        "one": [
+          "Removed ",
+          [
+            "count"
+          ],
+          " MCP server"
+        ],
+        "other": [
+          "Removed ",
+          [
+            "count"
+          ],
+          " MCP servers"
+        ]
       }
     ]
   ],
@@ -13271,8 +13295,20 @@
       "count",
       "plural",
       {
-        "one": ["Set up ", ["count"], " MCP server"],
-        "other": ["Set up ", ["count"], " MCP servers"]
+        "one": [
+          "Set up ",
+          [
+            "count"
+          ],
+          " MCP server"
+        ],
+        "other": [
+          "Set up ",
+          [
+            "count"
+          ],
+          " MCP servers"
+        ]
       }
     ]
   ],
@@ -13295,8 +13331,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to set up ", ["count"], " MCP server"],
-        "other": ["Tried to set up ", ["count"], " MCP servers"]
+        "one": [
+          "Tried to set up ",
+          [
+            "count"
+          ],
+          " MCP server"
+        ],
+        "other": [
+          "Tried to set up ",
+          [
+            "count"
+          ],
+          " MCP servers"
+        ]
       }
     ]
   ],
@@ -13305,8 +13353,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to remove ", ["count"], " MCP server"],
-        "other": ["Tried to remove ", ["count"], " MCP servers"]
+        "one": [
+          "Tried to remove ",
+          [
+            "count"
+          ],
+          " MCP server"
+        ],
+        "other": [
+          "Tried to remove ",
+          [
+            "count"
+          ],
+          " MCP servers"
+        ]
       }
     ]
   ],
@@ -13315,8 +13375,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to check MCP servers ", ["count"], " time"],
-        "other": ["Tried to check MCP servers ", ["count"], " times"]
+        "one": [
+          "Tried to check MCP servers ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to check MCP servers ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13330,8 +13402,20 @@
       "count",
       "plural",
       {
-        "one": ["Used canvas tools ", ["count"], " time"],
-        "other": ["Used canvas tools ", ["count"], " times"]
+        "one": [
+          "Used canvas tools ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Used canvas tools ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13340,8 +13424,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to use canvas tools ", ["count"], " time"],
-        "other": ["Tried to use canvas tools ", ["count"], " times"]
+        "one": [
+          "Tried to use canvas tools ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to use canvas tools ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13350,8 +13446,20 @@
       "count",
       "plural",
       {
-        "one": ["Updated progress ", ["count"], " time"],
-        "other": ["Updated progress ", ["count"], " times"]
+        "one": [
+          "Updated progress ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Updated progress ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13360,8 +13468,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to update progress ", ["count"], " time"],
-        "other": ["Tried to update progress ", ["count"], " times"]
+        "one": [
+          "Tried to update progress ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to update progress ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13371,20 +13491,53 @@
   "6ce3f9798b539467": "High",
   "635ffab8cf340ec3": "Medium",
   "44dba9cfdc88dd00": "Data saver",
-  "b822a2c7800b2ebe": ["Full size, up to ", ["fps"], " fps, up to ", ["megabits"], " Mbit/s"],
-  "bf5c951c3a6a8574": [["width"], " px wide, ", ["fps"], " fps, up to ", ["megabits"], " Mbit/s"],
+  "b822a2c7800b2ebe": [
+    "Full size, up to ",
+    [
+      "fps"
+    ],
+    " fps, up to ",
+    [
+      "megabits"
+    ],
+    " Mbit/s"
+  ],
+  "bf5c951c3a6a8574": [
+    [
+      "width"
+    ],
+    " px wide, ",
+    [
+      "fps"
+    ],
+    " fps, up to ",
+    [
+      "megabits"
+    ],
+    " Mbit/s"
+  ],
   "7a7b9874d10a9bd6": "Your status",
   "b9bf41549c41e2f3": "This device cannot play the desktop's video.",
-  "2544d65e060397b9": ["The desktop's video could not load (HTTP ", ["status"], ")."],
+  "2544d65e060397b9": [
+    "The desktop's video could not load (HTTP ",
+    [
+      "status"
+    ],
+    ")."
+  ],
   "028a35201af44dfd": "The connection to the desktop was lost.",
   "03004458f843ef8d": "This desktop was closed.",
   "8ac7383058617d75": "Available",
   "15166c1be00d83be": "Unavailable",
   "56887f5f0910f499": [
     "Saved on ",
-    ["saved"],
+    [
+      "saved"
+    ],
     " of ",
-    ["total"],
+    [
+      "total"
+    ],
     " servers. The others get it when they reconnect."
   ],
   "9bd836962df8fce4": "Saved.",
@@ -13404,26 +13557,48 @@
   "777314d3e1466190": "Copy the value, then paste it here.",
   "89e00f73e6833b00": [
     "Pasted ",
-    ["count"],
+    [
+      "count"
+    ],
     " characters on ",
     [
       "lines",
       "plural",
       {
-        "one": [["lines"], " line"],
-        "other": [["lines"], " lines"]
+        "one": [
+          [
+            "lines"
+          ],
+          " line"
+        ],
+        "other": [
+          [
+            "lines"
+          ],
+          " lines"
+        ]
       }
     ]
   ],
   "e210444d674a40d1": "Paste",
   "6a7ba6b76fa8ef8c": "Reviewer",
-  "351e55ce58cdf0bf": ["Use suggestion: ", ["suggestion"]],
+  "351e55ce58cdf0bf": [
+    "Use suggestion: ",
+    [
+      "suggestion"
+    ]
+  ],
   "f2c896914bf2ce48": "Edit in new thread",
   "154bb452476d20a7": "Connecting to desktop…",
   "2f6f34f2517fa960": "Close desktop viewer",
   "56a64b58d8ccf18b": "Rotate picture",
   "70751242da1d1894": "Video quality",
-  "5eac9aa5fac00f5e": ["Video quality: ", ["quality"]],
+  "5eac9aa5fac00f5e": [
+    "Video quality: ",
+    [
+      "quality"
+    ]
+  ],
   "a9220b34c7c2f779": "Hide desktop controls",
   "fea06107abbda1a9": "Show desktop controls",
   "573c5a2f4a4780ee": "Agent desktops",
@@ -13431,16 +13606,67 @@
   "1b5f510446751580": "Agent desktops show up here when an agent opens one on a Linux machine that has the agent-desktop tool.",
   "b5c0c51599bf6fe6": "No agent desktops are open.",
   "3a504c434a1e4800": "This machine cannot show agent desktops. They need Linux and the agent-desktop tool.",
-  "0001ea9fbc7099c9": ["Watch ", ["desktop"]],
+  "0001ea9fbc7099c9": [
+    "Watch ",
+    [
+      "desktop"
+    ]
+  ],
   "5c74c47acedd4468": [
     [
       "count",
       "plural",
       {
         "=1": "Watch agent desktop",
-        "other": ["Watch ", ["count"], " agent desktops"]
+        "other": [
+          "Watch ",
+          [
+            "count"
+          ],
+          " agent desktops"
+        ]
       }
     ]
   ],
-  "e460abeab4b9f9cc": "Shows the desktops this thread's agents opened"
+  "e460abeab4b9f9cc": "Shows the desktops this thread's agents opened",
+  "7cd727c187e21e68": "Only when full",
+  "3b8ec573a967948e": [
+    [
+      "title"
+    ],
+    ": ",
+    [
+      "finished"
+    ],
+    " of ",
+    [
+      "total"
+    ],
+    " finished, ",
+    [
+      "failed"
+    ],
+    " failed"
+  ],
+  "578106867b3a4868": "Could not update compaction",
+  "1e5217f3d7cd4a72": "When Claude decides",
+  "2a3621c27a6755b7": "Between turns",
+  "d2e1cac036e555ef": "The thread's compaction setting could not be changed.",
+  "1b6e1300ac4d6db6": "Dismiss progress",
+  "f905dbe139bb3b2e": [
+    [
+      "title"
+    ],
+    ": ",
+    [
+      "finished"
+    ],
+    " of ",
+    [
+      "total"
+    ],
+    " finished"
+  ],
+  "9a471246c0b75e69": "Subagents",
+  "5ace9bd7e9aa8db5": "Compaction"
 }

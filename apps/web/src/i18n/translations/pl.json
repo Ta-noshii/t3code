@@ -16390,6 +16390,14 @@
   "1e4cf3ff5b623253": [["pending"], " z ", ["total"], " uruchomionych"],
   "d9d94f6262580527": [["actionRequired"], " z ", ["total"], " oczekuje na działania"],
   "e9b143ff56fcc911": [["failed"], " nieudanych"],
+  "c74449188e96613f": [
+    "Subagenci: ",
+    ["finished"],
+    " z ",
+    ["total"],
+    " ukończonych, łącznie ",
+    ["count"]
+  ],
   "65188586054eb059": [["failed"], " z ", ["total"], " nieudanych"],
   "6ec90227c1607200": "Wszystkie sprawdzenia zakończyły się powodzeniem",
   "60da053abc3c4c8d": [["passed"], " z ", ["total"], " zakończonych powodzeniem"],
@@ -24594,11 +24602,26 @@
   "2bd9525821b0c374": "Następna klatka (→)",
   "04a613f7dd3be54e": "10 klatek do przodu",
   "1da9a580da87012a": "10 klatek do przodu (Shift+→)",
-  "0cc9cefa74a01dfb": ["Klatka ", ["frame"], " / ", ["totalFrames"]],
+  "0cc9cefa74a01dfb": [
+    "Klatka ",
+    [
+      "frame"
+    ],
+    " / ",
+    [
+      "totalFrames"
+    ]
+  ],
   "b971c34c2a6001c1": "Tempo",
   "cb795076ebe62e96": "Liczba klatek na sekundę",
   "b3de647036aeda5d": "Auto (odtwórz, aby wykryć)",
-  "202e834d9cf6a614": ["Auto (", ["fps"], ")"],
+  "202e834d9cf6a614": [
+    "Auto (",
+    [
+      "fps"
+    ],
+    ")"
+  ],
   "5a7461960fe622a2": "Ustaw początek pętli (A)",
   "17f810c19f53287b": "Ustaw koniec pętli (B)",
   "1c1c4e16a105768a": "Wyczyść pętlę",
@@ -24629,5 +24652,12 @@
   "81cdda58967fe49b": "Przesuń przy powiększeniu",
   "1a19ffd5300cba52": "Kliknięcie",
   "f1b4a5d04da711a7": "Dwuklik",
-  "e95e4528de9acc0a": "Mysz"
+  "e95e4528de9acc0a": "Mysz",
+  "1e5217f3d7cd4a72": "Gdy Claude zdecyduje",
+  "7cd727c187e21e68": "Tylko gdy pełny",
+  "a32c010bb2ff8705": "„Gdy Claude zdecyduje” kompaktuje w trakcie tury, gdy kontekst się zapełnia. „Między turami” kompaktuje zaraz po turze, gdy kontekst zbliża się do tego punktu, a Claude kompaktuje w trakcie tury tylko wtedy, gdy zapełni go jedna tura. Wątki mogą wybrać własne ustawienie.",
+  "46b22e525ded0dd9": "Nie udało się zaktualizować kompaktowania",
+  "2a3621c27a6755b7": "Między turami",
+  "5ace9bd7e9aa8db5": "Kompaktowanie",
+  "78984c6bcee98604": "Kompaktuj podczas pracy"
 }

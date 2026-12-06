@@ -4,6 +4,10 @@ import {
   MessageId,
   resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
+  resolveThreadCompaction,
+  type ThreadCompaction,
+  type ServerSettings as ServerSettingsValue,
+  type ProviderInstanceId,
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -15,20 +19,57 @@ import * as Stream from "effect/Stream";
 
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { idleCompactionWindow } from "./IdleCompaction.ts";
+import { betweenTurnsCompactionRun, idleCompactionWindow } from "./IdleCompaction.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
 /**
- * Beta: when a run completes on a Claude instance set to compact before the
- * cache expires, waits until shortly before its prompt cache expires and sends
- * `/compact` as a visible T3 Code turn. Timers live in
- * memory, so a server restart skips compactions that were still waiting.
+ * Compacts Claude threads after a run completes: right away when set to between turns and
+ * near Claude's threshold, else shortly before the prompt cache expires when that is on.
+ * Timers live in memory, so a restart skips compactions still waiting.
  */
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const settings = yield* ServerSettings.ServerSettingsService;
+
+  const timing = (
+    current: ServerSettingsValue,
+    thread: {
+      readonly providerInstanceId: ProviderInstanceId;
+      readonly compaction?: ThreadCompaction | undefined;
+    },
+  ) => resolveThreadCompaction(current, thread.providerInstanceId, thread.compaction);
+  // Between turns compacts without the idle setting; a thread set to only when full never does.
+  const compacts = (
+    current: ServerSettingsValue,
+    thread: {
+      readonly providerInstanceId: ProviderInstanceId;
+      readonly compaction?: ThreadCompaction | undefined;
+    },
+  ) => {
+    const choice = timing(current, thread);
+    return (
+      choice === "betweenTurns" ||
+      (choice !== "whenFull" &&
+        resolveIdleCompaction(current, thread.providerInstanceId) === "beforeCacheExpires")
+    );
+  };
+  // The idle marker keeps it silent in thread lists and drops it if the thread got busy since.
+  const dispatchCompaction = (threadId: ThreadId, runId: RunId, kind: "idle" | "turn") =>
+    orchestrator.dispatch({
+      type: "message.dispatch",
+      // One compaction per completed run, even across duplicate events.
+      commandId: CommandId.make(`server:${kind}-compact:${threadId}:${runId}`),
+      messageId: MessageId.make(`${kind}-compact:${threadId}:${runId}`),
+      threadId,
+      text: IDLE_COMPACTION_TEXT,
+      attachments: [],
+      createdBy: "agent",
+      creationSource: "server",
+      idleCompaction: "beforeCacheExpires",
+      dispatchMode: { type: "start_immediately" },
+    });
 
   const compactWhenDue = Effect.fn("IdleCompactionService.compactWhenDue")(
     function* (threadId: ThreadId, completedRunId: RunId) {
@@ -42,7 +83,7 @@ export const make = Effect.gen(function* () {
           : thread.providerInstanceId === "claudeAgent";
         if (
           !claudeInstance ||
-          resolveIdleCompaction(current, thread.providerInstanceId) !== "beforeCacheExpires" ||
+          !compacts(current, thread) ||
           !resolveProjectProviderInstanceEnabled(
             current,
             thread.projectId,
@@ -79,8 +120,7 @@ export const make = Effect.gen(function* () {
           },
         );
         if (
-          resolveIdleCompaction(current, records.thread.providerInstanceId) !==
-            "beforeCacheExpires" ||
+          !compacts(current, records.thread) ||
           !resolveProjectProviderInstanceEnabled(
             current,
             records.thread.projectId,
@@ -100,25 +140,31 @@ export const make = Effect.gen(function* () {
           continue;
         }
         const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+        if (
+          timing(current, records.thread) === "betweenTurns" &&
+          betweenTurnsCompactionRun(records, nowMs) === runId
+        ) {
+          // Until its checkpoint is captured the run still counts as waiting, which would take
+          // the command without starting a turn. The capture's own run update retries.
+          if (
+            latestRun?.checkpointId === null &&
+            (yield* orchestrator.hasUnsettledCheckpointCapture(threadId))
+          )
+            return;
+          yield* dispatchCompaction(threadId, runId, "turn");
+          return;
+        }
+        if (
+          resolveIdleCompaction(current, records.thread.providerInstanceId) !== "beforeCacheExpires"
+        )
+          return;
         const window = idleCompactionWindow(records, nowMs);
         if (window?.runId !== runId) return;
         if (nowMs < window.startMs) {
           yield* Effect.sleep(Duration.millis(window.startMs - nowMs));
           continue;
         }
-        yield* orchestrator.dispatch({
-          type: "message.dispatch",
-          // One compaction per completed run, even across duplicate events.
-          commandId: CommandId.make(`server:idle-compact:${threadId}:${runId}`),
-          messageId: MessageId.make(`idle-compact:${threadId}:${runId}`),
-          threadId,
-          text: IDLE_COMPACTION_TEXT,
-          attachments: [],
-          createdBy: "agent",
-          creationSource: "server",
-          idleCompaction: "beforeCacheExpires",
-          dispatchMode: { type: "start_immediately" },
-        });
+        yield* dispatchCompaction(threadId, runId, "idle");
         return;
       }
     },

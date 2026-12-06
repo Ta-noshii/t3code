@@ -9,6 +9,7 @@ import {
   agentProgressItemText,
   agentProgressListOrder,
   applyAgentProgressUpdate,
+  combineAgentProgress,
   isAgentProgressComplete,
   summarizeAgentProgress,
 } from "./agentProgress.ts";
@@ -210,5 +211,40 @@ describe("agentProgressListOrder", () => {
       "b",
       "a",
     ]);
+  });
+});
+
+describe("combineAgentProgress", () => {
+  const summary = (segments: string, partial?: number) => ({
+    title: "t",
+    total: segments.length,
+    done: [...segments].filter((s) => s === "d").length,
+    failed: [...segments].filter((s) => s === "f").length,
+    skipped: 0,
+    running: [...segments].filter((s) => s === "r").length,
+    segments,
+    ...(partial === undefined ? {} : { partial }),
+    updatedAt: "2026-12-05T10:00:00.000Z",
+  });
+
+  it("adds the counts and keeps each tracker's items in order", () => {
+    const combined = combineAgentProgress([summary("dr", 0.5), summary("fpp")], "Subagents");
+    expect(combined).toMatchObject({
+      title: "Subagents",
+      total: 5,
+      done: 1,
+      failed: 1,
+      running: 1,
+      segments: "drfpp",
+      partial: 0.5,
+    });
+    expect(combined === null ? null : isAgentProgressComplete(combined)).toBe(false);
+  });
+
+  it("has no tracker without any to combine and no partial without running fill", () => {
+    expect(combineAgentProgress([], "Subagents")).toBeNull();
+    expect(combineAgentProgress([summary("d"), summary("p")], "Subagents")).not.toHaveProperty(
+      "partial",
+    );
   });
 });

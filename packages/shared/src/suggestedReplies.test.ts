@@ -76,7 +76,12 @@ describe("parseTrailingT3Blocks", () => {
   it("reads a needs-reply note and hides the block", () => {
     expect(
       parseTrailingT3Blocks("Which target?\n\n```t3-needs-reply\nPick a deploy target\n```\n"),
-    ).toEqual({ text: "Which target?", replies: [], needsReply: { note: "Pick a deploy target" } });
+    ).toEqual({
+      text: "Which target?",
+      replies: [],
+      needsReply: { note: "Pick a deploy target" },
+      fyi: false,
+    });
   });
 
   it("takes both blocks in either order", () => {
@@ -84,6 +89,7 @@ describe("parseTrailingT3Blocks", () => {
       text: "Deploy now?",
       replies: ["Yes", "No"],
       needsReply: { note: "Approve the deploy" },
+      fyi: false,
     };
     expect(
       parseTrailingT3Blocks(
@@ -108,12 +114,32 @@ describe("parseTrailingT3Blocks", () => {
       text: "Ready?",
       replies: [],
       needsReply: null,
+      fyi: false,
     });
   });
 
   it("ignores a needs-reply block in the middle of the message", () => {
     const text = "```t3-needs-reply\nnote\n```\nMore text after it.";
-    expect(parseTrailingT3Blocks(text)).toEqual({ text, replies: [], needsReply: null });
+    expect(parseTrailingT3Blocks(text)).toEqual({
+      text,
+      replies: [],
+      needsReply: null,
+      fyi: false,
+    });
+  });
+
+  it("reads an FYI mark alongside the other blocks and hides it", () => {
+    expect(parseTrailingT3Blocks("Noted, carrying on.\n\n```t3-fyi\n```")).toEqual({
+      text: "Noted, carrying on.",
+      replies: [],
+      needsReply: null,
+      fyi: true,
+    });
+    expect(
+      parseTrailingT3Blocks("Done.\n```t3-replies\nShip it\n```\n```t3-fyi\nprogress only\n```")
+        .fyi,
+    ).toBe(true);
+    expect(parseTrailingT3Blocks("Done.\n```t3-fyi").fyi).toBe(false);
   });
 
   it("hides the needs-reply block from suggested replies parsing", () => {

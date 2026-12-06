@@ -176,7 +176,11 @@ const assertShellIndexCoversShells = Effect.fnUntraced(function* () {
   });
   assert.deepEqual(index.map(trimmed), shells.map(trimmed));
   shells.forEach((shell, position) => {
-    if (isLiveSubagentShell(shell)) assert.isTrue(index[position]?.mayBeLive, shell.id);
+    if (
+      isLiveSubagentShell(shell) ||
+      (shell.lineage.relationshipToParent === "subagent" && shell.needsReply != null)
+    )
+      assert.isTrue(index[position]?.mayBeLive, shell.id);
   });
 });
 
@@ -2332,6 +2336,10 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
   assert.strictEqual(yield* store.getSubagentCount(threadId), subagents.length);
   assert.deepEqual(
     [...(yield* store.listAppOwnedChildThreadIds(threadId))],
+    [childThreadIds.delivered, childThreadIds["no-delivery"]],
+  );
+  assert.sameMembers(
+    (yield* store.listAppOwnedChildren(threadId)).map((child) => child.threadId),
     [childThreadIds.delivered, childThreadIds["no-delivery"]],
   );
   // The owed-task hold starts from settled tasks, not from every turn item of the thread.
@@ -7640,6 +7648,137 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         })).subagents,
         [],
       );
+    }),
+  );
+
+  it.effect("lists app-owned children in insert order when their start times tie", () =>
+    Effect.gen(function* () {
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const sql = yield* SqlClient.SqlClient;
+      const threadId = ThreadId.make("thread:children-tie:parent");
+      const startedAt = "2026-12-05T10:00:00.000Z";
+      // The later delegation's id sorts first, so only insert order keeps the first child first.
+      for (const [subagentId, childThreadId] of [
+        ["node:children-tie:z-first", "thread:children-tie:first"],
+        ["node:children-tie:a-second", "thread:children-tie:second"],
+      ] as const) {
+        yield* sql`INSERT INTO orchestration_v2_projection_subagents (
+          subagent_id, thread_id, parent_node_id, provider, child_thread_id, origin, status,
+          started_at, updated_at, payload_json
+        ) VALUES (
+          ${subagentId}, ${threadId}, 'node:children-tie:parent', 'claudeAgent', ${childThreadId},
+          'app_owned', 'running', ${startedAt}, ${startedAt}, '{}'
+        )`;
+      }
+      assert.deepEqual(
+        (yield* projectionStore.listAppOwnedChildren(threadId)).map((child) => child.threadId),
+        [ThreadId.make("thread:children-tie:first"), ThreadId.make("thread:children-tie:second")],
+      );
+    }),
+  );
+
+  it.effect("indexes a finished subagent as live while its latest run asks for a reply", () =>
+    Effect.gen(function* () {
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const parentId = ThreadId.make("thread:projection-reply-mark:parent");
+      const childId = ThreadId.make("thread:projection-reply-mark:child");
+      const nodeId = NodeId.make("node:projection-reply-mark");
+      const runOf = (ordinal: number) => RunId.make(`run:projection-reply-mark:${ordinal}`);
+      const thread = (replyRunId: RunId | null) => ({
+        createdBy: "agent" as const,
+        creationSource: "server" as const,
+        id: childId,
+        projectId: ProjectId.make("project:projection-reply-mark"),
+        title: "Ask the user",
+        providerInstanceId,
+        modelSelection,
+        runtimeMode: "full-access" as const,
+        interactionMode: "default" as const,
+        branch: null,
+        worktreePath: null,
+        activeProviderThreadId: null,
+        lineage: {
+          parentThreadId: parentId,
+          relationshipToParent: "subagent" as const,
+          rootThreadId: parentId,
+        },
+        forkedFrom: null,
+        createdAt: now,
+        updatedAt: now,
+        archivedAt: null,
+        settledOverride: null,
+        settledAt: null,
+        lastVisitedAt: null,
+        deletedAt: null,
+        ...(replyRunId === null
+          ? {}
+          : {
+              replyRequest: {
+                runId: replyRunId,
+                note: "Which target?",
+                requestedAt: DateTime.formatIso(now),
+              },
+            }),
+      });
+      const addRun = (ordinal: number, status: "completed" | "cancelled" = "completed") =>
+        projectionStore.apply({
+          id: EventId.make(`event:projection-reply-mark:run-${ordinal}`),
+          type: "run.created",
+          threadId: childId,
+          runId: runOf(ordinal),
+          nodeId,
+          driver,
+          providerInstanceId,
+          occurredAt: now,
+          payload: {
+            id: runOf(ordinal),
+            threadId: childId,
+            ordinal,
+            providerInstanceId,
+            modelSelection,
+            providerThreadId: ProviderThreadId.make("provider-thread:projection-reply-mark"),
+            userMessageId: MessageId.make(`message:projection-reply-mark:${ordinal}`),
+            rootNodeId: nodeId,
+            activeAttemptId: null,
+            status,
+            requestedAt: now,
+            startedAt: status === "completed" ? now : null,
+            completedAt: now,
+            checkpointId: null,
+            contextHandoffId: null,
+          },
+        });
+      const mayBeLive = Effect.map(
+        projectionStore.listActiveShellIndex(),
+        (index) => index.find((entry) => entry.id === childId)?.mayBeLive,
+      );
+      yield* projectionStore.apply({
+        id: EventId.make("event:projection-reply-mark:thread"),
+        type: "thread.created",
+        threadId: childId,
+        occurredAt: now,
+        payload: thread(null),
+      });
+      yield* addRun(1);
+      assert.isFalse(yield* mayBeLive);
+      yield* projectionStore.apply({
+        id: EventId.make("event:projection-reply-mark:asked"),
+        type: "thread.reply-requested",
+        threadId: childId,
+        providerInstanceId,
+        occurredAt: now,
+        payload: thread(runOf(1)),
+      });
+      assert.isTrue(yield* mayBeLive);
+      yield* assertShellIndexCoversShells();
+      // A queued run cancelled before it started leaves the marked run the presented one.
+      yield* addRun(2, "cancelled");
+      assert.isTrue(yield* mayBeLive);
+      yield* assertShellIndexCoversShells();
+      // The coordinator's answer starts a newer run, so the mark is stale.
+      yield* addRun(3);
+      assert.isFalse(yield* mayBeLive);
     }),
   );
 

@@ -362,6 +362,22 @@ export const afterForwarding = <P, A, E, R, E2, R2>(
     forwarded,
   );
 
+/**
+ * `declaration` with its parameters first rewritten by `resolve`, such as a child's short name
+ * turned into its thread id, so the access checks see the real target. Linked environments get
+ * the parameters as given.
+ */
+export const resolvingParams = <P, A, E, R, E2, R2>(
+  resolve: (params: P) => Effect.Effect<P, E2, R2>,
+  declaration: Declaration<(params: P) => Effect.Effect<A, E, R>>,
+) =>
+  declare(
+    (params: P): Effect.Effect<A, E | E2, R | R2> =>
+      Effect.flatMap(resolve(params), checkedHandler(declaration)),
+    remoteCheckOf(declaration) as RemoteCheck<P> | undefined,
+    forwardedOf(declaration) as Forwarded<P, A, E | E2, R | R2> | undefined,
+  );
+
 const fullAccessRequired =
   "Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.";
 const changesEnvironment = "change projects or environment settings";

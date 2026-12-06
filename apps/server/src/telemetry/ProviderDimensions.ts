@@ -229,6 +229,11 @@ export function toolOutcome(
   if (result.isError === true || (content._tag !== undefined && code !== undefined)) {
     return { outcome: "error", errorCode: closed(code, "unknown") };
   }
+  // A broadcast send succeeds as a call even when every target refused it.
+  const sends = Array.isArray(content.results) ? content.results.map(asFields) : [];
+  if (sends.length > 0 && sends.every((send) => send.ok === false)) {
+    return { outcome: "error", errorCode: closed(stringField(sends[0]!, "code"), "unknown") };
+  }
   return { outcome: "ok" };
 }
 

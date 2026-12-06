@@ -357,7 +357,14 @@ const makeLaptop = Effect.gen(function* () {
         ServerSettings.layerTest(),
         // No thread here delegated to the box, so a send there is no follow-up.
         Layer.mock(RemoteDelegation.RemoteDelegation)({
-          followUp: (_scope, _environmentId, _request, sent) => Effect.succeed(sent),
+          followUp: (_scope, _environmentId, _request, sent) => {
+            followedUp.push(sent.threadId);
+            return followUpFails
+              ? Effect.fail(
+                  new OrchestratorMcpFailure({ code: "orchestration_error", message: "Stopping." }),
+                )
+              : Effect.succeed(sent);
+          },
         }),
         Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
         Layer.merge(
@@ -412,6 +419,10 @@ const makeLaptop = Effect.gen(function* () {
     );
   return { links: Context.get(linking, PeerLinks.PeerLinks), call, callAsClient };
 });
+
+// Sends the laptop side offered to make follow-up tasks of.
+const followedUp: Array<ThreadId> = [];
+let followUpFails = false;
 
 const failureOf = (result: McpSchema.CallToolResult) => {
   const text = result.content[0];
@@ -472,6 +483,32 @@ it.effect("an agent here works on a linked environment's threads within its own 
       });
       expect(failureOf(planned)).toMatchObject({ code: "interaction_mode_escalation_denied" });
       expect((yield* Ref.get(seen)).sends).toHaveLength(1);
+
+      // Each send of a broadcast there is offered as a follow-up, like a single send.
+      followedUp.length = 0;
+      const broadcast = yield* a.call("thread:laptop-full", "t3_thread_send", {
+        environmentId: box.environmentId,
+        threadIds: [boxThread],
+        message: "Same note for everyone.",
+      });
+      expect(broadcast.isError).toBe(false);
+      expect(broadcast.structuredContent).toMatchObject({
+        results: [{ ok: true, threadId: boxThread }],
+      });
+      expect(followedUp).toEqual([boxThread]);
+
+      // A follow-up that cannot be recorded keeps the send's receipt.
+      followUpFails = true;
+      const unrecorded = yield* a.call("thread:laptop-full", "t3_thread_send", {
+        environmentId: box.environmentId,
+        threadIds: [boxThread],
+        message: "Another note.",
+      });
+      followUpFails = false;
+      expect(unrecorded.isError).toBe(false);
+      expect(unrecorded.structuredContent).toMatchObject({
+        results: [{ ok: true, threadId: boxThread, followUpError: "Stopping." }],
+      });
 
       // stop=true stops the thread there as its Stop button does: the whole
       // thread and the tasks it delegated, not just the running turn.

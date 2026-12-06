@@ -123,6 +123,7 @@ import {
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
+import { delegatedTaskUsage } from "./taskUsage.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
@@ -262,9 +263,12 @@ export interface OrchestratorMcpServiceShape {
     scope: McpInvocationScope,
     input: OrchestratorMcpThreadReadInput,
   ) => Effect.Effect<OrchestratorMcpThreadReadResult, OrchestratorMcpFailure>;
+  /** One target; the handler turns `threadIds` and `children` into one call per thread. */
   readonly sendToThread: (
     scope: McpInvocationScope,
-    input: OrchestratorMcpThreadSendInput,
+    input: Omit<OrchestratorMcpThreadSendInput, "threadId" | "threadIds" | "children"> & {
+      readonly threadId: ThreadId;
+    },
   ) => Effect.Effect<OrchestratorMcpThreadSendResult, OrchestratorMcpFailure>;
   readonly waitForThread: (
     scope: McpInvocationScope,
@@ -2102,9 +2106,16 @@ const make = Effect.gen(function* () {
       (yield* threadManagement
         .delegatedTaskResultPending(task.childThreadId, childRun?.delegatedTaskId)
         .pipe(Effect.mapError(threadManagementFailure)));
+    // A follow-up steered into a turn keeps no result until the server settles it as delivered,
+    // requeued or dropped, so its own cancelled queued run is not its result yet.
+    const steerUnsettled =
+      task.result === null &&
+      childRun?.status === "cancelled" &&
+      childRun.steeredInto !== undefined;
+    // The steered run never started, so leaving it out as the task's own run drops it.
     const terminalRun = latestTerminalResultRun(
       childControls,
-      childRun,
+      steerUnsettled ? undefined : childRun,
       heldForRestart ? taskResultRun : undefined,
     );
     // Only the task's own result looks back for its report, and only among its own runs.
@@ -2138,8 +2149,12 @@ const make = Effect.gen(function* () {
         run,
       ).text;
     const workState =
-      task.result !== null ? "result_available" : heldForRestart ? "working" : taskWorkState;
-    const runStatus = taskStatusForRun(taskResultRun ?? childRun);
+      task.result !== null
+        ? "result_available"
+        : heldForRestart || steerUnsettled
+          ? "working"
+          : taskWorkState;
+    const runStatus = steerUnsettled ? "running" : taskStatusForRun(taskResultRun ?? childRun);
     const status =
       task.result !== null
         ? taskStatusForRun(
@@ -2197,6 +2212,7 @@ const make = Effect.gen(function* () {
         instanceId: task.providerInstanceId,
         model: task.model,
       };
+    const usage = delegatedTaskUsage(childControls.providerTurns);
     const result = {
       taskId: task.id,
       childThreadId: task.childThreadId,
@@ -2236,6 +2252,7 @@ const make = Effect.gen(function* () {
           ? null
           : pendingTaskApproval(childControls, task.id, childRun),
       waitTimedOut,
+      ...(usage === undefined ? {} : { usage }),
     } satisfies OrchestratorMcpDelegateTaskResult;
     const response: OrchestratorMcpDelegateTaskResult =
       endsTaskWait(result) || task.completionDelivery?.state === "disposed"
@@ -3245,6 +3262,7 @@ const make = Effect.gen(function* () {
               parentNodeId,
               task: taskPrompt(input),
               ...(title === undefined ? {} : { title }),
+              ...(input.name === undefined ? {} : { name: input.name }),
               modelSelection: target.modelSelection,
               runtimeMode,
               interactionMode,
@@ -4066,11 +4084,28 @@ const make = Effect.gen(function* () {
         !childRequests.some(
           (request) => request.status === "pending" && request.responseCapability.type === "live",
         );
+      // A delegated task's child reports its spend, as task_status does. A delegate from a
+      // linked environment is waited on by that environment's peer client, not a local parent.
+      const delegatedFrom = target.thread.delegatedFrom;
+      const linkedDelegate =
+        scope.client?.linked === true &&
+        delegatedFrom != null &&
+        (scope.client.senderThread === undefined ||
+          scope.client.senderThread.threadId === delegatedFrom.threadId);
+      const usage =
+        (parent !== undefined && taskId !== undefined) || linkedDelegate
+          ? delegatedTaskUsage(
+              (yield* threadManagement
+                .getThreadRecords(input.threadId, ["providerTurns"])
+                .pipe(Effect.mapError(threadManagementFailure))).providerTurns,
+            )
+          : undefined;
       return {
         threadId: input.threadId,
         runId: result.run?.id ?? null,
         status,
         timedOut: result.timedOut,
+        ...(usage === undefined ? {} : { usage }),
         ...(wakesCaller ? { next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT } : {}),
         ...(result.resultRun === undefined
           ? {}

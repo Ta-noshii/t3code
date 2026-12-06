@@ -13295,8 +13295,20 @@
       "count",
       "plural",
       {
-        "one": ["Kontrollerade MCP-servrar ", ["count"], " gång"],
-        "other": ["Kontrollerade MCP-servrar ", ["count"], " gånger"]
+        "one": [
+          "Kontrollerade MCP-servrar ",
+          [
+            "count"
+          ],
+          " gång"
+        ],
+        "other": [
+          "Kontrollerade MCP-servrar ",
+          [
+            "count"
+          ],
+          " gånger"
+        ]
       }
     ]
   ],
@@ -13319,8 +13331,20 @@
       "count",
       "plural",
       {
-        "one": ["Tog bort ", ["count"], " MCP-server"],
-        "other": ["Tog bort ", ["count"], " MCP-servrar"]
+        "one": [
+          "Tog bort ",
+          [
+            "count"
+          ],
+          " MCP-server"
+        ],
+        "other": [
+          "Tog bort ",
+          [
+            "count"
+          ],
+          " MCP-servrar"
+        ]
       }
     ]
   ],
@@ -13344,8 +13368,20 @@
       "count",
       "plural",
       {
-        "one": ["Konfigurerade ", ["count"], " MCP-server"],
-        "other": ["Konfigurerade ", ["count"], " MCP-servrar"]
+        "one": [
+          "Konfigurerade ",
+          [
+            "count"
+          ],
+          " MCP-server"
+        ],
+        "other": [
+          "Konfigurerade ",
+          [
+            "count"
+          ],
+          " MCP-servrar"
+        ]
       }
     ]
   ],
@@ -13368,8 +13404,20 @@
       "count",
       "plural",
       {
-        "one": ["Försökte konfigurera ", ["count"], " MCP-server"],
-        "other": ["Försökte konfigurera ", ["count"], " MCP-servrar"]
+        "one": [
+          "Försökte konfigurera ",
+          [
+            "count"
+          ],
+          " MCP-server"
+        ],
+        "other": [
+          "Försökte konfigurera ",
+          [
+            "count"
+          ],
+          " MCP-servrar"
+        ]
       }
     ]
   ],
@@ -13378,8 +13426,20 @@
       "count",
       "plural",
       {
-        "one": ["Försökte ta bort ", ["count"], " MCP-server"],
-        "other": ["Försökte ta bort ", ["count"], " MCP-servrar"]
+        "one": [
+          "Försökte ta bort ",
+          [
+            "count"
+          ],
+          " MCP-server"
+        ],
+        "other": [
+          "Försökte ta bort ",
+          [
+            "count"
+          ],
+          " MCP-servrar"
+        ]
       }
     ]
   ],
@@ -13388,8 +13448,20 @@
       "count",
       "plural",
       {
-        "one": ["Försökte kontrollera MCP-servrar ", ["count"], " gång"],
-        "other": ["Försökte kontrollera MCP-servrar ", ["count"], " gånger"]
+        "one": [
+          "Försökte kontrollera MCP-servrar ",
+          [
+            "count"
+          ],
+          " gång"
+        ],
+        "other": [
+          "Försökte kontrollera MCP-servrar ",
+          [
+            "count"
+          ],
+          " gånger"
+        ]
       }
     ]
   ],
@@ -13403,8 +13475,20 @@
       "count",
       "plural",
       {
-        "one": ["Used canvas tools ", ["count"], " time"],
-        "other": ["Used canvas tools ", ["count"], " times"]
+        "one": [
+          "Used canvas tools ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Used canvas tools ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13413,8 +13497,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to use canvas tools ", ["count"], " time"],
-        "other": ["Tried to use canvas tools ", ["count"], " times"]
+        "one": [
+          "Tried to use canvas tools ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to use canvas tools ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13423,8 +13519,20 @@
       "count",
       "plural",
       {
-        "one": ["Updated progress ", ["count"], " time"],
-        "other": ["Updated progress ", ["count"], " times"]
+        "one": [
+          "Updated progress ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Updated progress ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13433,8 +13541,20 @@
       "count",
       "plural",
       {
-        "one": ["Tried to update progress ", ["count"], " time"],
-        "other": ["Tried to update progress ", ["count"], " times"]
+        "one": [
+          "Tried to update progress ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to update progress ",
+          [
+            "count"
+          ],
+          " times"
+        ]
       }
     ]
   ],
@@ -13446,31 +13566,51 @@
   "44dba9cfdc88dd00": "Datasparläge",
   "b822a2c7800b2ebe": [
     "Full storlek, upp till ",
-    ["fps"],
+    [
+      "fps"
+    ],
     " bild/s, upp till ",
-    ["megabits"],
+    [
+      "megabits"
+    ],
     " Mbit/s"
   ],
   "bf5c951c3a6a8574": [
-    ["width"],
+    [
+      "width"
+    ],
     " px bred, ",
-    ["fps"],
+    [
+      "fps"
+    ],
     " bild/s, upp till ",
-    ["megabits"],
+    [
+      "megabits"
+    ],
     " Mbit/s"
   ],
   "7a7b9874d10a9bd6": "Your status",
   "b9bf41549c41e2f3": "Den här enheten kan inte spela upp skrivbordets video.",
-  "2544d65e060397b9": ["Skrivbordets video kunde inte läsas in (HTTP ", ["status"], ")."],
+  "2544d65e060397b9": [
+    "Skrivbordets video kunde inte läsas in (HTTP ",
+    [
+      "status"
+    ],
+    ")."
+  ],
   "028a35201af44dfd": "Anslutningen till skrivbordet bröts.",
   "03004458f843ef8d": "Det här skrivbordet stängdes.",
   "8ac7383058617d75": "Available",
   "15166c1be00d83be": "Unavailable",
   "56887f5f0910f499": [
     "Saved on ",
-    ["saved"],
+    [
+      "saved"
+    ],
     " of ",
-    ["total"],
+    [
+      "total"
+    ],
     " servers. The others get it when they reconnect."
   ],
   "9bd836962df8fce4": "Saved.",
@@ -13490,26 +13630,48 @@
   "777314d3e1466190": "Copy the value, then paste it here.",
   "89e00f73e6833b00": [
     "Pasted ",
-    ["count"],
+    [
+      "count"
+    ],
     " characters on ",
     [
       "lines",
       "plural",
       {
-        "one": [["lines"], " line"],
-        "other": [["lines"], " lines"]
+        "one": [
+          [
+            "lines"
+          ],
+          " line"
+        ],
+        "other": [
+          [
+            "lines"
+          ],
+          " lines"
+        ]
       }
     ]
   ],
   "e210444d674a40d1": "Paste",
   "6a7ba6b76fa8ef8c": "Granskare",
-  "351e55ce58cdf0bf": ["Use suggestion: ", ["suggestion"]],
+  "351e55ce58cdf0bf": [
+    "Use suggestion: ",
+    [
+      "suggestion"
+    ]
+  ],
   "f2c896914bf2ce48": "Edit in new thread",
   "154bb452476d20a7": "Ansluter till skrivbordet…",
   "2f6f34f2517fa960": "Stäng skrivbordsvisningen",
   "56a64b58d8ccf18b": "Rotera bilden",
   "70751242da1d1894": "Videokvalitet",
-  "5eac9aa5fac00f5e": ["Videokvalitet: ", ["quality"]],
+  "5eac9aa5fac00f5e": [
+    "Videokvalitet: ",
+    [
+      "quality"
+    ]
+  ],
   "a9220b34c7c2f779": "Dölj skrivbordskontroller",
   "fea06107abbda1a9": "Visa skrivbordskontroller",
   "573c5a2f4a4780ee": "Agentskrivbord",
@@ -13517,17 +13679,74 @@
   "1b5f510446751580": "Agentskrivbord visas här när en agent öppnar ett på en Linux-dator som har verktyget agent-desktop.",
   "b5c0c51599bf6fe6": "Inga agentskrivbord är öppna.",
   "3a504c434a1e4800": "Den här datorn kan inte visa agentskrivbord. De kräver Linux och verktyget agent-desktop.",
-  "0001ea9fbc7099c9": ["Titta på ", ["desktop"]],
+  "0001ea9fbc7099c9": [
+    "Titta på ",
+    [
+      "desktop"
+    ]
+  ],
   "5c74c47acedd4468": [
     [
       "count",
       "plural",
       {
         "=1": "Titta på agentskrivbordet",
-        "one": ["Titta på ", ["count"], " agentskrivbord"],
-        "other": ["Titta på ", ["count"], " agentskrivbord"]
+        "one": [
+          "Titta på ",
+          [
+            "count"
+          ],
+          " agentskrivbord"
+        ],
+        "other": [
+          "Titta på ",
+          [
+            "count"
+          ],
+          " agentskrivbord"
+        ]
       }
     ]
   ],
-  "e460abeab4b9f9cc": "Visar skrivborden som den här trådens agenter öppnade"
+  "e460abeab4b9f9cc": "Visar skrivborden som den här trådens agenter öppnade",
+  "7cd727c187e21e68": "Bara när det är fullt",
+  "3b8ec573a967948e": [
+    [
+      "title"
+    ],
+    ": ",
+    [
+      "finished"
+    ],
+    " av ",
+    [
+      "total"
+    ],
+    " klara, ",
+    [
+      "failed"
+    ],
+    " misslyckades"
+  ],
+  "578106867b3a4868": "Kunde inte uppdatera komprimeringen",
+  "1e5217f3d7cd4a72": "När Claude bestämmer",
+  "2a3621c27a6755b7": "Mellan omgångar",
+  "d2e1cac036e555ef": "Trådens komprimeringsinställning kunde inte ändras.",
+  "1b6e1300ac4d6db6": "Dölj förlopp",
+  "f905dbe139bb3b2e": [
+    [
+      "title"
+    ],
+    ": ",
+    [
+      "finished"
+    ],
+    " av ",
+    [
+      "total"
+    ],
+    " klara"
+  ],
+  "9a471246c0b75e69": "Underagenter",
+  "5ace9bd7e9aa8db5": "Komprimering"
 }

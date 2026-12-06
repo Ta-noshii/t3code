@@ -37,7 +37,7 @@ export type FloatingWorkingStatus =
       readonly complete: boolean;
       readonly summary: OrchestrationV2AgentProgressSummary;
       readonly accessibilityLabel: string;
-      readonly action: FloatingStatusAction;
+      readonly action: FloatingStatusAction | null;
     }
   | { readonly kind: "extension"; readonly label: string; readonly onPress: () => void }
   | { readonly kind: "preparing"; readonly label: string }

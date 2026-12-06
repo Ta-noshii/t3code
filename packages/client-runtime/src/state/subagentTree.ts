@@ -29,7 +29,7 @@ export function buildSubagentTree(
   const seen = new Set<ThreadId>([parentThreadId]);
   const childrenOf = (id: ThreadId): SubagentTreeNode[] => {
     const nodes: SubagentTreeNode[] = [];
-    const siblings = (byParent.get(id) ?? []).toSorted(
+    const siblings = [...(byParent.get(id) ?? [])].sort(
       (a, b) => a.createdAt.epochMilliseconds - b.createdAt.epochMilliseconds,
     );
     for (const thread of siblings) {
@@ -76,8 +76,9 @@ export function runningSubagentTree(
 }
 
 /**
- * Subagents anywhere under the thread that are still working or waiting and have an unfinished
- * tracker of their own, in tree order.
+ * Subagents anywhere under the thread that are still working or waiting and have a tracker of
+ * their own, in tree order, while at least one of those trackers is unfinished. A finished
+ * tracker stays while its subagent works, so the group's total does not shrink.
  */
 export function activeSubagentTrackers(
   nodes: ReadonlyArray<SubagentTreeNode>,
@@ -85,16 +86,12 @@ export function activeSubagentTrackers(
   const found: OrchestrationV2ThreadShell[] = [];
   const visit = (level: ReadonlyArray<SubagentTreeNode>) => {
     for (const { thread, children } of level) {
-      if (
-        subagentActivity(thread) !== "idle" &&
-        thread.progressSummary != null &&
-        !isAgentProgressComplete(thread.progressSummary)
-      ) {
+      if (subagentActivity(thread) !== "idle" && thread.progressSummary != null) {
         found.push(thread);
       }
       visit(children);
     }
   };
   visit(nodes);
-  return found;
+  return found.some((thread) => !isAgentProgressComplete(thread.progressSummary!)) ? found : [];
 }

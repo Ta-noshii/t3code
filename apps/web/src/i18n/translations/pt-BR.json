@@ -15122,6 +15122,14 @@
   "1e4cf3ff5b623253": [["pending"], " de ", ["total"], " em execução"],
   "d9d94f6262580527": [["actionRequired"], " de ", ["total"], " aguardando ação"],
   "e9b143ff56fcc911": [["failed"], " com falha"],
+  "c74449188e96613f": [
+    "Subagentes: ",
+    ["finished"],
+    " de ",
+    ["total"],
+    " concluídos em ",
+    ["count"]
+  ],
   "65188586054eb059": [["failed"], " de ", ["total"], " falhando"],
   "6ec90227c1607200": "Todas as verificações passaram",
   "60da053abc3c4c8d": [["passed"], " de ", ["total"], " passando"],
@@ -22976,11 +22984,26 @@
   "2bd9525821b0c374": "Próximo quadro (→)",
   "04a613f7dd3be54e": "Avançar 10 quadros",
   "1da9a580da87012a": "Avançar 10 quadros (Shift+→)",
-  "0cc9cefa74a01dfb": ["Quadro ", ["frame"], " / ", ["totalFrames"]],
+  "0cc9cefa74a01dfb": [
+    "Quadro ",
+    [
+      "frame"
+    ],
+    " / ",
+    [
+      "totalFrames"
+    ]
+  ],
   "b971c34c2a6001c1": "Velocidade",
   "cb795076ebe62e96": "Taxa de quadros",
   "b3de647036aeda5d": "Auto (reproduza para detectar)",
-  "202e834d9cf6a614": ["Auto (", ["fps"], ")"],
+  "202e834d9cf6a614": [
+    "Auto (",
+    [
+      "fps"
+    ],
+    ")"
+  ],
   "5a7461960fe622a2": "Definir início do loop (A)",
   "17f810c19f53287b": "Definir fim do loop (B)",
   "1c1c4e16a105768a": "Limpar loop",
@@ -23011,5 +23034,12 @@
   "81cdda58967fe49b": "Mover com zoom",
   "1a19ffd5300cba52": "Clique",
   "f1b4a5d04da711a7": "Clique duplo",
-  "e95e4528de9acc0a": "Mouse"
+  "e95e4528de9acc0a": "Mouse",
+  "1e5217f3d7cd4a72": "Quando o Claude decidir",
+  "7cd727c187e21e68": "Só quando estiver cheio",
+  "a32c010bb2ff8705": "“Quando o Claude decidir” compacta no meio do turno conforme o contexto enche. “Entre turnos” compacta logo após um turno quando o contexto se aproxima desse ponto, e o Claude só compacta no meio do turno se um único turno o encher. Cada thread pode escolher o seu.",
+  "46b22e525ded0dd9": "Não foi possível atualizar a compactação",
+  "2a3621c27a6755b7": "Entre turnos",
+  "5ace9bd7e9aa8db5": "Compactação",
+  "78984c6bcee98604": "Compactar durante o trabalho"
 }

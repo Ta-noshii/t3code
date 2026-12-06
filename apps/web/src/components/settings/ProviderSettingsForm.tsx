@@ -110,6 +110,7 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ["CLAUDE_CONFIG_DIR path", msg("CLAUDE_CONFIG_DIR path")],
   ["Auto-compact after", msg("Auto-compact after")],
   ["Compact idle threads", msg("Compact idle threads")],
+  ["Compact during work", msg("Compact during work")],
   ["Sign-in method", msg("Sign-in method")],
   ["API key", msg("API key")],
   ["GCP project", msg("GCP project")],
@@ -247,6 +248,14 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ["Automatic", msg({ context: "placeholder, chosen automatically when empty" })`Automatic`],
   ["Registry default", msg("Registry default")],
   ["When you return", msg("When you return")],
+  ["When Claude decides", msg("When Claude decides")],
+  ["Between turns", msg("Between turns")],
+  [
+    "When Claude decides compacts mid-turn as it fills. Between turns compacts right after a turn once the context nears that point, and Claude compacts mid-turn only when one turn fills it. Threads can choose their own.",
+    msg(
+      "When Claude decides compacts mid-turn as it fills. Between turns compacts right after a turn once the context nears that point, and Claude compacts mid-turn only when one turn fills it. Threads can choose their own.",
+    ),
+  ],
   ["Before the cache expires (beta)", msg("Before the cache expires (beta)")],
   ["Never", msg({ context: "option, never compact idle threads" })`Never`],
   ["Use default", msg("Use default")],
