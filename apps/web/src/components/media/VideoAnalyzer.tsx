@@ -1,0 +1,540 @@
+import { useGT } from "gt-react";
+import {
+  ChevronsLeftIcon,
+  ChevronsRightIcon,
+  Grid3x3Icon,
+  ImageDownIcon,
+  PauseIcon,
+  PlayIcon,
+  RepeatIcon,
+  StepBackIcon,
+  StepForwardIcon,
+  XIcon,
+} from "lucide-react";
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
+
+import { cn } from "../../lib/utils";
+import { Button } from "../ui/button";
+import {
+  analyzerFrameIndex,
+  analyzerFrameTime,
+  formatAnalyzerTime,
+  medianFrameRate,
+  zoomAround,
+} from "./videoAnalyzerMath";
+
+const SPEEDS = [0.05, 0.1, 0.25, 0.5, 1, 1.5, 2, 4] as const;
+const FRAME_RATES = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60, 120, 144, 240] as const;
+const DEFAULT_FPS = 30;
+const MAX_ZOOM = 32;
+
+type LoopRange = { readonly a: number | null; readonly b: number | null };
+const NO_LOOP: LoopRange = { a: null, b: null };
+
+interface VideoAnalyzerProps {
+  readonly src: string;
+  readonly label: string;
+  readonly startTime: number;
+  readonly startPlaying: boolean;
+  readonly onClose: (time: number) => void;
+}
+
+/**
+ * Window-filling player for studying a clip frame by frame. It fills the T3 window rather
+ * than the screen, which on an ultrawide monitor is the useful size.
+ */
+export function VideoAnalyzer({
+  src,
+  label,
+  startTime,
+  startPlaying,
+  onClose,
+}: VideoAnalyzerProps) {
+  const gt = useGT();
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const frameCallback = useRef<number | null>(null);
+  const frameDeltas = useRef<number[]>([]);
+  const lastFrame = useRef<{ mediaTime: number; presented: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const [time, setTime] = useState(startTime);
+  const [duration, setDuration] = useState(0);
+  const [paused, setPaused] = useState(!startPlaying);
+  const [speed, setSpeed] = useState(1);
+  const [detectedFps, setDetectedFps] = useState<number | null>(null);
+  const [chosenFps, setChosenFps] = useState<number | null>(null);
+  const [loop, setLoopState] = useState<LoopRange>(NO_LOOP);
+  // The frame callback is registered once, so it reads the loop from a ref.
+  const loopRef = useRef<LoopRange>(NO_LOOP);
+  const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
+  const [sharp, setSharp] = useState(false);
+  const [captureFailed, setCaptureFailed] = useState(false);
+  const fps = chosenFps ?? detectedFps ?? DEFAULT_FPS;
+  const frame = analyzerFrameIndex(time, fps);
+  const totalFrames = duration > 0 ? analyzerFrameIndex(duration, fps) : 0;
+
+  const setLoop = (next: LoopRange) => {
+    loopRef.current = next;
+    setLoopState(next);
+  };
+
+  const applyLoop = (video: HTMLVideoElement, at: number) => {
+    const { a, b } = loopRef.current;
+    if (b !== null && at >= b) video.currentTime = a ?? 0;
+  };
+
+  // Frame timestamps come from the decoder, so the readout shows the frame on screen.
+  const watchFrames = (video: HTMLVideoElement) => {
+    if (typeof video.requestVideoFrameCallback !== "function") return;
+    const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
+      const previous = lastFrame.current;
+      if (previous && metadata.presentedFrames === previous.presented + 1 && !video.paused) {
+        const delta = metadata.mediaTime - previous.mediaTime;
+        if (delta > 0) frameDeltas.current = [...frameDeltas.current.slice(-30), delta];
+        if (frameDeltas.current.length >= 4) setDetectedFps(medianFrameRate(frameDeltas.current));
+      }
+      lastFrame.current = { mediaTime: metadata.mediaTime, presented: metadata.presentedFrames };
+      setTime(metadata.mediaTime);
+      applyLoop(video, metadata.mediaTime);
+      frameCallback.current = video.requestVideoFrameCallback(onFrame);
+    };
+    frameCallback.current = video.requestVideoFrameCallback(onFrame);
+  };
+
+  const attachVideo = (video: HTMLVideoElement) => {
+    videoRef.current = video;
+    watchFrames(video);
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const box = video.parentElement!.getBoundingClientRect();
+      const factor = Math.exp(-event.deltaY * 0.0015);
+      setView((current) =>
+        zoomAround(current, factor, {
+          x: event.clientX - box.left - box.width / 2,
+          y: event.clientY - box.top - box.height / 2,
+          maxZoom: MAX_ZOOM,
+        }),
+      );
+    };
+    video.parentElement!.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      video.parentElement?.removeEventListener("wheel", onWheel);
+      if (frameCallback.current !== null && typeof video.cancelVideoFrameCallback === "function") {
+        video.cancelVideoFrameCallback(frameCallback.current);
+      }
+      videoRef.current = null;
+    };
+  };
+
+  const focusOnOpen = (dialog: HTMLDivElement | null) => {
+    dialog?.focus({ preventScroll: true });
+  };
+
+  const togglePlay = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) void video.play().catch(() => undefined);
+    else video.pause();
+  };
+
+  const stepFrames = (count: number) => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.pause();
+    const target = analyzerFrameTime(analyzerFrameIndex(video.currentTime, fps) + count, fps);
+    video.currentTime = Math.min(Math.max(target, 0), video.duration || target);
+  };
+
+  const seekTo = (seconds: number) => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.currentTime = Math.min(Math.max(seconds, 0), video.duration || seconds);
+  };
+
+  const changeSpeed = (direction: 1 | -1) => {
+    const index = SPEEDS.findIndex((value) => value >= speed);
+    const next = SPEEDS[Math.min(Math.max(index + direction, 0), SPEEDS.length - 1)]!;
+    setRate(next);
+  };
+
+  const setRate = (rate: number) => {
+    setSpeed(rate);
+    if (videoRef.current) videoRef.current.playbackRate = rate;
+  };
+
+  const markLoop = (point: "a" | "b") => {
+    const at = videoRef.current?.currentTime ?? time;
+    const next = { ...loopRef.current, [point]: at };
+    setLoop(
+      next.a !== null && next.b !== null && next.a > next.b ? { a: next.b, b: next.a } : next,
+    );
+  };
+
+  const saveFrame = () => {
+    const video = videoRef.current;
+    if (!video || video.videoWidth === 0) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d")?.drawImage(video, 0, 0);
+    const baseName = (label.split(/[\\/]/).pop() ?? "").replace(/\.[^.]+$/, "") || "video";
+    try {
+      canvas.toBlob((blob) => {
+        if (!blob) return setCaptureFailed(true);
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `${baseName}-frame${frame}.png`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+        setCaptureFailed(false);
+      }, "image/png");
+    } catch {
+      // A video from another origin taints the canvas.
+      setCaptureFailed(true);
+    }
+  };
+
+  const close = () => onClose(videoRef.current?.currentTime ?? time);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target instanceof HTMLSelectElement) {
+      if (event.key === "Escape") close();
+      return;
+    }
+    const step = event.shiftKey ? 10 : 1;
+    const handled = (() => {
+      switch (event.key) {
+        case " ":
+        case "k":
+        case "K":
+          togglePlay();
+          return true;
+        case "ArrowRight":
+        case ".":
+          stepFrames(step);
+          return true;
+        case "ArrowLeft":
+        case ",":
+          stepFrames(-step);
+          return true;
+        case "Home":
+          seekTo(loop.a ?? 0);
+          return true;
+        case "End":
+          seekTo(loop.b ?? duration);
+          return true;
+        case "[":
+          changeSpeed(-1);
+          return true;
+        case "]":
+          changeSpeed(1);
+          return true;
+        case "a":
+        case "A":
+          markLoop("a");
+          return true;
+        case "b":
+        case "B":
+          markLoop("b");
+          return true;
+        case "l":
+        case "L":
+          setLoop(NO_LOOP);
+          return true;
+        case "0":
+        case "z":
+        case "Z":
+          setView({ zoom: 1, x: 0, y: 0 });
+          return true;
+        case "p":
+        case "P":
+          setSharp((current) => !current);
+          return true;
+        case "s":
+        case "S":
+          saveFrame();
+          return true;
+        case "Escape":
+          close();
+          return true;
+        default:
+          return false;
+      }
+    })();
+    if (handled) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { x: event.clientX, y: event.clientY, moved: false };
+  };
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const start = drag.current;
+    if (!start || view.zoom <= 1) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (!start.moved && Math.hypot(dx, dy) < 3) return;
+    drag.current = { x: event.clientX, y: event.clientY, moved: true };
+    setView((current) => ({ ...current, x: current.x + dx, y: current.y + dy }));
+  };
+  const onPointerUp = () => {
+    if (drag.current && !drag.current.moved) togglePlay();
+    drag.current = null;
+  };
+
+  const loopActive = loop.a !== null || loop.b !== null;
+  const loopLeft = loop.a !== null && duration > 0 ? (loop.a / duration) * 100 : 0;
+  const loopRight = loop.b !== null && duration > 0 ? (loop.b / duration) * 100 : 100;
+
+  return createPortal(
+    <div
+      ref={focusOnOpen}
+      role="dialog"
+      aria-modal="true"
+      aria-label={gt`Video analyzer`}
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      className="fixed inset-0 z-[200] flex flex-col bg-black text-white outline-none"
+    >
+      <div className="flex min-w-0 items-center gap-2 px-3 py-2 text-xs text-white/70">
+        <span className="min-w-0 truncate font-medium text-white">{label}</span>
+        <span className="ml-auto hidden shrink-0 sm:inline">
+          {gt`Space play · ←/→ frame · Shift 10 frames · [ ] speed · A/B loop · S save frame · Esc close`}
+        </span>
+        <Button
+          size="icon-sm"
+          variant="media-control"
+          aria-label={gt`Close video analyzer`}
+          className="ml-auto shrink-0 sm:ml-0"
+          onClick={close}
+        >
+          <XIcon />
+        </Button>
+      </div>
+      <div
+        className={cn(
+          "relative min-h-0 flex-1 touch-none overflow-hidden",
+          view.zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
+        )}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => {
+          drag.current = null;
+        }}
+        onDoubleClick={() => setView({ zoom: 1, x: 0, y: 0 })}
+      >
+        <video
+          ref={attachVideo}
+          src={src}
+          aria-label={label}
+          autoPlay={startPlaying}
+          playsInline
+          preload="auto"
+          className="absolute inset-0 size-full object-contain"
+          style={{
+            transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
+            imageRendering: sharp ? "pixelated" : undefined,
+          }}
+          onLoadedMetadata={(event) => {
+            const video = event.currentTarget;
+            setDuration(video.duration);
+            video.playbackRate = speed;
+            if (startTime > 0) video.currentTime = startTime;
+          }}
+          onDurationChange={(event) => setDuration(event.currentTarget.duration)}
+          onSeeked={(event) => setTime(event.currentTarget.currentTime)}
+          onTimeUpdate={(event) => {
+            const video = event.currentTarget;
+            if (typeof video.requestVideoFrameCallback !== "function") {
+              setTime(video.currentTime);
+              applyLoop(video, video.currentTime);
+            }
+          }}
+          onPlay={() => setPaused(false)}
+          onPause={() => setPaused(true)}
+          onEnded={(event) => {
+            if (loopActive) {
+              event.currentTarget.currentTime = loop.a ?? 0;
+              void event.currentTarget.play().catch(() => undefined);
+            } else setPaused(true);
+          }}
+        />
+      </div>
+      <div className="flex flex-col gap-2 border-t border-white/10 bg-black px-3 pt-2 pb-3">
+        <div className="relative flex h-5 items-center">
+          {loopActive ? (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute h-1.5 rounded-full bg-warning/60"
+              style={{ left: `${loopLeft}%`, width: `${Math.max(loopRight - loopLeft, 0)}%` }}
+            />
+          ) : null}
+          <input
+            type="range"
+            aria-label={gt`Position`}
+            min={0}
+            max={duration || 0}
+            step={1 / fps}
+            value={Math.min(time, duration || time)}
+            onChange={(event) => seekTo(Number(event.currentTarget.value))}
+            className="relative w-full accent-white"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-2 text-xs">
+          <Button
+            size="icon-sm"
+            variant="media-control"
+            aria-label={gt`Back 10 frames`}
+            title={gt`Back 10 frames (Shift+←)`}
+            onClick={() => stepFrames(-10)}
+          >
+            <ChevronsLeftIcon />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="media-control"
+            aria-label={gt`Previous frame`}
+            title={gt`Previous frame (←)`}
+            onClick={() => stepFrames(-1)}
+          >
+            <StepBackIcon />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="media-control"
+            aria-label={paused ? gt`Play` : gt`Pause`}
+            title={gt`Play or pause (Space)`}
+            onClick={togglePlay}
+          >
+            {paused ? <PlayIcon /> : <PauseIcon />}
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="media-control"
+            aria-label={gt`Next frame`}
+            title={gt`Next frame (→)`}
+            onClick={() => stepFrames(1)}
+          >
+            <StepForwardIcon />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="media-control"
+            aria-label={gt`Forward 10 frames`}
+            title={gt`Forward 10 frames (Shift+→)`}
+            onClick={() => stepFrames(10)}
+          >
+            <ChevronsRightIcon />
+          </Button>
+          <span className="ml-1 font-mono tabular-nums text-white">
+            {formatAnalyzerTime(time)}
+            <span className="text-white/50"> / {formatAnalyzerTime(duration)}</span>
+          </span>
+          <span className="ml-2 font-mono tabular-nums text-white/80">
+            {gt`Frame ${{ frame }} / ${{ totalFrames }}`}
+          </span>
+          <span className="ml-auto flex flex-wrap items-center gap-1">
+            <label className="flex items-center gap-1 text-white/70">
+              {gt`Speed`}
+              <select
+                value={speed}
+                onChange={(event) => setRate(Number(event.currentTarget.value))}
+                className="rounded border border-white/15 bg-black px-1 py-0.5 text-white"
+              >
+                {SPEEDS.map((value) => (
+                  <option key={value} value={value}>
+                    {value}×
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="ml-1 flex items-center gap-1 text-white/70">
+              {gt`Frame rate`}
+              <select
+                value={chosenFps ?? "auto"}
+                onChange={(event) =>
+                  setChosenFps(
+                    event.currentTarget.value === "auto" ? null : Number(event.currentTarget.value),
+                  )
+                }
+                className="rounded border border-white/15 bg-black px-1 py-0.5 text-white"
+              >
+                <option value="auto">
+                  {detectedFps === null
+                    ? gt`Auto (play to detect)`
+                    : gt`Auto (${{ fps: detectedFps }})`}
+                </option>
+                {FRAME_RATES.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button
+              size="sm"
+              variant="media-control"
+              title={gt`Set loop start (A)`}
+              onClick={() => markLoop("a")}
+            >
+              A{loop.a !== null ? ` ${formatAnalyzerTime(loop.a)}` : ""}
+            </Button>
+            <Button
+              size="sm"
+              variant="media-control"
+              title={gt`Set loop end (B)`}
+              onClick={() => markLoop("b")}
+            >
+              B{loop.b !== null ? ` ${formatAnalyzerTime(loop.b)}` : ""}
+            </Button>
+            <Button
+              size="icon-sm"
+              variant="media-control"
+              aria-label={gt`Clear loop`}
+              title={gt`Clear loop (L)`}
+              disabled={!loopActive}
+              data-pressed={loopActive ? "" : undefined}
+              onClick={() => setLoop(NO_LOOP)}
+            >
+              <RepeatIcon />
+            </Button>
+            <Button
+              size="sm"
+              variant="media-control"
+              title={gt`Reset zoom (Z). Scroll to zoom, drag to pan.`}
+              onClick={() => setView({ zoom: 1, x: 0, y: 0 })}
+            >
+              <span className="font-mono tabular-nums">{Math.round(view.zoom * 100)}%</span>
+            </Button>
+            <Button
+              size="icon-sm"
+              variant="media-control"
+              aria-label={gt`Sharp pixels`}
+              aria-pressed={sharp}
+              title={gt`Sharp pixels when zoomed (P)`}
+              data-pressed={sharp ? "" : undefined}
+              onClick={() => setSharp((current) => !current)}
+            >
+              <Grid3x3Icon />
+            </Button>
+            <Button
+              size="icon-sm"
+              variant="media-control"
+              aria-label={gt`Save frame as PNG`}
+              title={captureFailed ? gt`This video can't be captured` : gt`Save frame as PNG (S)`}
+              onClick={saveFrame}
+            >
+              <ImageDownIcon />
+            </Button>
+          </span>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

@@ -1,8 +1,8 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
-import { PlayIcon, RotateCwIcon, TriangleAlertIcon } from "lucide-react";
+import { Maximize2Icon, PlayIcon, RotateCwIcon, TriangleAlertIcon } from "lucide-react";
 import { useGT } from "gt-react";
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 
 import { observeIntersection } from "../../lib/observeIntersection";
 import { cn } from "../../lib/utils";
@@ -10,6 +10,7 @@ import { prepareVideoFirstFrame } from "../../lib/videoFirstFrame";
 import { Button } from "../ui/button";
 import { OpenMediaLink } from "./OpenMediaLink";
 import { MediaActions, type MediaActionSource } from "./MediaActions";
+import { VideoAnalyzer } from "./VideoAnalyzer";
 
 interface MediaVideoPlayerProps {
   readonly src: string | null;
@@ -58,6 +59,10 @@ export function MediaVideoPlayer({
   const [retrying, setRetrying] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [preloadedSrc, setPreloadedSrc] = useState<string | null>(null);
+  const [analyzer, setAnalyzer] = useState<{ startTime: number; startPlaying: boolean } | null>(
+    null,
+  );
+  const inlineVideo = useRef<HTMLVideoElement | null>(null);
   const src = playbackSource?.src ?? latestSrc;
   const sourceRevision = playbackSource === null ? revision : playbackSource.revision;
   const failed = src !== null ? failedSrc === src : sourceFailed;
@@ -77,6 +82,7 @@ export function MediaVideoPlayer({
 
   // Retry and failure remount the element, so its listeners live and die with it.
   const attachVideo = (video: HTMLVideoElement) => {
+    inlineVideo.current = video;
     const pauseWhenHidden = () => {
       // Native fullscreen can hide the inline page while this video is still visible.
       const fullscreen =
@@ -91,6 +97,7 @@ export function MediaVideoPlayer({
       document.removeEventListener("visibilitychange", pauseWhenHidden);
       document.removeEventListener("fullscreenchange", pauseWhenHidden);
       video.removeEventListener("webkitendfullscreen", pauseWhenHidden);
+      if (inlineVideo.current === video) inlineVideo.current = null;
       video.pause();
       // A detached element's pause event never reaches onPause.
       setPlaying(false);
@@ -125,10 +132,24 @@ export function MediaVideoPlayer({
     setRetrying(false);
   };
 
+  const openAnalyzer = () => {
+    const video = inlineVideo.current;
+    setAnalyzer({
+      startTime: video?.currentTime ?? 0,
+      startPlaying: video ? !video.paused : false,
+    });
+    video?.pause();
+  };
+  const closeAnalyzer = (time: number) => {
+    setAnalyzer(null);
+    if (inlineVideo.current) inlineVideo.current.currentTime = time;
+  };
+  const canAnalyze = !onOpen && src !== null && !failed;
+
   const player = (
     <span
       ref={observePreload}
-      className={cn("relative inline-block align-middle", className)}
+      className={cn("group/video relative inline-block align-middle", className)}
       style={style}
       data-markdown-copy={copyMarkdown}
     >
@@ -168,6 +189,8 @@ export function MediaVideoPlayer({
           aria-hidden={onOpen ? true : undefined}
           autoPlay={onOpen ? false : autoPlay}
           controls={!onOpen}
+          // Native fullscreen covers the whole monitor; the analyzer fills the window instead.
+          controlsList="nofullscreen"
           muted={onOpen ? true : undefined}
           playsInline
           preload={preload === "metadata" || preloaded ? "metadata" : "none"}
@@ -186,6 +209,11 @@ export function MediaVideoPlayer({
             setPlaybackSource({ src, revision: sourceRevision });
           }}
           onPause={() => setPlaying(false)}
+          onDoubleClick={(event) => {
+            if (!canAnalyze) return;
+            event.preventDefault();
+            openAnalyzer();
+          }}
           onEnded={() => setPlaying(false)}
           onError={() => {
             setPlaying(false);
@@ -201,6 +229,28 @@ export function MediaVideoPlayer({
           style={style}
         />
       )}
+      {canAnalyze ? (
+        <span className="absolute top-2 right-2 opacity-0 transition-opacity group-hover/video:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+          <Button
+            size="icon-xs"
+            variant="media-close"
+            aria-label={gt`Open in video analyzer`}
+            title={gt`Open in video analyzer (frame by frame, fills the window)`}
+            onClick={openAnalyzer}
+          >
+            <Maximize2Icon />
+          </Button>
+        </span>
+      ) : null}
+      {analyzer !== null && src !== null ? (
+        <VideoAnalyzer
+          src={src}
+          label={label}
+          startTime={analyzer.startTime}
+          startPlaying={analyzer.startPlaying}
+          onClose={closeAnalyzer}
+        />
+      ) : null}
       {onOpen ? (
         <button
           type="button"
