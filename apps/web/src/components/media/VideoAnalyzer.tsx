@@ -238,6 +238,8 @@ export function VideoAnalyzer({
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.target instanceof HTMLSelectElement) return;
+    // Ctrl, Alt and Meta combinations belong to the browser and the OS (Ctrl+S, Ctrl+A, ...).
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
     // A keyboard-focused button keeps Space and Enter; after a click, Space still plays.
     if (
