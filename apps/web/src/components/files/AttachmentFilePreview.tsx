@@ -44,6 +44,7 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { useFileContextMenu } from "~/fileContextMenu";
 import { cn } from "~/lib/utils";
 
+import { AnalyzableVideo } from "../media/AnalyzableVideo";
 import type { AttachPreviewFile } from "../media/mediaContent";
 import { localFileUrl } from "./archiveImageUrl";
 import { BinaryFilePreview } from "./BinaryFilePreview";
@@ -448,12 +449,9 @@ export function AttachmentFilePreview(props: {
     <AudioPreview src={url} name={props.name} onError={() => setError(gt`Unable to load audio.`)} />
   ) : kind === "video" ? (
     <div className="flex min-h-0 flex-1 items-center justify-center bg-black">
-      <video
-        controls
-        playsInline
+      <AnalyzableVideo
         src={url}
-        aria-label={props.name}
-        className="max-h-full max-w-full"
+        label={props.name}
         onError={() => setError(gt`Unable to load video.`)}
       />
     </div>
