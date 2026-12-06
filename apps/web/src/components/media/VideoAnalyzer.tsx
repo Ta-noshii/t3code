@@ -26,6 +26,17 @@ import {
   zoomAround,
 } from "./videoAnalyzerMath";
 
+const LIST_SCROLL_KEYS = new Set([
+  " ",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+]);
 // Chromium rejects rates below 0.0625.
 const SPEEDS = [0.1, 0.25, 0.5, 1, 1.5, 2, 4] as const;
 const FRAME_RATES = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60, 120, 144, 240] as const;
@@ -236,8 +247,8 @@ export function VideoAnalyzer({
     ) {
       return;
     }
-    // The open shortcuts list scrolls with its own keys.
-    if (target?.closest("[data-analyzer-shortcuts]") && event.key !== "?") return;
+    // The open shortcuts list keeps the keys that scroll it; every other shortcut still works.
+    if (target?.closest("[data-analyzer-shortcuts]") && LIST_SCROLL_KEYS.has(event.key)) return;
     const step = event.shiftKey ? 10 : 1;
     const handled = (() => {
       switch (event.key) {
