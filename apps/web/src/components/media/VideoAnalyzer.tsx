@@ -1,3 +1,4 @@
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useGT } from "gt-react";
 import {
   ChevronsLeftIcon,
@@ -12,7 +13,6 @@ import {
   XIcon,
 } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { createPortal } from "react-dom";
 
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -20,11 +20,12 @@ import {
   analyzerFrameIndex,
   analyzerFrameTime,
   formatAnalyzerTime,
-  medianFrameRate,
+  frameRateFromInterval,
   zoomAround,
 } from "./videoAnalyzerMath";
 
-const SPEEDS = [0.05, 0.1, 0.25, 0.5, 1, 1.5, 2, 4] as const;
+// Chromium rejects rates below 0.0625.
+const SPEEDS = [0.1, 0.25, 0.5, 1, 1.5, 2, 4] as const;
 const FRAME_RATES = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60, 120, 144, 240] as const;
 const DEFAULT_FPS = 30;
 const MAX_ZOOM = 32;
@@ -53,8 +54,12 @@ export function VideoAnalyzer({
 }: VideoAnalyzerProps) {
   const gt = useGT();
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
   const frameCallback = useRef<number | null>(null);
-  const frameDeltas = useRef<number[]>([]);
+  const frameInterval = useRef<{ shortest: number; samples: number }>({
+    shortest: Number.POSITIVE_INFINITY,
+    samples: 0,
+  });
   const lastFrame = useRef<{ mediaTime: number; presented: number } | null>(null);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const [time, setTime] = useState(startTime);
@@ -88,10 +93,26 @@ export function VideoAnalyzer({
     if (typeof video.requestVideoFrameCallback !== "function") return;
     const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
       const previous = lastFrame.current;
-      if (previous && metadata.presentedFrames === previous.presented + 1 && !video.paused) {
+      // Faster than 1x the display drops source frames, so neighbouring presented frames can
+      // be two source frames apart. Dropping only lengthens a gap, so the shortest one is the
+      // source's frame interval.
+      if (
+        previous &&
+        metadata.presentedFrames === previous.presented + 1 &&
+        !video.paused &&
+        video.playbackRate <= 1
+      ) {
         const delta = metadata.mediaTime - previous.mediaTime;
-        if (delta > 0) frameDeltas.current = [...frameDeltas.current.slice(-30), delta];
-        if (frameDeltas.current.length >= 4) setDetectedFps(medianFrameRate(frameDeltas.current));
+        if (delta > 0) {
+          const interval = frameInterval.current;
+          frameInterval.current = {
+            shortest: Math.min(interval.shortest, delta),
+            samples: interval.samples + 1,
+          };
+          if (frameInterval.current.samples >= 4) {
+            setDetectedFps(frameRateFromInterval(frameInterval.current.shortest));
+          }
+        }
       }
       lastFrame.current = { mediaTime: metadata.mediaTime, presented: metadata.presentedFrames };
       setTime(metadata.mediaTime);
@@ -104,6 +125,10 @@ export function VideoAnalyzer({
   const attachVideo = (video: HTMLVideoElement) => {
     videoRef.current = video;
     watchFrames(video);
+    const pauseWhenHidden = () => {
+      if (document.hidden) video.pause();
+    };
+    document.addEventListener("visibilitychange", pauseWhenHidden);
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const box = video.parentElement!.getBoundingClientRect();
@@ -118,16 +143,13 @@ export function VideoAnalyzer({
     };
     video.parentElement!.addEventListener("wheel", onWheel, { passive: false });
     return () => {
+      document.removeEventListener("visibilitychange", pauseWhenHidden);
       video.parentElement?.removeEventListener("wheel", onWheel);
       if (frameCallback.current !== null && typeof video.cancelVideoFrameCallback === "function") {
         video.cancelVideoFrameCallback(frameCallback.current);
       }
       videoRef.current = null;
     };
-  };
-
-  const focusOnOpen = (dialog: HTMLDivElement | null) => {
-    dialog?.focus({ preventScroll: true });
   };
 
   const togglePlay = () => {
@@ -158,8 +180,12 @@ export function VideoAnalyzer({
   };
 
   const setRate = (rate: number) => {
-    setSpeed(rate);
-    if (videoRef.current) videoRef.current.playbackRate = rate;
+    try {
+      if (videoRef.current) videoRef.current.playbackRate = rate;
+      setSpeed(rate);
+    } catch {
+      // The browser refused the rate; keep showing the one still in effect.
+    }
   };
 
   const markLoop = (point: "a" | "b") => {
@@ -196,7 +222,7 @@ export function VideoAnalyzer({
 
   const close = () => onClose(videoRef.current?.currentTime ?? time);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.target instanceof HTMLSelectElement) {
       if (event.key === "Escape") close();
       return;
@@ -290,251 +316,264 @@ export function VideoAnalyzer({
   const loopLeft = loop.a !== null && duration > 0 ? (loop.a / duration) * 100 : 0;
   const loopRight = loop.b !== null && duration > 0 ? (loop.b / duration) * 100 : 100;
 
-  return createPortal(
-    <div
-      ref={focusOnOpen}
-      role="dialog"
-      aria-modal="true"
-      aria-label={gt`Video analyzer`}
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
-      className="fixed inset-0 z-[200] flex flex-col bg-black text-white outline-none"
+  // A Base UI dialog, so it nests inside the media dialog's focus trap instead of fighting it.
+  return (
+    <DialogPrimitive.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
     >
-      <div className="flex min-w-0 items-center gap-2 px-3 py-2 text-xs text-white/70">
-        <span className="min-w-0 truncate font-medium text-white">{label}</span>
-        <span className="ml-auto hidden shrink-0 sm:inline">
-          {gt`Space play · ←/→ frame · Shift 10 frames · [ ] speed · A/B loop · S save frame · Esc close`}
-        </span>
-        <Button
-          size="icon-sm"
-          variant="media-control"
-          aria-label={gt`Close video analyzer`}
-          className="ml-auto shrink-0 sm:ml-0"
-          onClick={close}
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Popup
+          ref={popupRef}
+          data-slot="dialog-popup"
+          aria-label={gt`Video analyzer`}
+          // Focus the stage, not the first button, so Space plays instead of pressing Close.
+          initialFocus={popupRef}
+          onKeyDown={onKeyDown}
+          className="fixed inset-0 z-[200] flex flex-col bg-black text-white outline-none"
         >
-          <XIcon />
-        </Button>
-      </div>
-      <div
-        className={cn(
-          "relative min-h-0 flex-1 touch-none overflow-hidden",
-          view.zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
-        )}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={() => {
-          drag.current = null;
-        }}
-        onDoubleClick={() => setView({ zoom: 1, x: 0, y: 0 })}
-      >
-        <video
-          ref={attachVideo}
-          src={src}
-          aria-label={label}
-          autoPlay={startPlaying}
-          playsInline
-          preload="auto"
-          className="absolute inset-0 size-full object-contain"
-          style={{
-            transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
-            imageRendering: sharp ? "pixelated" : undefined,
-          }}
-          onLoadedMetadata={(event) => {
-            const video = event.currentTarget;
-            setDuration(video.duration);
-            video.playbackRate = speed;
-            if (startTime > 0) video.currentTime = startTime;
-          }}
-          onDurationChange={(event) => setDuration(event.currentTarget.duration)}
-          onSeeked={(event) => setTime(event.currentTarget.currentTime)}
-          onTimeUpdate={(event) => {
-            const video = event.currentTarget;
-            if (typeof video.requestVideoFrameCallback !== "function") {
-              setTime(video.currentTime);
-              applyLoop(video, video.currentTime);
-            }
-          }}
-          onPlay={() => setPaused(false)}
-          onPause={() => setPaused(true)}
-          onEnded={(event) => {
-            if (loopActive) {
-              event.currentTarget.currentTime = loop.a ?? 0;
-              void event.currentTarget.play().catch(() => undefined);
-            } else setPaused(true);
-          }}
-        />
-      </div>
-      <div className="flex flex-col gap-2 border-t border-white/10 bg-black px-3 pt-2 pb-3">
-        <div className="relative flex h-5 items-center">
-          {loopActive ? (
-            <span
-              aria-hidden
-              className="pointer-events-none absolute h-1.5 rounded-full bg-warning/60"
-              style={{ left: `${loopLeft}%`, width: `${Math.max(loopRight - loopLeft, 0)}%` }}
-            />
-          ) : null}
-          <input
-            type="range"
-            aria-label={gt`Position`}
-            min={0}
-            max={duration || 0}
-            step={1 / fps}
-            value={Math.min(time, duration || time)}
-            onChange={(event) => seekTo(Number(event.currentTarget.value))}
-            className="relative w-full accent-white"
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-x-1 gap-y-2 text-xs">
-          <Button
-            size="icon-sm"
-            variant="media-control"
-            aria-label={gt`Back 10 frames`}
-            title={gt`Back 10 frames (Shift+←)`}
-            onClick={() => stepFrames(-10)}
+          <div className="flex min-w-0 items-center gap-2 px-3 py-2 text-xs text-white/70">
+            <span className="min-w-0 truncate font-medium text-white">{label}</span>
+            <span className="ml-auto hidden shrink-0 sm:inline">
+              {gt`Space play · ←/→ frame · Shift 10 frames · [ ] speed · A/B loop · S save frame · Esc close`}
+            </span>
+            <Button
+              size="icon-sm"
+              variant="media-control"
+              aria-label={gt`Close video analyzer`}
+              className="ml-auto shrink-0 sm:ml-0"
+              onClick={close}
+            >
+              <XIcon />
+            </Button>
+          </div>
+          <div
+            className={cn(
+              "relative min-h-0 flex-1 touch-none overflow-hidden",
+              view.zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
+            )}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={() => {
+              drag.current = null;
+            }}
+            onDoubleClick={() => setView({ zoom: 1, x: 0, y: 0 })}
           >
-            <ChevronsLeftIcon />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="media-control"
-            aria-label={gt`Previous frame`}
-            title={gt`Previous frame (←)`}
-            onClick={() => stepFrames(-1)}
-          >
-            <StepBackIcon />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="media-control"
-            aria-label={paused ? gt`Play` : gt`Pause`}
-            title={gt`Play or pause (Space)`}
-            onClick={togglePlay}
-          >
-            {paused ? <PlayIcon /> : <PauseIcon />}
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="media-control"
-            aria-label={gt`Next frame`}
-            title={gt`Next frame (→)`}
-            onClick={() => stepFrames(1)}
-          >
-            <StepForwardIcon />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="media-control"
-            aria-label={gt`Forward 10 frames`}
-            title={gt`Forward 10 frames (Shift+→)`}
-            onClick={() => stepFrames(10)}
-          >
-            <ChevronsRightIcon />
-          </Button>
-          <span className="ml-1 font-mono tabular-nums text-white">
-            {formatAnalyzerTime(time)}
-            <span className="text-white/50"> / {formatAnalyzerTime(duration)}</span>
-          </span>
-          <span className="ml-2 font-mono tabular-nums text-white/80">
-            {gt`Frame ${{ frame }} / ${{ totalFrames }}`}
-          </span>
-          <span className="ml-auto flex flex-wrap items-center gap-1">
-            <label className="flex items-center gap-1 text-white/70">
-              {gt`Speed`}
-              <select
-                value={speed}
-                onChange={(event) => setRate(Number(event.currentTarget.value))}
-                className="rounded border border-white/15 bg-black px-1 py-0.5 text-white"
-              >
-                {SPEEDS.map((value) => (
-                  <option key={value} value={value}>
-                    {value}×
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="ml-1 flex items-center gap-1 text-white/70">
-              {gt`Frame rate`}
-              <select
-                value={chosenFps ?? "auto"}
-                onChange={(event) =>
-                  setChosenFps(
-                    event.currentTarget.value === "auto" ? null : Number(event.currentTarget.value),
-                  )
+            <video
+              ref={attachVideo}
+              src={src}
+              aria-label={label}
+              autoPlay={startPlaying}
+              playsInline
+              preload="auto"
+              className="absolute inset-0 size-full object-contain"
+              style={{
+                transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
+                imageRendering: sharp ? "pixelated" : undefined,
+              }}
+              onLoadedMetadata={(event) => {
+                const video = event.currentTarget;
+                setDuration(video.duration);
+                video.playbackRate = speed;
+                if (startTime > 0) video.currentTime = startTime;
+              }}
+              onDurationChange={(event) => setDuration(event.currentTarget.duration)}
+              onSeeked={(event) => setTime(event.currentTarget.currentTime)}
+              onTimeUpdate={(event) => {
+                const video = event.currentTarget;
+                if (typeof video.requestVideoFrameCallback !== "function") {
+                  setTime(video.currentTime);
+                  applyLoop(video, video.currentTime);
                 }
-                className="rounded border border-white/15 bg-black px-1 py-0.5 text-white"
+              }}
+              onPlay={() => setPaused(false)}
+              onPause={() => setPaused(true)}
+              onEnded={(event) => {
+                if (loopActive) {
+                  event.currentTarget.currentTime = loop.a ?? 0;
+                  void event.currentTarget.play().catch(() => undefined);
+                } else setPaused(true);
+              }}
+            />
+          </div>
+          <div className="flex flex-col gap-2 border-t border-white/10 bg-black px-3 pt-2 pb-3">
+            <div className="relative flex h-5 items-center">
+              {loopActive ? (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute h-1.5 rounded-full bg-warning/60"
+                  style={{ left: `${loopLeft}%`, width: `${Math.max(loopRight - loopLeft, 0)}%` }}
+                />
+              ) : null}
+              <input
+                type="range"
+                aria-label={gt`Position`}
+                min={0}
+                max={duration || 0}
+                step={1 / fps}
+                value={Math.min(time, duration || time)}
+                onChange={(event) => seekTo(Number(event.currentTarget.value))}
+                className="relative w-full accent-white"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-x-1 gap-y-2 text-xs">
+              <Button
+                size="icon-sm"
+                variant="media-control"
+                aria-label={gt`Back 10 frames`}
+                title={gt`Back 10 frames (Shift+←)`}
+                onClick={() => stepFrames(-10)}
               >
-                <option value="auto">
-                  {detectedFps === null
-                    ? gt`Auto (play to detect)`
-                    : gt`Auto (${{ fps: detectedFps }})`}
-                </option>
-                {FRAME_RATES.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button
-              size="sm"
-              variant="media-control"
-              title={gt`Set loop start (A)`}
-              onClick={() => markLoop("a")}
-            >
-              A{loop.a !== null ? ` ${formatAnalyzerTime(loop.a)}` : ""}
-            </Button>
-            <Button
-              size="sm"
-              variant="media-control"
-              title={gt`Set loop end (B)`}
-              onClick={() => markLoop("b")}
-            >
-              B{loop.b !== null ? ` ${formatAnalyzerTime(loop.b)}` : ""}
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="media-control"
-              aria-label={gt`Clear loop`}
-              title={gt`Clear loop (L)`}
-              disabled={!loopActive}
-              data-pressed={loopActive ? "" : undefined}
-              onClick={() => setLoop(NO_LOOP)}
-            >
-              <RepeatIcon />
-            </Button>
-            <Button
-              size="sm"
-              variant="media-control"
-              title={gt`Reset zoom (Z). Scroll to zoom, drag to pan.`}
-              onClick={() => setView({ zoom: 1, x: 0, y: 0 })}
-            >
-              <span className="font-mono tabular-nums">{Math.round(view.zoom * 100)}%</span>
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="media-control"
-              aria-label={gt`Sharp pixels`}
-              aria-pressed={sharp}
-              title={gt`Sharp pixels when zoomed (P)`}
-              data-pressed={sharp ? "" : undefined}
-              onClick={() => setSharp((current) => !current)}
-            >
-              <Grid3x3Icon />
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="media-control"
-              aria-label={gt`Save frame as PNG`}
-              title={captureFailed ? gt`This video can't be captured` : gt`Save frame as PNG (S)`}
-              onClick={saveFrame}
-            >
-              <ImageDownIcon />
-            </Button>
-          </span>
-        </div>
-      </div>
-    </div>,
-    document.body,
+                <ChevronsLeftIcon />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="media-control"
+                aria-label={gt`Previous frame`}
+                title={gt`Previous frame (←)`}
+                onClick={() => stepFrames(-1)}
+              >
+                <StepBackIcon />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="media-control"
+                aria-label={paused ? gt`Play` : gt`Pause`}
+                title={gt`Play or pause (Space)`}
+                onClick={togglePlay}
+              >
+                {paused ? <PlayIcon /> : <PauseIcon />}
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="media-control"
+                aria-label={gt`Next frame`}
+                title={gt`Next frame (→)`}
+                onClick={() => stepFrames(1)}
+              >
+                <StepForwardIcon />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="media-control"
+                aria-label={gt`Forward 10 frames`}
+                title={gt`Forward 10 frames (Shift+→)`}
+                onClick={() => stepFrames(10)}
+              >
+                <ChevronsRightIcon />
+              </Button>
+              <span className="ml-1 font-mono tabular-nums text-white">
+                {formatAnalyzerTime(time)}
+                <span className="text-white/50"> / {formatAnalyzerTime(duration)}</span>
+              </span>
+              <span className="ml-2 font-mono tabular-nums text-white/80">
+                {gt`Frame ${{ frame }} / ${{ totalFrames }}`}
+              </span>
+              <span className="ml-auto flex flex-wrap items-center gap-1">
+                <label className="flex items-center gap-1 text-white/70">
+                  {gt`Speed`}
+                  <select
+                    value={speed}
+                    onChange={(event) => setRate(Number(event.currentTarget.value))}
+                    className="rounded border border-white/15 bg-black px-1 py-0.5 text-white"
+                  >
+                    {SPEEDS.map((value) => (
+                      <option key={value} value={value}>
+                        {value}×
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="ml-1 flex items-center gap-1 text-white/70">
+                  {gt`Frame rate`}
+                  <select
+                    value={chosenFps ?? "auto"}
+                    onChange={(event) =>
+                      setChosenFps(
+                        event.currentTarget.value === "auto"
+                          ? null
+                          : Number(event.currentTarget.value),
+                      )
+                    }
+                    className="rounded border border-white/15 bg-black px-1 py-0.5 text-white"
+                  >
+                    <option value="auto">
+                      {detectedFps === null
+                        ? gt`Auto (play to detect)`
+                        : gt`Auto (${{ fps: detectedFps }})`}
+                    </option>
+                    {FRAME_RATES.map((value) => (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Button
+                  size="sm"
+                  variant="media-control"
+                  title={gt`Set loop start (A)`}
+                  onClick={() => markLoop("a")}
+                >
+                  A{loop.a !== null ? ` ${formatAnalyzerTime(loop.a)}` : ""}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="media-control"
+                  title={gt`Set loop end (B)`}
+                  onClick={() => markLoop("b")}
+                >
+                  B{loop.b !== null ? ` ${formatAnalyzerTime(loop.b)}` : ""}
+                </Button>
+                <Button
+                  size="icon-sm"
+                  variant="media-control"
+                  aria-label={gt`Clear loop`}
+                  title={gt`Clear loop (L)`}
+                  disabled={!loopActive}
+                  data-pressed={loopActive ? "" : undefined}
+                  onClick={() => setLoop(NO_LOOP)}
+                >
+                  <RepeatIcon />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="media-control"
+                  title={gt`Reset zoom (Z). Scroll to zoom, drag to pan.`}
+                  onClick={() => setView({ zoom: 1, x: 0, y: 0 })}
+                >
+                  <span className="font-mono tabular-nums">{Math.round(view.zoom * 100)}%</span>
+                </Button>
+                <Button
+                  size="icon-sm"
+                  variant="media-control"
+                  aria-label={gt`Sharp pixels`}
+                  aria-pressed={sharp}
+                  title={gt`Sharp pixels when zoomed (P)`}
+                  data-pressed={sharp ? "" : undefined}
+                  onClick={() => setSharp((current) => !current)}
+                >
+                  <Grid3x3Icon />
+                </Button>
+                <Button
+                  size="icon-sm"
+                  variant="media-control"
+                  aria-label={gt`Save frame as PNG`}
+                  title={
+                    captureFailed ? gt`This video can't be captured` : gt`Save frame as PNG (S)`
+                  }
+                  onClick={saveFrame}
+                >
+                  <ImageDownIcon />
+                </Button>
+              </span>
+            </div>
+          </div>
+        </DialogPrimitive.Popup>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

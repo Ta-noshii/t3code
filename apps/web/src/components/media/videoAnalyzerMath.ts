@@ -15,11 +15,9 @@ export function analyzerFrameTime(index: number, fps: number): number {
   return Math.max(0, index) / fps + 0.001;
 }
 
-/** The frame rate from presented-frame intervals, snapped to the nearest standard rate within 1%. */
-export function medianFrameRate(deltas: ReadonlyArray<number>): number {
-  const sorted = deltas.toSorted((a, b) => a - b);
-  const median = sorted[Math.floor(sorted.length / 2)]!;
-  const raw = 1 / median;
+/** The frame rate for a source frame interval, snapped to the nearest standard rate within 1%. */
+export function frameRateFromInterval(interval: number): number {
+  const raw = 1 / interval;
   const nearest = COMMON_FRAME_RATES.reduce((best, rate) =>
     Math.abs(rate - raw) < Math.abs(best - raw) ? rate : best,
   );

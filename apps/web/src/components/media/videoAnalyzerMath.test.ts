@@ -4,7 +4,7 @@ import {
   analyzerFrameIndex,
   analyzerFrameTime,
   formatAnalyzerTime,
-  medianFrameRate,
+  frameRateFromInterval,
   zoomAround,
 } from "./videoAnalyzerMath";
 
@@ -16,11 +16,11 @@ describe("videoAnalyzerMath", () => {
     expect(analyzerFrameIndex(analyzerFrameTime(7, 29.97), 29.97)).toBe(7);
   });
 
-  it("snaps a measured frame interval to the nearest standard rate", () => {
-    expect(medianFrameRate([1 / 30, 1 / 30, 0.0334, 1 / 30])).toBe(30);
-    expect(medianFrameRate([1 / 29.97, 1 / 29.97, 1 / 29.97])).toBe(29.97);
-    expect(medianFrameRate([1 / 60, 1 / 60, 0.5, 1 / 60])).toBe(60);
-    expect(medianFrameRate([1 / 12.5, 1 / 12.5, 1 / 12.5])).toBe(12.5);
+  it("snaps a frame interval to the nearest standard rate", () => {
+    expect(frameRateFromInterval(0.0333)).toBe(30);
+    expect(frameRateFromInterval(1 / 29.97)).toBe(29.97);
+    expect(frameRateFromInterval(1 / 60)).toBe(60);
+    expect(frameRateFromInterval(1 / 12.5)).toBe(12.5);
   });
 
   it("formats times to the millisecond", () => {
