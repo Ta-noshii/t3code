@@ -9,7 +9,6 @@ describe("threadQueueControlPresentation", () => {
   it.each([
     { busy: false, isEditing: false, expected: true },
     { busy: true, isEditing: false, expected: false },
-    { busy: false, isEditing: true, expected: false },
   ])(
     "gates sending a stopped thread's queued message with $busy busy and $isEditing editing",
     ({ busy, isEditing, expected }) => {

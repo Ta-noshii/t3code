@@ -1,7 +1,7 @@
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import * as Dialog from "../components/ui/Dialog";
-import type { MediaActionsSource } from "../lib/mediaActionsSource";
+import type { AttachPreviewFile, MediaActionsSource } from "../lib/mediaActionsSource";
 import { useNavigation } from "@react-navigation/native";
 import { msg, useGT } from "gt-react-native";
 import { m } from "../i18n/messages";
@@ -43,6 +43,8 @@ import {
   type MediaTransferLabels,
 } from "../lib/mediaTransferNative";
 import { mediaLibraryKind, saveToMediaLibrary } from "../lib/saveToMediaLibrary";
+
+type MediaMenuActionId = MediaActionId | "add-to-chat";
 
 function allowsHostMedia(session: SessionGrantInput | null) {
   return session === null || sessionGrantsScope(session, AuthFilesystemReadScope);
@@ -95,7 +97,14 @@ function canReadHostMedia(environmentId: EnvironmentId | null): boolean {
   return result._tag !== "Failure" && allowsHostMedia(AsyncResult.getOrElse(result, () => null));
 }
 
-export function useMediaActions(source: MediaActionsSource | undefined, onOpenFile?: () => void) {
+export function useMediaActions(
+  source: MediaActionsSource | undefined,
+  onOpenFile?: () => void,
+  options?: {
+    readonly getSaveImageSignal?: () => AbortSignal;
+    readonly onAttachFile?: AttachPreviewFile | undefined;
+  },
+) {
   const navigation = useNavigation();
   const gt = useGT();
   const hostEnvironmentId =
@@ -116,12 +125,12 @@ export function useMediaActions(source: MediaActionsSource | undefined, onOpenFi
   );
   const libraryKind = source ? mediaLibraryKind(source.mimeType) : null;
   const controller = useRef<AbortController | null>(null);
-  const [busy, setBusy] = useState<"share" | "save-to-library" | null>(null);
+  const [busy, setBusy] = useState<"share" | "save-to-library" | "attach-file" | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels page-owned work and stops updating busy state on unmount
   useEffect(() => () => controller.current?.abort(), []);
 
   const run = (
-    kind: "share" | "save-to-library",
+    kind: NonNullable<typeof busy>,
     task: (source: MediaActionsSource, signal: AbortSignal) => Promise<void>,
   ) => {
     if (!source || controller.current || !canReadHostMedia(hostEnvironmentId)) return;
@@ -135,9 +144,13 @@ export function useMediaActions(source: MediaActionsSource | undefined, onOpenFi
           Dialog.alert(
             kind === "share"
               ? m(msg("Could not share file"))
-              : libraryKind === "video"
-                ? m(msg("Could not save video"))
-                : m(msg("Could not save image")),
+              : kind === "attach-file"
+                ? /^(image|video)\//.test(source?.mimeType ?? "")
+                  ? m(msg("Could not attach photo or video"))
+                  : m(msg("Could not attach file"))
+                : libraryKind === "video"
+                  ? m(msg("Could not save video"))
+                  : m(msg("Could not save image")),
             errorDisplayMessage(error, m) ?? m(msg("Try again.")),
           );
         }
@@ -180,7 +193,11 @@ export function useMediaActions(source: MediaActionsSource | undefined, onOpenFi
       else await downloadAndShareAttachment({ ...input, url: uri });
     });
 
-  const localMediaFile = async (source: MediaActionsSource, signal: AbortSignal) => {
+  const localMediaFile = async (
+    source: MediaActionsSource,
+    signal: AbortSignal,
+    allowInlineImage = false,
+  ) => {
     if ("attachment" in source) return loadLocalAttachmentPreview(source.attachment, signal);
     const uri = await hostUri(source, signal);
     if (uri === null) return null;
@@ -189,6 +206,7 @@ export function useMediaActions(source: MediaActionsSource | undefined, onOpenFi
       url: uri,
       attachment: { name: source.name, mimeType: source.mimeType },
       signal,
+      allowInlineImage,
     });
   };
 
@@ -307,11 +325,28 @@ export function useMediaActions(source: MediaActionsSource | undefined, onOpenFi
   };
 
   const reference = source?.reference;
+  const onAttachFile = options?.onAttachFile;
   const relativePath = reference?.kind === "file" ? reference.relativePath : undefined;
   const threadId = source && "threadId" in source ? source.threadId : undefined;
-  const actions: { id: MediaActionId; title: string; run: () => void; disabled?: boolean }[] =
+  const actions: { id: MediaMenuActionId; title: string; run: () => void; disabled?: boolean }[] =
     source
       ? [
+          ...(onAttachFile
+            ? [
+                {
+                  id: "add-to-chat" as const,
+                  title: gt`Add to chat`,
+                  disabled: busy !== null || !canReadMedia,
+                  run: () =>
+                    run("attach-file", (source) =>
+                      onAttachFile(async (signal) => {
+                        const file = await localMediaFile(source, signal, true);
+                        return file && { ...file, name: source.name, mimeType: source.mimeType };
+                      }),
+                    ),
+                },
+              ]
+            : []),
           ...(reference?.kind === "file"
             ? [
                 {
