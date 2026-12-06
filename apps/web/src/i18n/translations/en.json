@@ -22721,5 +22721,10 @@
   "46b22e525ded0dd9": "Failed to update compaction",
   "2a3621c27a6755b7": "Between turns",
   "5ace9bd7e9aa8db5": "Compaction",
-  "78984c6bcee98604": "Compact during work"
+  "78984c6bcee98604": "Compact during work",
+  "fa081cfca6657e83": "Unmute",
+  "fdacfa462e6fa207": "Mute",
+  "51e54e3ffcc224aa": "Mute or unmute (M)",
+  "f396dd3c4f0fd2be": "Volume",
+  "67b8e64b7ef54235": "Mute or unmute"
 }
