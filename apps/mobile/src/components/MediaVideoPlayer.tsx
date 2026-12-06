@@ -1,5 +1,5 @@
 import { useEvent } from "expo";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
 import { useIsFocused } from "@react-navigation/native";
 import { T, useGT } from "gt-react-native";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
@@ -17,6 +17,60 @@ import { mediaVideoPlayerSource, type MediaVideoPlayback } from "../lib/mediaVid
 import { useMediaVideoPlayback } from "../lib/useMediaVideoPlayback";
 import { MediaActionsMenu } from "./MediaActionsMenu";
 import { createAudioPlaybackSession } from "../lib/audioSession";
+
+const STEP_SPEEDS = [1, 0.5, 0.25, 0.1] as const;
+
+/** Frame step and slow-motion buttons; native fullscreen controls can't host them. */
+function FrameStepControls(props: { readonly player: VideoPlayer }) {
+  const gt = useGT();
+  const [speed, setSpeed] = useState<number>(1);
+  const step = (count: number) => {
+    const { player } = props;
+    const fps = player.videoTrack?.frameRate || 30;
+    player.pause();
+    const frame = Math.max(0, Math.floor(player.currentTime * fps + 0.05) + count);
+    const target = frame / fps + 0.001;
+    player.currentTime = player.duration > 0 ? Math.min(target, player.duration) : target;
+  };
+  const cycleSpeed = () => {
+    const next = STEP_SPEEDS[(STEP_SPEEDS.indexOf(speed as 1) + 1) % STEP_SPEEDS.length]!;
+    props.player.playbackRate = next;
+    setSpeed(next);
+  };
+  const button = "size-9 items-center justify-center rounded-full bg-black/60";
+  return (
+    <View className="absolute top-2 left-2 flex-row gap-2">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`Previous frame`}
+        hitSlop={4}
+        onPress={() => step(-1)}
+        className={button}
+      >
+        <SymbolView name="chevron.left" size={18} tintColor="#ffffff" type="monochrome" />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`Next frame`}
+        hitSlop={4}
+        onPress={() => step(1)}
+        className={button}
+      >
+        <SymbolView name="chevron.right" size={18} tintColor="#ffffff" type="monochrome" />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`Speed`}
+        accessibilityValue={{ text: `${speed}×` }}
+        hitSlop={4}
+        onPress={cycleSpeed}
+        className="h-9 min-w-12 items-center justify-center rounded-full bg-black/60 px-2"
+      >
+        <AppText className="text-xs text-white">{`${speed}×`}</AppText>
+      </Pressable>
+    </View>
+  );
+}
 
 function LoadedMediaVideo(props: {
   readonly uri: string;
@@ -116,6 +170,9 @@ function LoadedMediaVideo(props: {
         onFullscreenExit={onFullscreenExit}
         allowsPictureInPicture={false}
       />
+      {loadState === "complete" && status === "readyToPlay" ? (
+        <FrameStepControls player={player} />
+      ) : null}
       {loadState === "error" || (loadState === "complete" && status === "error") ? (
         <View className="absolute inset-0 items-center justify-center gap-2 bg-black px-4">
           <AppText className="text-center text-sm text-white/80">
