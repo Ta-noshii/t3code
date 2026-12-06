@@ -5,6 +5,7 @@ import {
   ChevronsRightIcon,
   Grid3x3Icon,
   ImageDownIcon,
+  KeyboardIcon,
   PauseIcon,
   PlayIcon,
   RepeatIcon,
@@ -72,6 +73,7 @@ export function VideoAnalyzer({
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
   const [sharp, setSharp] = useState(false);
   const [captureFailed, setCaptureFailed] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const fps = chosenFps ?? detectedFps ?? DEFAULT_FPS;
   const frame = analyzerFrameIndex(time, fps);
   const totalFrames = duration > 0 ? analyzerFrameIndex(duration, fps) : 0;
@@ -224,10 +226,7 @@ export function VideoAnalyzer({
   const close = () => onClose(videoRef.current?.currentTime ?? time);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.target instanceof HTMLSelectElement) {
-      if (event.key === "Escape") close();
-      return;
-    }
+    if (event.target instanceof HTMLSelectElement) return;
     const step = event.shiftKey ? 10 : 1;
     const handled = (() => {
       switch (event.key) {
@@ -281,8 +280,8 @@ export function VideoAnalyzer({
         case "S":
           saveFrame();
           return true;
-        case "Escape":
-          close();
+        case "?":
+          setShortcutsOpen((current) => !current);
           return true;
         default:
           return false;
@@ -321,8 +320,15 @@ export function VideoAnalyzer({
   return (
     <DialogPrimitive.Root
       open
-      onOpenChange={(open) => {
-        if (!open) close();
+      onOpenChange={(open, eventDetails) => {
+        if (open) return;
+        // The dialog owns Escape, so the shortcuts overlay closes here before the analyzer does.
+        if (shortcutsOpen && eventDetails.reason === "escape-key") {
+          eventDetails.cancel();
+          setShortcutsOpen(false);
+          return;
+        }
+        close();
       }}
     >
       <DialogPrimitive.Portal>
@@ -337,14 +343,25 @@ export function VideoAnalyzer({
         >
           <div className="flex min-w-0 items-center gap-2 px-3 py-2 text-xs text-white/70">
             <span className="min-w-0 truncate font-medium text-white">{label}</span>
-            <span className="ml-auto hidden shrink-0 sm:inline">
-              {gt`Space play · ←/→ frame · Shift 10 frames · [ ] speed · A/B loop · S save frame · Esc close`}
-            </span>
+            <Button
+              size="sm"
+              variant="media-control"
+              aria-label={gt`Keyboard shortcuts`}
+              aria-expanded={shortcutsOpen}
+              data-pressed={shortcutsOpen ? "" : undefined}
+              title={gt`Keyboard shortcuts (?)`}
+              className="ml-auto shrink-0"
+              onClick={() => setShortcutsOpen((current) => !current)}
+            >
+              <KeyboardIcon />
+              <span className="hidden sm:inline">{gt`Shortcuts`}</span>
+              <kbd className="font-mono text-white/60">?</kbd>
+            </Button>
             <Button
               size="icon-sm"
               variant="media-control"
               aria-label={gt`Close video analyzer`}
-              className="ml-auto shrink-0 sm:ml-0"
+              className="shrink-0"
               onClick={close}
             >
               <XIcon />
@@ -400,6 +417,9 @@ export function VideoAnalyzer({
               }}
             />
           </div>
+          {shortcutsOpen ? (
+            <AnalyzerShortcuts onDismiss={() => setShortcutsOpen(false)} />
+          ) : null}
           <div className="flex flex-col gap-2 border-t border-white/10 bg-black px-3 pt-2 pb-3">
             <div className="relative flex h-5 items-center">
               {loopActive ? (
@@ -576,5 +596,71 @@ export function VideoAnalyzer({
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  );
+}
+
+function AnalyzerShortcuts({ onDismiss }: { onDismiss: () => void }) {
+  const gt = useGT();
+  const keys: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
+    [[gt`Space`, "K"], gt`Play or pause`],
+    [["→", "."], gt`Next frame`],
+    [["←", ","], gt`Previous frame`],
+    [[gt`Shift`], gt`With a frame key, move 10 frames`],
+    [[gt`Home`, gt`End`], gt`Jump to the start or end (of the loop, if set)`],
+    [["[", "]"], gt`Slower or faster`],
+    [["A", "B"], gt`Set the loop start or end`],
+    [["L"], gt`Clear loop`],
+    [["Z", "0"], gt`Reset zoom`],
+    [["P"], gt`Sharp pixels when zoomed`],
+    [["S"], gt`Save frame as PNG`],
+    [["?"], gt`Show or hide shortcuts`],
+    [[gt`Esc`], gt`Close shortcuts, then the analyzer`],
+  ];
+  const mouse: ReadonlyArray<readonly [string, string]> = [
+    [gt`Scroll`, gt`Zoom at the cursor`],
+    [gt`Drag`, gt`Pan when zoomed`],
+    [gt`Click`, gt`Play or pause`],
+    [gt`Double-click`, gt`Reset zoom`],
+  ];
+  return (
+    <div
+      className="absolute inset-0 z-10 flex items-center justify-center bg-black/70 p-4"
+      onClick={onDismiss}
+    >
+      <section
+        aria-label={gt`Keyboard shortcuts`}
+        className="max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-white/15 bg-black/90 p-4 text-sm shadow-lg"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <h2 className="mb-3 font-medium text-white">{gt`Keyboard shortcuts`}</h2>
+        <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1.5">
+          {keys.map(([combo, action]) => (
+            <ShortcutRow key={action} keys={combo} action={action} />
+          ))}
+          <dt className="col-span-2 mt-3 text-xs font-medium text-white/60">{gt`Mouse`}</dt>
+          {mouse.map(([input, action]) => (
+            <ShortcutRow key={input} keys={[input]} action={action} />
+          ))}
+        </dl>
+      </section>
+    </div>
+  );
+}
+
+function ShortcutRow({ keys, action }: { keys: ReadonlyArray<string>; action: string }) {
+  return (
+    <>
+      <dt className="flex gap-1">
+        {keys.map((key) => (
+          <kbd
+            key={key}
+            className="min-w-6 rounded border border-white/20 bg-white/10 px-1.5 text-center font-mono text-xs text-white"
+          >
+            {key}
+          </kbd>
+        ))}
+      </dt>
+      <dd className="text-white/75">{action}</dd>
+    </>
   );
 }
