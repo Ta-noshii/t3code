@@ -13890,5 +13890,8 @@
     " terminados"
   ],
   "9a471246c0b75e69": "Subagentes",
-  "5ace9bd7e9aa8db5": "Compactación"
+  "5ace9bd7e9aa8db5": "Compactación",
+  "2ece3bfdb5e94a01": "Fotograma anterior",
+  "d6cfe58bdbfe5f34": "Fotograma siguiente",
+  "b971c34c2a6001c1": "Velocidad"
 }

@@ -1,6 +1,6 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
-import { Maximize2Icon, PlayIcon, RotateCwIcon, TriangleAlertIcon } from "lucide-react";
+import { PlayIcon, RotateCwIcon, TriangleAlertIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import { useRef, useState, type CSSProperties } from "react";
 
@@ -10,6 +10,12 @@ import { prepareVideoFirstFrame } from "../../lib/videoFirstFrame";
 import { Button } from "../ui/button";
 import { OpenMediaLink } from "./OpenMediaLink";
 import { MediaActions, type MediaActionSource } from "./MediaActions";
+import {
+  InlineFrameControls,
+  handleInlineFrameKey,
+  newFrameRate,
+  watchFrameRate,
+} from "./InlineFrameControls";
 import { VideoAnalyzer } from "./VideoAnalyzer";
 
 interface MediaVideoPlayerProps {
@@ -63,6 +69,7 @@ export function MediaVideoPlayer({
     null,
   );
   const inlineVideo = useRef<HTMLVideoElement | null>(null);
+  const frameRate = useRef(newFrameRate());
   const src = playbackSource?.src ?? latestSrc;
   const sourceRevision = playbackSource === null ? revision : playbackSource.revision;
   const failed = src !== null ? failedSrc === src : sourceFailed;
@@ -83,6 +90,7 @@ export function MediaVideoPlayer({
   // Retry and failure remount the element, so its listeners live and die with it.
   const attachVideo = (video: HTMLVideoElement) => {
     inlineVideo.current = video;
+    const stopWatchingRate = watchFrameRate(video, frameRate.current);
     const pauseWhenHidden = () => {
       // Native fullscreen can hide the inline page while this video is still visible.
       const fullscreen =
@@ -94,6 +102,7 @@ export function MediaVideoPlayer({
     document.addEventListener("fullscreenchange", pauseWhenHidden);
     video.addEventListener("webkitendfullscreen", pauseWhenHidden);
     return () => {
+      stopWatchingRate?.();
       document.removeEventListener("visibilitychange", pauseWhenHidden);
       document.removeEventListener("fullscreenchange", pauseWhenHidden);
       video.removeEventListener("webkitendfullscreen", pauseWhenHidden);
@@ -214,6 +223,9 @@ export function MediaVideoPlayer({
             event.preventDefault();
             openAnalyzer();
           }}
+          onKeyDown={(event) => {
+            if (canAnalyze) handleInlineFrameKey(event, frameRate.current.current);
+          }}
           onEnded={() => setPlaying(false)}
           onError={() => {
             setPlaying(false);
@@ -230,17 +242,11 @@ export function MediaVideoPlayer({
         />
       )}
       {canAnalyze ? (
-        <span className="absolute top-2 right-2 opacity-80 transition-opacity group-hover/video:opacity-100 focus-within:opacity-100">
-          <Button
-            size="icon-xs"
-            variant="media-close"
-            aria-label={gt`Open in video analyzer`}
-            title={gt`Open in video analyzer (frame by frame, fills the window)`}
-            onClick={openAnalyzer}
-          >
-            <Maximize2Icon />
-          </Button>
-        </span>
+        <InlineFrameControls
+          video={() => inlineVideo.current}
+          fps={() => frameRate.current.current}
+          onAnalyze={openAnalyzer}
+        />
       ) : null}
       {analyzer !== null && src !== null ? (
         <VideoAnalyzer
