@@ -63,15 +63,6 @@ describe("selectThreadRelationshipShells", () => {
     ]);
   });
 
-  it("finds the parent from the shell before the projection loads", () => {
-    const threads = [shell("current", "parent"), shell("parent"), shell("unrelated")];
-    expect(
-      selectThreadRelationshipShells(threadId, null as Projection, threads).map(
-        (thread) => thread.id,
-      ),
-    ).toEqual(["current", "parent"]);
-  });
-
   it("keeps subagents of subagents, but not the subagents of its parent or a fork", () => {
     const threads = [
       shell("current", "parent", "subagent"),

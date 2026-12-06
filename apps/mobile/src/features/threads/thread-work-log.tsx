@@ -83,8 +83,8 @@ import {
   type ThreadFeedActivityTrail,
   type ThreadFeedTrailStep,
   workEntryRowLabel,
-} from "../../lib/threadActivity";
-import { formatDuration } from "@t3tools/shared/orchestrationTiming";
+} from "@t3tools/client-runtime/work-log/thread-feed";
+import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import {
   isJsonToolText,
   threadReadTarget,
@@ -137,6 +137,7 @@ import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { startShimmerSteps } from "./work-shimmer-steps";
+import { useMcpServerIcon } from "./McpServerIconsContext";
 
 const SHIMMER_WIDTH = 72;
 const SHIMMER_ICON_AND_GAP_WIDTH = 30;
@@ -966,6 +967,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const { row, expanded } = props;
   const gt = useGT();
   const messages = useMessages();
+  const serverIcon = useMcpServerIcon(row.workEntry.toolSource?.key);
   const openLinkedThread = useOpenLinkedThread();
   const navigation = useNavigation();
   const readTarget = threadReadTarget(row.projectedItem.item, props.environmentId);
@@ -1228,7 +1230,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const iconIsDestructive =
     !isSystemNotice && !isUsageLimit && (row.icon === "alert" || row.icon === "warning");
   const failed = row.status === "failure";
-  const toolIcon = row.workEntry.toolIcon ?? row.workEntry.toolSource?.icon;
+  const toolIcon = row.workEntry.toolIcon ?? row.workEntry.toolSource?.icon ?? serverIcon;
   const icon = reasoning ? "brain" : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
 
   return (
@@ -1592,6 +1594,8 @@ export function ThreadWorkGroupToggle(props: {
   readonly themeAppearance: "light" | "dark";
   readonly toolSurface?: import("@t3tools/contracts").ToolActivitySurface;
   readonly toolIcon?: ToolActivityIcon;
+  /** The group's tool source, for an icon T3 found that the provider didn't send. */
+  readonly toolSourceKey?: string | undefined;
   readonly hasFailure: boolean;
   readonly shimmer: boolean;
   readonly thought?: string | undefined;
@@ -1599,6 +1603,8 @@ export function ThreadWorkGroupToggle(props: {
   readonly onToggle: () => void;
 }) {
   const gt = useGT();
+  const serverIcon = useMcpServerIcon(props.toolSourceKey);
+  const toolIcon = props.toolIcon ?? serverIcon;
   const statusLabel = props.hasFailure
     ? gt`${{ preview: props.summary }}, tool call failed`
     : props.summary;
@@ -1667,14 +1673,14 @@ export function ThreadWorkGroupToggle(props: {
                 label={props.summary}
                 showIcon
                 themeAppearance={props.themeAppearance}
-                toolIcon={props.toolIcon}
+                toolIcon={toolIcon}
               />
             ) : (
               <>
                 <WorkLogIconSlot>
                   <ToolActivityIconView
                     environmentId={props.environmentId}
-                    icon={props.toolIcon}
+                    icon={toolIcon}
                     fallback={icon}
                     fallbackColor={props.iconSubtleColor}
                     themeAppearance={props.themeAppearance}
@@ -1745,6 +1751,9 @@ function ActivityTrailLine(props: {
   readonly onOpen: () => void;
 }) {
   const { step } = props;
+  const serverIcon = useMcpServerIcon(
+    step.kind === "tool" ? step.activity.workEntry.toolSource?.key : undefined,
+  );
   if (step.kind === "thought" && step.live) {
     const text = step.text
       .replace(/\s+/g, " ")
@@ -1797,7 +1806,7 @@ function ActivityTrailLine(props: {
   const { activity } = step;
   const failed = activity.status === "failure";
   const label = workEntryRowLabel(activity.workEntry);
-  const toolIcon = activity.workEntry.toolIcon ?? activity.workEntry.toolSource?.icon;
+  const toolIcon = activity.workEntry.toolIcon ?? activity.workEntry.toolSource?.icon ?? serverIcon;
   const icon =
     resolveWorkEntryToolPresentation(activity.workEntry)?.icon ?? workRowSymbolName(activity.icon);
   return (

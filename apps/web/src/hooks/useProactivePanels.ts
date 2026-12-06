@@ -7,6 +7,7 @@ import {
   selectThreadRightPanelState,
   pullRequestSurface,
   useRightPanelStore,
+  withPullRequestUrlHost,
 } from "../rightPanelStore";
 import type { TurnDiffSummary } from "../types";
 import {
@@ -104,7 +105,7 @@ export function useProactivePanels(input: {
     if (followSelectedPullRequest && linkedThreadPullRequest !== null) {
       panels.openProactive(
         threadRef,
-        pullRequestSurface(linkedThreadPullRequest),
+        pullRequestSurface(withPullRequestUrlHost(linkedThreadPullRequest)),
         userActionRevision,
         true,
       );
@@ -141,7 +142,7 @@ export function useProactivePanels(input: {
       ) {
         panels.openProactive(
           threadRef,
-          pullRequestSurface(linkedThreadPullRequest),
+          pullRequestSurface(withPullRequestUrlHost(linkedThreadPullRequest)),
           userActionRevision,
         );
       }
