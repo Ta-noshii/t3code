@@ -22888,5 +22888,16 @@
   "fdacfa462e6fa207": "Stäng av ljud",
   "51e54e3ffcc224aa": "Stäng av eller slå på ljud (M)",
   "f396dd3c4f0fd2be": "Volym",
-  "67b8e64b7ef54235": "Stäng av eller slå på ljud"
+  "67b8e64b7ef54235": "Stäng av eller slå på ljud",
+  "283d13c03fb64785": [["label"], ", bildruta ", ["frame"], " vid ", ["time"], ": ", ["note"]],
+  "ff67cf8e59c97cd5": [["label"], ", bildruta ", ["frame"], " vid ", ["time"]],
+  "916d5b99d3ad706f": ["Bildruta ", ["frame"], " vid ", ["time"]],
+  "9489180ac4f8f014": "Lägg till en anteckning om den här bildrutan i ditt svar (N)",
+  "091bb42c8e0150ef": "Tillagt i ditt svar",
+  "3bbd5fe89aad646f": "Tillagt i ditt svar utan bilden",
+  "5d6809fd1103f3e5": "Kunde inte lägga till i svarsrutan",
+  "7a376af1e6a5bc13": "Lägg till en anteckning om den här bildrutan i ditt svar",
+  "fde16a3b49018d9d": "Vad ser du i den här bildrutan?",
+  "ce8d3fba06b46abb": "Bifoga bildrutan",
+  "ed9d6853c820a085": "Lägg till i svaret"
 }

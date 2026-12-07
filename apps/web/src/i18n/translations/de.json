@@ -23090,5 +23090,16 @@
   "fdacfa462e6fa207": "Stumm",
   "51e54e3ffcc224aa": "Stumm schalten oder Ton an (M)",
   "f396dd3c4f0fd2be": "Lautstärke",
-  "67b8e64b7ef54235": "Stumm schalten oder Ton an"
+  "67b8e64b7ef54235": "Stumm schalten oder Ton an",
+  "283d13c03fb64785": [["label"], ", Bild ", ["frame"], " bei ", ["time"], ": ", ["note"]],
+  "ff67cf8e59c97cd5": [["label"], ", Bild ", ["frame"], " bei ", ["time"]],
+  "916d5b99d3ad706f": ["Bild ", ["frame"], " bei ", ["time"]],
+  "9489180ac4f8f014": "Notiz zu diesem Bild zur Antwort hinzufügen (N)",
+  "091bb42c8e0150ef": "Zur Antwort hinzugefügt",
+  "3bbd5fe89aad646f": "Ohne Bild zur Antwort hinzugefügt",
+  "5d6809fd1103f3e5": "Konnte nicht zum Antwortfeld hinzugefügt werden",
+  "7a376af1e6a5bc13": "Notiz zu diesem Bild zur Antwort hinzufügen",
+  "fde16a3b49018d9d": "Was siehst du in diesem Bild?",
+  "ce8d3fba06b46abb": "Bild anhängen",
+  "ed9d6853c820a085": "Zur Antwort hinzufügen"
 }
