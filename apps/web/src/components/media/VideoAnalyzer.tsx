@@ -6,6 +6,7 @@ import {
   Grid3x3Icon,
   ImageDownIcon,
   KeyboardIcon,
+  MessageSquarePlusIcon,
   PauseIcon,
   PlayIcon,
   RepeatIcon,
@@ -17,6 +18,8 @@ import {
 } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
+import { useComposerHandleContext } from "../../composerHandleContext";
+import { useThreadRouteRef } from "../../hooks/useThreadRouteTarget";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import {
@@ -90,6 +93,10 @@ export function VideoAnalyzer({
   const [sharp, setSharp] = useState(false);
   const [captureFailed, setCaptureFailed] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteStatus, setNoteStatus] = useState<"added" | "text-only" | "failed" | null>(null);
+  const composer = useComposerHandleContext();
+  const threadRef = useThreadRouteRef();
   const fps = chosenFps ?? detectedFps ?? DEFAULT_FPS;
   const frame = analyzerFrameIndex(time, fps);
   const totalFrames = duration > 0 ? analyzerFrameIndex(duration, fps) : 0;
@@ -233,34 +240,79 @@ export function VideoAnalyzer({
     );
   };
 
-  const saveFrame = () => {
+  // Resolves null when the video can't be drawn, e.g. another origin taints the canvas.
+  const captureFrame = (): Promise<Blob | null> => {
     const video = videoRef.current;
-    if (!video || video.videoWidth === 0) return;
+    if (!video || video.videoWidth === 0) return Promise.resolve(null);
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     canvas.getContext("2d")?.drawImage(video, 0, 0);
+    return new Promise((resolve) => {
+      try {
+        canvas.toBlob(resolve, "image/png");
+      } catch {
+        resolve(null);
+      }
+    });
+  };
+
+  const frameFileName = () => {
     const baseName = (label.split(/[\\/]/).pop() ?? "").replace(/\.[^.]+$/, "") || "video";
-    try {
-      canvas.toBlob((blob) => {
-        if (!blob) return setCaptureFailed(true);
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        link.download = `${baseName}-frame${frame}.png`;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
-        setCaptureFailed(false);
-      }, "image/png");
-    } catch {
-      // A video from another origin taints the canvas.
-      setCaptureFailed(true);
+    return `${baseName}-frame${frame}.png`;
+  };
+
+  const saveFrame = () => {
+    void captureFrame().then((blob) => {
+      setCaptureFailed(blob === null);
+      if (!blob) return;
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = frameFileName();
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    });
+  };
+
+  const openNote = () => {
+    videoRef.current?.pause();
+    setNoteStatus(null);
+    setNoteOpen(true);
+  };
+
+  const addNote = async (note: string, attachFrame: boolean) => {
+    const handle = composer?.current;
+    if (!handle || !threadRef) return setNoteStatus("failed");
+    const noteFrame = frame;
+    const noteTime = formatAnalyzerTime(videoRef.current?.currentTime ?? time);
+    const name = frameFileName();
+    setNoteOpen(false);
+    popupRef.current?.focus();
+    let attached = false;
+    if (attachFrame) {
+      const blob = await captureFrame();
+      if (blob) {
+        const file = new File([blob], name, { type: "image/png" });
+        attached = (await handle.attachFilesToThread(threadRef, [file], { focus: false })) === true;
+      }
     }
+    const text = note.trim()
+      ? gt`${{ label }}, frame ${{ frame: noteFrame }} at ${{ time: noteTime }}: ${{ note: note.trim() }}`
+      : gt`${{ label }}, frame ${{ frame: noteFrame }} at ${{ time: noteTime }}`;
+    const inserted = handle.insertTextAtEnd(text, { ensureLeadingBoundary: true, focus: false });
+    popupRef.current?.focus();
+    setNoteStatus(!inserted ? "failed" : attachFrame && !attached ? "text-only" : "added");
+    setTimeout(() => setNoteStatus(null), 4000);
   };
 
   const close = () => onClose(videoRef.current?.currentTime ?? time);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement)
+    if (
+      event.target instanceof HTMLSelectElement ||
+      event.target instanceof HTMLInputElement ||
+      event.target instanceof HTMLTextAreaElement
+    )
       return;
     // Ctrl, Alt and Meta combinations belong to the browser and the OS (Ctrl+S, Ctrl+A, ...).
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -332,6 +384,10 @@ export function VideoAnalyzer({
         case "M":
           toggleMute();
           return true;
+        case "n":
+        case "N":
+          if (composer?.current && threadRef) openNote();
+          return true;
         case "?":
           setShortcutsOpen((current) => !current);
           return true;
@@ -375,6 +431,12 @@ export function VideoAnalyzer({
       onOpenChange={(open, eventDetails) => {
         if (open) return;
         // The dialog owns Escape, so the shortcuts overlay closes here before the analyzer does.
+        if (noteOpen && eventDetails.reason === "escape-key") {
+          eventDetails.cancel();
+          setNoteOpen(false);
+          popupRef.current?.focus();
+          return;
+        }
         if (shortcutsOpen && eventDetails.reason === "escape-key") {
           eventDetails.cancel();
           setShortcutsOpen(false);
@@ -470,6 +532,16 @@ export function VideoAnalyzer({
               }}
             />
           </div>
+          {noteOpen ? (
+            <AnalyzerNote
+              heading={gt`Frame ${{ frame }} at ${{ time: formatAnalyzerTime(time) }}`}
+              onSubmit={(note, attachFrame) => void addNote(note, attachFrame)}
+              onCancel={() => {
+                setNoteOpen(false);
+                popupRef.current?.focus();
+              }}
+            />
+          ) : null}
           {shortcutsOpen ? (
             <AnalyzerShortcuts
               onDismiss={() => setShortcutsOpen(false)}
@@ -666,6 +738,27 @@ export function VideoAnalyzer({
                 >
                   <ImageDownIcon />
                 </Button>
+                {composer?.current && threadRef ? (
+                  <Button
+                    size="sm"
+                    variant="media-control"
+                    title={gt`Add a note about this frame to your reply (N)`}
+                    data-pressed={noteOpen ? "" : undefined}
+                    onClick={openNote}
+                  >
+                    <MessageSquarePlusIcon />
+                    {gt`Note`}
+                  </Button>
+                ) : null}
+                {noteStatus ? (
+                  <span role="status" className="text-white/70">
+                    {noteStatus === "added"
+                      ? gt`Added to your reply`
+                      : noteStatus === "text-only"
+                        ? gt`Added to your reply without the image`
+                        : gt`Could not add to the reply box`}
+                  </span>
+                ) : null}
               </span>
             </div>
           </div>
@@ -696,6 +789,7 @@ function AnalyzerShortcuts({
     [["P"], gt`Sharp pixels when zoomed`],
     [["S"], gt`Save frame as PNG`],
     [["M"], gt`Mute or unmute`],
+    [["N"], gt`Add a note about this frame to your reply`],
     [["?"], gt`Show or hide shortcuts`],
     [[gt`Esc`], gt`Close shortcuts, then the analyzer`],
   ];
@@ -755,5 +849,64 @@ function ShortcutRow({ keys, action }: { keys: ReadonlyArray<string>; action: st
       </dt>
       <dd className="text-white/75">{action}</dd>
     </>
+  );
+}
+
+function AnalyzerNote({
+  heading,
+  onSubmit,
+  onCancel,
+}: {
+  heading: string;
+  onSubmit: (note: string, attachFrame: boolean) => void;
+  onCancel: () => void;
+}) {
+  const gt = useGT();
+  const [note, setNote] = useState("");
+  const [attachFrame, setAttachFrame] = useState(true);
+  return (
+    <form
+      className="absolute inset-x-0 bottom-24 z-10 mx-auto flex w-[min(32rem,calc(100%-2rem))] flex-col gap-2 rounded-lg border border-white/15 bg-black/90 p-3 text-sm shadow-lg"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit(note, attachFrame);
+      }}
+    >
+      <span className="font-mono text-xs tabular-nums text-white/70">{heading}</span>
+      <textarea
+        ref={(element) => element?.focus()}
+        value={note}
+        rows={3}
+        aria-label={gt`Note`}
+        placeholder={gt`What do you see on this frame?`}
+        onChange={(event) => setNote(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            onSubmit(note, attachFrame);
+          }
+        }}
+        className="resize-none rounded border border-white/15 bg-black px-2 py-1.5 text-white outline-none placeholder:text-white/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60"
+      />
+      <span className="flex flex-wrap items-center gap-2 text-xs text-white/70">
+        <label className="flex items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={attachFrame}
+            onChange={(event) => setAttachFrame(event.currentTarget.checked)}
+            className="accent-white"
+          />
+          {gt`Attach the frame image`}
+        </label>
+        <span className="ml-auto flex gap-1">
+          <Button size="sm" variant="media-control" type="button" onClick={onCancel}>
+            {gt`Cancel`}
+          </Button>
+          <Button size="sm" variant="media-close" type="submit">
+            {gt`Add to reply`}
+          </Button>
+        </span>
+      </span>
+    </form>
   );
 }

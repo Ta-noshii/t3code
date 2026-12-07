@@ -22696,5 +22696,16 @@
   "fdacfa462e6fa207": "Mute",
   "51e54e3ffcc224aa": "Mute or unmute (M)",
   "f396dd3c4f0fd2be": "Volume",
-  "67b8e64b7ef54235": "Mute or unmute"
+  "67b8e64b7ef54235": "Mute or unmute",
+  "283d13c03fb64785": [["label"], ", frame ", ["frame"], " at ", ["time"], ": ", ["note"]],
+  "ff67cf8e59c97cd5": [["label"], ", frame ", ["frame"], " at ", ["time"]],
+  "916d5b99d3ad706f": ["Frame ", ["frame"], " at ", ["time"]],
+  "9489180ac4f8f014": "Add a note about this frame to your reply (N)",
+  "091bb42c8e0150ef": "Added to your reply",
+  "3bbd5fe89aad646f": "Added to your reply without the image",
+  "5d6809fd1103f3e5": "Could not add to the reply box",
+  "7a376af1e6a5bc13": "Add a note about this frame to your reply",
+  "fde16a3b49018d9d": "What do you see on this frame?",
+  "ce8d3fba06b46abb": "Attach the frame image",
+  "ed9d6853c820a085": "Add to reply"
 }

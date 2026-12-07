@@ -22996,5 +22996,16 @@
   "fdacfa462e6fa207": "Silenciar",
   "51e54e3ffcc224aa": "Silenciar o activar sonido (M)",
   "f396dd3c4f0fd2be": "Volumen",
-  "67b8e64b7ef54235": "Silenciar o activar sonido"
+  "67b8e64b7ef54235": "Silenciar o activar sonido",
+  "283d13c03fb64785": [["label"], ", fotograma ", ["frame"], " en ", ["time"], ": ", ["note"]],
+  "ff67cf8e59c97cd5": [["label"], ", fotograma ", ["frame"], " en ", ["time"]],
+  "916d5b99d3ad706f": ["Fotograma ", ["frame"], " en ", ["time"]],
+  "9489180ac4f8f014": "Añadir una nota sobre este fotograma a tu respuesta (N)",
+  "091bb42c8e0150ef": "Añadido a tu respuesta",
+  "3bbd5fe89aad646f": "Añadido a tu respuesta sin la imagen",
+  "5d6809fd1103f3e5": "No se pudo añadir al cuadro de respuesta",
+  "7a376af1e6a5bc13": "Añadir una nota sobre este fotograma a tu respuesta",
+  "fde16a3b49018d9d": "¿Qué ves en este fotograma?",
+  "ce8d3fba06b46abb": "Adjuntar la imagen del fotograma",
+  "ed9d6853c820a085": "Añadir a la respuesta"
 }

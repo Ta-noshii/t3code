@@ -24634,5 +24634,16 @@
   "fdacfa462e6fa207": "Wycisz",
   "51e54e3ffcc224aa": "Wycisz lub wyłącz wyciszenie (M)",
   "f396dd3c4f0fd2be": "Głośność",
-  "67b8e64b7ef54235": "Wycisz lub wyłącz wyciszenie"
+  "67b8e64b7ef54235": "Wycisz lub wyłącz wyciszenie",
+  "283d13c03fb64785": [["label"], ", klatka ", ["frame"], " w ", ["time"], ": ", ["note"]],
+  "ff67cf8e59c97cd5": [["label"], ", klatka ", ["frame"], " w ", ["time"]],
+  "916d5b99d3ad706f": ["Klatka ", ["frame"], " w ", ["time"]],
+  "9489180ac4f8f014": "Dodaj notatkę o tej klatce do odpowiedzi (N)",
+  "091bb42c8e0150ef": "Dodano do odpowiedzi",
+  "3bbd5fe89aad646f": "Dodano do odpowiedzi bez obrazu",
+  "5d6809fd1103f3e5": "Nie udało się dodać do pola odpowiedzi",
+  "7a376af1e6a5bc13": "Dodaj notatkę o tej klatce do odpowiedzi",
+  "fde16a3b49018d9d": "Co widzisz na tej klatce?",
+  "ce8d3fba06b46abb": "Dołącz obraz klatki",
+  "ed9d6853c820a085": "Dodaj do odpowiedzi"
 }
