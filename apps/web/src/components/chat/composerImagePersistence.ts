@@ -2,6 +2,7 @@ import type {
   ComposerImageAttachment,
   PersistedComposerImageAttachment,
 } from "../../composerDraftStore";
+import { draftImageRef, saveDraftImage } from "../../composerDraftImageStore";
 import { readFileAsDataUrl } from "../../lib/imageCompression";
 
 export async function serializeComposerImages(
@@ -15,7 +16,10 @@ export async function serializeComposerImages(
     images.map(async (image) => {
       try {
         const dataUrl =
-          existingPersistedById.get(image.id)?.dataUrl ?? (await readFileAsDataUrl(image.file));
+          existingPersistedById.get(image.id)?.dataUrl ??
+          ((await saveDraftImage(image.id, image.file))
+            ? draftImageRef(image.id)
+            : await readFileAsDataUrl(image.file));
         return {
           id: image.id,
           name: image.name,
