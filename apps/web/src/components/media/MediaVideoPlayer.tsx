@@ -17,6 +17,7 @@ import {
   watchFrameRate,
 } from "./InlineFrameControls";
 import { VideoAnalyzer } from "./VideoAnalyzer";
+import { useVideoAudio } from "./videoAudio";
 
 interface MediaVideoPlayerProps {
   readonly src: string | null;
@@ -56,6 +57,7 @@ export function MediaVideoPlayer({
   actionsSource,
 }: MediaVideoPlayerProps) {
   const gt = useGT();
+  const videoAudio = useVideoAudio();
   const [playbackSource, setPlaybackSource] = useState<{
     src: string;
     revision: string | null;
@@ -210,6 +212,7 @@ export function MediaVideoPlayer({
           )}
           style={style}
           onLoadedMetadata={(event) => {
+            if (!onOpen) videoAudio.apply(event.currentTarget);
             prepareVideoFirstFrame(event.currentTarget);
             if (sourceRevision !== null) setPlaybackSource({ src, revision: sourceRevision });
           }}
@@ -218,6 +221,9 @@ export function MediaVideoPlayer({
             setPlaybackSource({ src, revision: sourceRevision });
           }}
           onPause={() => setPlaying(false)}
+          onVolumeChange={(event) => {
+            if (!onOpen) videoAudio.remember(event.currentTarget);
+          }}
           onDoubleClick={(event) => {
             if (!canAnalyze) return;
             event.preventDefault();

@@ -27,6 +27,7 @@ import {
   frameRateFromInterval,
   zoomAround,
 } from "./videoAnalyzerMath";
+import { useVideoAudio } from "./videoAudio";
 
 const LIST_SCROLL_KEYS = new Set([
   " ",
@@ -78,8 +79,8 @@ export function VideoAnalyzer({
   const [duration, setDuration] = useState(0);
   const [paused, setPaused] = useState(!startPlaying);
   const [speed, setSpeed] = useState(1);
-  const [volume, setVolumeState] = useState(1);
-  const [muted, setMutedState] = useState(false);
+  const { audio, setAudio, apply: applyAudio } = useVideoAudio();
+  const { volume, muted } = audio;
   const [detectedFps, setDetectedFps] = useState<number | null>(null);
   const [chosenFps, setChosenFps] = useState<number | null>(null);
   const [loop, setLoopState] = useState<LoopRange>(NO_LOOP);
@@ -196,15 +197,17 @@ export function VideoAnalyzer({
       videoRef.current.volume = next;
       videoRef.current.muted = next === 0;
     }
-    setVolumeState(next);
-    setMutedState(next === 0);
+    setAudio({ volume: next, muted: next === 0 });
   };
 
   const toggleMute = () => {
     const next = !muted;
+    if (!next && volume === 0) {
+      setVolume(1);
+      return;
+    }
     if (videoRef.current) videoRef.current.muted = next;
-    setMutedState(next);
-    if (!next && volume === 0) setVolume(1);
+    setAudio({ volume, muted: next });
   };
 
   const changeSpeed = (direction: 1 | -1) => {
@@ -445,8 +448,7 @@ export function VideoAnalyzer({
                 const video = event.currentTarget;
                 setDuration(video.duration);
                 video.playbackRate = speed;
-                video.volume = volume;
-                video.muted = muted;
+                applyAudio(video);
                 if (startTime > 0) video.currentTime = startTime;
               }}
               onDurationChange={(event) => setDuration(event.currentTarget.duration)}
