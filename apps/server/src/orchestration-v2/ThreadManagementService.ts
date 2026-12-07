@@ -109,6 +109,7 @@ export function withCreationProvenance(
     case "thread.fork":
     case "thread.merge_back":
     case "delegated_task.request":
+    case "thread.subagent.attach":
       return { ...command, ...provenance };
     default:
       return command;
@@ -142,6 +143,8 @@ function existingThreadIdsForCommand(
     case "delegated_task.remote.complete":
     case "delegated_task.remote.stop":
       return [command.parentThreadId];
+    case "thread.subagent.attach":
+      return [command.parentThreadId, command.threadId];
     case "thread.created.record":
       return command.parentThreadId === command.targetThreadId
         ? [command.parentThreadId]
@@ -895,6 +898,18 @@ const make = Effect.gen(function* () {
             }),
           ),
         );
+      case "thread.subagent.attach":
+        return command.task === undefined
+          ? Effect.void
+          : orchestrator.getThreadRecords(command.threadId, []).pipe(
+              Effect.flatMap((projection) =>
+                assertProviderInstanceEnabled({
+                  projectId: projection.thread.projectId,
+                  commandId: command.commandId,
+                  instanceId: projection.thread.modelSelection.instanceId,
+                }),
+              ),
+            );
       case "delegated_task.request":
         return orchestrator.getThreadRecords(command.parentThreadId, []).pipe(
           Effect.flatMap((parent) =>

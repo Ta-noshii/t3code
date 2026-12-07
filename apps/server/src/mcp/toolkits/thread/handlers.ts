@@ -6,6 +6,7 @@ import {
   type RunId,
   OrchestratorMcpFailure,
   type OrchestrationV2Command,
+  subagentAttachRefusal,
   subagentDetachMode,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -24,7 +25,7 @@ import {
 import { providerOptionDescriptors, refuseAgentModePick } from "../../delegatedTaskModes.ts";
 import { firstLineTitle } from "../../firstLineTitle.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
-import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ScheduledTasks from "../../../scheduledTasks/ScheduledTaskService.ts";
@@ -166,6 +167,67 @@ const detachSubagent = Effect.fn("mcp.detachSubagent")(function* (
     .pipe(Effect.mapError(dispatchFailure));
   return { sequence: result.sequence, targetThreadId, detached: "forked" as const };
 });
+/**
+ * The reverse of detach: the caller's thread takes listed thread `threadId` as its subagent,
+ * owned by the caller's running turn, and is woken with its result like a delegate_task child.
+ */
+const attachSubagent = Effect.fn("mcp.attachSubagent")(function* (input: {
+  readonly threadId: ThreadId | undefined;
+  readonly task: string | undefined;
+}) {
+  const refuse = (message: string) =>
+    Effect.fail(new OrchestratorMcpFailure({ code: "invalid_request", message }));
+  const childId = yield* required(input.threadId, "threadId");
+  const { scope, threads, projection: child } = yield* readThread(childId);
+  if (scope.thread === undefined) {
+    return yield* refuse("Attach from inside a thread: the calling thread becomes the parent.");
+  }
+  const { projection: parent } = yield* readThread(scope.thread.threadId, ["runs"], {
+    runStatuses: ["preparing", "starting", "running", "waiting"],
+  });
+  const refusal = subagentAttachRefusal(child.thread, parent.thread);
+  if (refusal !== null) return yield* refuse(refusal);
+  // Checked again under the locks; refusing here keeps the parent-then-child lock order safe.
+  const seen = new Set<ThreadId>();
+  let ancestor = parent.thread.lineage.parentThreadId;
+  while (ancestor !== null && !seen.has(ancestor)) {
+    if (ancestor === childId) {
+      return yield* refuse(`Thread ${childId} is an ancestor of this thread.`);
+    }
+    seen.add(ancestor);
+    const shell = yield* threads.getThreadShell(ancestor).pipe(Effect.mapError(unavailable));
+    ancestor = shell?.lineage.parentThreadId ?? null;
+  }
+  const parentRun = ThreadManagement.latestActiveRun(parent);
+  if (
+    parentRun === undefined ||
+    parentRun.rootNodeId === null ||
+    parentRun.providerInstanceId !== scope.thread.providerInstanceId
+  ) {
+    return yield* new OrchestratorMcpFailure({
+      code: "parent_not_active",
+      message: "Attaching a subagent needs an active run owned by this MCP provider session.",
+    });
+  }
+  const commandId = yield* newCommandId();
+  const result = yield* threads
+    .dispatch({
+      type: "thread.subagent.attach",
+      createdBy: "agent",
+      creationSource: "mcp",
+      commandId,
+      threadId: childId,
+      parentThreadId: parent.thread.id,
+      parentRunId: parentRun.id,
+      parentNodeId: parentRun.rootNodeId,
+      ...(input.task === undefined ? {} : { task: input.task }),
+      // Nothing blocks on an attach, so every result wakes the caller.
+      completionWake: "always",
+    })
+    .pipe(Effect.mapError(dispatchFailure));
+  return { sequence: result.sequence, targetThreadId: childId, attached: true as const };
+});
+
 const writesThread = <P extends { readonly threadId?: ThreadId | undefined }, A, E, R>(
   handle: (params: P) => Effect.Effect<A, E, R>,
 ) => McpToolAccess.writesThreads((params: P) => [params.threadId], handle);
@@ -243,6 +305,9 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
       (input) =>
         Effect.gen(function* () {
           if (input.action === "detach") return yield* detachSubagent(input.threadId, input.title);
+          if (input.action === "attach") {
+            return yield* attachSubagent({ threadId: input.threadId, task: input.task });
+          }
           const sourcePoint = input.sourcePoint ?? { type: "latest_stable" as const };
           const { threads, projection } = yield* readThread(input.threadId);
           const commandId = yield* newCommandId();

@@ -170,20 +170,23 @@ const ThreadConfigureTool = Tool.make("t3_thread_configure", {
 const ThreadTransferTool = Tool.make("t3_thread_transfer", {
   ...commandTool,
   description:
-    "Move context between threads. Omit `threadId` for this thread. fork: copy it from `sourcePoint` (default latest stable run) into a new thread with the same setup; no turn runs yet. merge_back: merge it from `sourcePoint` into a related `targetThreadId` in the same project. detach: make subagent `threadId` a standalone thread (`moved`, or `forked` for a provider's own subagent). status: its context transfers.",
+    "Move context between threads. Omit `threadId` for this thread. fork: copy it from `sourcePoint` (default latest stable run) into a new thread with the same setup; no turn runs yet. merge_back: merge it from `sourcePoint` into a related `targetThreadId` in the same project. detach: make subagent `threadId` a standalone thread (`moved`, or `forked` for a provider's own subagent). attach: make standalone `threadId` in this project a subagent of this thread; its running turn, or `task` sent to it (required when idle), wakes you with the result like delegate_task, and detach undoes it. status: its context transfers.",
   parameters: Schema.Struct({
-    action: Schema.Literals(["fork", "merge_back", "detach", "status"]),
+    action: Schema.Literals(["fork", "merge_back", "detach", "attach", "status"]),
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),
     sourcePoint: Schema.optional(OrchestrationV2ThreadForkSourcePoint),
     targetThreadId: Schema.optional(ThreadId),
     title: Schema.optional(TrimmedNonEmptyString),
+    /** attach: the message sent to the thread as its task. */
+    task: Schema.optional(TrimmedNonEmptyString),
   }),
   success: Schema.Union([
     Schema.Struct({
       sequence: NonNegativeInt,
       targetThreadId: ThreadId,
       detached: Schema.optional(Schema.Literals(["moved", "forked"])),
+      attached: Schema.optional(Schema.Literal(true)),
     }),
     Schema.Struct({
       transfers: Schema.Array(

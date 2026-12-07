@@ -18,6 +18,7 @@ import {
   ThreadId,
   TurnItemId,
   type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -1110,6 +1111,114 @@ it.effect("only the caller that prepared a pending upload can discard it", () =>
     ),
   ),
 );
+
+it.effect("attach makes a standalone thread this thread's subagent and refuses the rest", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const runId = RunId.make("run:attach-parent");
+  const rootNodeId = NodeId.make("node:attach-parent");
+  const shells: Record<string, OrchestrationV2ThreadShell> = {
+    "attached-child": McpToolAccessTestkit.liveThreadShell(ThreadId.make("attached-child")),
+    "existing-subagent": {
+      ...McpToolAccessTestkit.liveThreadShell(ThreadId.make("existing-subagent")),
+      creationSource: "mcp",
+      lineage: {
+        rootThreadId: threadId,
+        parentThreadId: threadId,
+        relationshipToParent: "subagent",
+      },
+    },
+    "nested-caller": {
+      ...McpToolAccessTestkit.liveThreadShell(ThreadId.make("nested-caller")),
+      lineage: {
+        rootThreadId: ThreadId.make("grandparent"),
+        parentThreadId: ThreadId.make("grandparent"),
+        relationshipToParent: "fork",
+      },
+    },
+  };
+  const shellFor = (id: ThreadId) => shells[id] ?? McpToolAccessTestkit.liveThreadShell(id);
+  const projectionFor = (id: ThreadId): OrchestrationV2ThreadProjection => {
+    const projection = McpToolAccessTestkit.idleThreadProjection(shellFor(id));
+    if (id !== threadId && id !== "nested-caller") return projection;
+    const run = {
+      id: runId,
+      ordinal: 1,
+      status: "running",
+      rootNodeId,
+      providerInstanceId: ProviderInstanceId.make("codex"),
+    } as unknown as OrchestrationV2ThreadProjection["runs"][number];
+    return { ...projection, runs: [run] };
+  };
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const attach = (args: Record<string, unknown>, invocation = scope) =>
+      server
+        .callTool({ name: "t3_thread_transfer", arguments: { action: "attach", ...args } })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+
+    const attached = yield* attach({ threadId: "attached-child", task: "Summarize the logs" });
+    expect(attached.isError).toBe(false);
+    expect(attached.structuredContent).toMatchObject({
+      targetThreadId: "attached-child",
+      attached: true,
+    });
+    expect(dispatched[0]).toMatchObject({
+      type: "thread.subagent.attach",
+      threadId: "attached-child",
+      parentThreadId: threadId,
+      parentRunId: runId,
+      parentNodeId: rootNodeId,
+      task: "Summarize the logs",
+      completionWake: "always",
+      createdBy: "agent",
+      creationSource: "mcp",
+    });
+
+    expect(declaredFailure(yield* attach({ threadId: "existing-subagent" }))).toMatchObject({
+      code: "invalid_request",
+      message: expect.stringContaining("already inside"),
+    });
+    expect(declaredFailure(yield* attach({ threadId: threadId }))).toMatchObject({
+      message: "A thread cannot become its own subagent.",
+    });
+    expect(declaredFailure(yield* attach({}))).toMatchObject({ code: "invalid_request" });
+    const fromNested = {
+      ...scope,
+      thread: { ...scope.thread!, threadId: ThreadId.make("nested-caller") },
+    };
+    expect(declaredFailure(yield* attach({ threadId: "grandparent" }, fromNested))).toMatchObject({
+      message: expect.stringContaining("ancestor"),
+    });
+    const fromIdle = {
+      ...scope,
+      thread: { ...scope.thread!, threadId: ThreadId.make("idle-caller") },
+    };
+    expect(declaredFailure(yield* attach({ threadId: "attached-child" }, fromIdle))).toMatchObject({
+      code: "parent_not_active",
+    });
+    expect(dispatched).toHaveLength(1);
+  }).pipe(
+    Effect.provide(
+      layerThreadToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provide(NodeCrypto.layer),
+        Layer.provide(
+          Layer.mock(ThreadManagement.ThreadManagementService)({
+            getThreadShell: (id) => Effect.succeed(shellFor(id)),
+            getProjectThreadRecords: ({ threadId: id }) => Effect.succeed(projectionFor(id)),
+            dispatch: (command) => {
+              dispatched.push(command);
+              return Effect.succeed({ sequence: dispatched.length, storedEvents: [] });
+            },
+          }),
+        ),
+      ),
+    ),
+  );
+});
 
 it.effect("detach moves a delegated child, forks a provider's own, and refuses the rest", () => {
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
