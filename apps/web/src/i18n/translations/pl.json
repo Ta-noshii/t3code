@@ -24675,5 +24675,14 @@
   "7a376af1e6a5bc13": "Dodaj notatkę o tej klatce do odpowiedzi",
   "fde16a3b49018d9d": "Co widzisz na tej klatce?",
   "ce8d3fba06b46abb": "Dołącz obraz klatki",
-  "ed9d6853c820a085": "Dodaj do odpowiedzi"
+  "ed9d6853c820a085": "Dodaj do odpowiedzi",
+  "382c115b890b75c5": [
+    "Kolor pióra ",
+    [
+      "number"
+    ]
+  ],
+  "1c6b48e66765c4dc": "Rysuj na klatce, aby ją oznaczyć",
+  "b7e49112427dc818": "Cofnij ostatnią linię",
+  "4a87f66c50ac6153": "Wyczyść rysunek"
 }

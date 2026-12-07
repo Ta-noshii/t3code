@@ -23057,5 +23057,14 @@
   "7a376af1e6a5bc13": "Adicionar uma nota sobre este quadro à sua resposta",
   "fde16a3b49018d9d": "O que você vê neste quadro?",
   "ce8d3fba06b46abb": "Anexar a imagem do quadro",
-  "ed9d6853c820a085": "Adicionar à resposta"
+  "ed9d6853c820a085": "Adicionar à resposta",
+  "382c115b890b75c5": [
+    "Cor da caneta ",
+    [
+      "number"
+    ]
+  ],
+  "1c6b48e66765c4dc": "Desenhe no quadro para marcá-lo",
+  "b7e49112427dc818": "Desfazer última linha",
+  "4a87f66c50ac6153": "Limpar desenho"
 }

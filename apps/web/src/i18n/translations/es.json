@@ -23037,5 +23037,14 @@
   "7a376af1e6a5bc13": "Añadir una nota sobre este fotograma a tu respuesta",
   "fde16a3b49018d9d": "¿Qué ves en este fotograma?",
   "ce8d3fba06b46abb": "Adjuntar la imagen del fotograma",
-  "ed9d6853c820a085": "Añadir a la respuesta"
+  "ed9d6853c820a085": "Añadir a la respuesta",
+  "382c115b890b75c5": [
+    "Color del lápiz ",
+    [
+      "number"
+    ]
+  ],
+  "1c6b48e66765c4dc": "Dibuja sobre el fotograma para marcarlo",
+  "b7e49112427dc818": "Deshacer última línea",
+  "4a87f66c50ac6153": "Borrar dibujo"
 }

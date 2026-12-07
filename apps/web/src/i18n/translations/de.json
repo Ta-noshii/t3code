@@ -23101,5 +23101,14 @@
   "7a376af1e6a5bc13": "Notiz zu diesem Bild zur Antwort hinzufügen",
   "fde16a3b49018d9d": "Was siehst du in diesem Bild?",
   "ce8d3fba06b46abb": "Bild anhängen",
-  "ed9d6853c820a085": "Zur Antwort hinzufügen"
+  "ed9d6853c820a085": "Zur Antwort hinzufügen",
+  "382c115b890b75c5": [
+    "Stiftfarbe ",
+    [
+      "number"
+    ]
+  ],
+  "1c6b48e66765c4dc": "Auf das Bild zeichnen, um etwas zu markieren",
+  "b7e49112427dc818": "Letzte Linie rückgängig",
+  "4a87f66c50ac6153": "Zeichnung löschen"
 }

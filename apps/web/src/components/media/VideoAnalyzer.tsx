@@ -12,6 +12,8 @@ import {
   RepeatIcon,
   StepBackIcon,
   StepForwardIcon,
+  Trash2Icon,
+  Undo2Icon,
   Volume2Icon,
   VolumeXIcon,
   XIcon,
@@ -30,6 +32,7 @@ import {
   frameRateFromInterval,
   zoomAround,
 } from "./videoAnalyzerMath";
+import { SKETCH_COLORS, SketchCanvas, paintStrokes, type SketchStroke } from "./FrameSketch";
 import { useVideoAudio } from "./videoAudio";
 
 const LIST_SCROLL_KEYS = new Set([
@@ -92,9 +95,15 @@ export function VideoAnalyzer({
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
   const [sharp, setSharp] = useState(false);
   const [captureFailed, setCaptureFailed] = useState(false);
+  // The server's media URLs allow any origin, so a CORS load keeps the canvas readable for
+  // frame capture. A source without CORS headers fails that load and retries plain.
+  const [corsLoad, setCorsLoad] = useState(() => /^https?:/i.test(src));
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteStatus, setNoteStatus] = useState<"added" | "text-only" | "failed" | null>(null);
+  const [strokes, setStrokes] = useState<readonly SketchStroke[]>([]);
+  const [penColor, setPenColor] = useState<string>(SKETCH_COLORS[0]);
+  const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
   const composer = useComposerHandleContext();
   const threadRef = useThreadRouteRef();
   const fps = chosenFps ?? detectedFps ?? DEFAULT_FPS;
@@ -247,7 +256,10 @@ export function VideoAnalyzer({
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
-    canvas.getContext("2d")?.drawImage(video, 0, 0);
+    const context = canvas.getContext("2d");
+    context?.drawImage(video, 0, 0);
+    // Drawings belong to the open note; a plain frame save leaves them out.
+    if (context && noteOpen) paintStrokes(context, strokes);
     return new Promise((resolve) => {
       try {
         canvas.toBlob(resolve, "image/png");
@@ -277,6 +289,7 @@ export function VideoAnalyzer({
   const openNote = () => {
     videoRef.current?.pause();
     setNoteStatus(null);
+    setStrokes([]);
     setNoteOpen(true);
   };
 
@@ -301,6 +314,7 @@ export function VideoAnalyzer({
       : gt`${{ label }}, frame ${{ frame: noteFrame }} at ${{ time: noteTime }}`;
     const inserted = handle.insertTextAtEnd(text, { ensureLeadingBoundary: true, focus: false });
     popupRef.current?.focus();
+    setStrokes([]);
     setNoteStatus(!inserted ? "failed" : attachFrame && !attached ? "text-only" : "added");
     setTimeout(() => setNoteStatus(null), 4000);
   };
@@ -420,6 +434,11 @@ export function VideoAnalyzer({
     drag.current = null;
   };
 
+  const stageStyle = {
+    transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
+    imageRendering: sharp ? ("pixelated" as const) : undefined,
+  };
+
   const loopActive = loop.a !== null || loop.b !== null;
   const loopLeft = loop.a !== null && duration > 0 ? (loop.a / duration) * 100 : 0;
   const loopRight = loop.b !== null && duration > 0 ? (loop.b / duration) * 100 : 100;
@@ -495,20 +514,23 @@ export function VideoAnalyzer({
             onDoubleClick={() => setView({ zoom: 1, x: 0, y: 0 })}
           >
             <video
+              key={corsLoad ? "cors" : "plain"}
               ref={attachVideo}
               src={src}
+              crossOrigin={corsLoad ? "anonymous" : undefined}
+              onError={() => {
+                if (corsLoad) setCorsLoad(false);
+              }}
               aria-label={label}
               autoPlay={startPlaying}
               playsInline
               preload="auto"
               className="absolute inset-0 size-full object-contain"
-              style={{
-                transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
-                imageRendering: sharp ? "pixelated" : undefined,
-              }}
+              style={stageStyle}
               onLoadedMetadata={(event) => {
                 const video = event.currentTarget;
                 setDuration(video.duration);
+                setVideoSize({ width: video.videoWidth, height: video.videoHeight });
                 video.playbackRate = speed;
                 applyAudio(video);
                 if (startTime > 0) video.currentTime = startTime;
@@ -531,11 +553,28 @@ export function VideoAnalyzer({
                 } else setPaused(true);
               }}
             />
+            {noteOpen && videoSize && videoSize.width > 0 ? (
+              <SketchCanvas
+                width={videoSize.width}
+                height={videoSize.height}
+                color={penColor}
+                strokes={strokes}
+                style={stageStyle}
+                onStroke={(stroke) => setStrokes((current) => [...current, stroke])}
+              />
+            ) : null}
           </div>
           {noteOpen ? (
             <AnalyzerNote
               heading={gt`Frame ${{ frame }} at ${{ time: formatAnalyzerTime(time) }}`}
               onSubmit={(note, attachFrame) => void addNote(note, attachFrame)}
+              pen={{
+                color: penColor,
+                setColor: setPenColor,
+                hasStrokes: strokes.length > 0,
+                undo: () => setStrokes((current) => current.slice(0, -1)),
+                clear: () => setStrokes([]),
+              }}
               onCancel={() => {
                 setNoteOpen(false);
                 popupRef.current?.focus();
@@ -854,10 +893,18 @@ function ShortcutRow({ keys, action }: { keys: ReadonlyArray<string>; action: st
 
 function AnalyzerNote({
   heading,
+  pen,
   onSubmit,
   onCancel,
 }: {
   heading: string;
+  pen: {
+    color: string;
+    setColor: (color: string) => void;
+    hasStrokes: boolean;
+    undo: () => void;
+    clear: () => void;
+  };
   onSubmit: (note: string, attachFrame: boolean) => void;
   onCancel: () => void;
 }) {
@@ -866,13 +913,52 @@ function AnalyzerNote({
   const [attachFrame, setAttachFrame] = useState(true);
   return (
     <form
-      className="absolute inset-x-0 bottom-24 z-10 mx-auto flex w-[min(32rem,calc(100%-2rem))] flex-col gap-2 rounded-lg border border-white/15 bg-black/90 p-3 text-sm shadow-lg"
+      className="absolute right-3 bottom-24 z-10 flex w-[min(24rem,calc(100%-1.5rem))] flex-col gap-2 rounded-lg border border-white/15 bg-black/90 p-3 text-sm shadow-lg"
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit(note, attachFrame);
       }}
     >
       <span className="font-mono text-xs tabular-nums text-white/70">{heading}</span>
+      <span className="flex items-center gap-1.5 text-xs text-white/70">
+        {SKETCH_COLORS.map((color, index) => (
+          <button
+            key={color}
+            type="button"
+            aria-label={gt`Pen color ${{ number: index + 1 }}`}
+            aria-pressed={pen.color === color}
+            onClick={() => pen.setColor(color)}
+            className={cn(
+              "size-5 rounded-full border-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60",
+              pen.color === color ? "border-white" : "border-transparent",
+            )}
+            style={{ backgroundColor: color }}
+          />
+        ))}
+        <span className="min-w-0 flex-1 truncate">{gt`Draw on the frame to mark it`}</span>
+        <Button
+          size="icon-xs"
+          variant="media-control"
+          type="button"
+          disabled={!pen.hasStrokes}
+          aria-label={gt`Undo last line`}
+          title={gt`Undo last line`}
+          onClick={pen.undo}
+        >
+          <Undo2Icon />
+        </Button>
+        <Button
+          size="icon-xs"
+          variant="media-control"
+          type="button"
+          disabled={!pen.hasStrokes}
+          aria-label={gt`Clear drawing`}
+          title={gt`Clear drawing`}
+          onClick={pen.clear}
+        >
+          <Trash2Icon />
+        </Button>
+      </span>
       <textarea
         ref={(element) => element?.focus()}
         value={note}
