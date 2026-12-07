@@ -20,9 +20,11 @@ import {
 } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
+import { useComposerDraftStore } from "../../composerDraftStore";
 import { useComposerHandleContext } from "../../composerHandleContext";
 import { useThreadRouteRef } from "../../hooks/useThreadRouteTarget";
-import { cn } from "../../lib/utils";
+import { cn, randomUUID } from "../../lib/utils";
+import { readComposerImageBytes } from "../chat/composerAttachmentFiles";
 import { Button } from "../ui/button";
 import {
   analyzerFrameIndex,
@@ -32,7 +34,13 @@ import {
   frameRateFromInterval,
   zoomAround,
 } from "./videoAnalyzerMath";
-import { SKETCH_COLORS, SketchCanvas, paintStrokes, type SketchStroke } from "./FrameSketch";
+import {
+  SKETCH_COLORS,
+  SketchCanvas,
+  paintStrokes,
+  strokeBounds,
+  type SketchStroke,
+} from "./FrameSketch";
 import { useVideoAudio } from "./videoAudio";
 
 const LIST_SCROLL_KEYS = new Set([
@@ -107,6 +115,8 @@ export function VideoAnalyzer({
   const [penColor, setPenColor] = useState<string>(SKETCH_COLORS[0]);
   const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
   const composer = useComposerHandleContext();
+  const addPreviewAnnotation = useComposerDraftStore((store) => store.addPreviewAnnotation);
+  const addImage = useComposerDraftStore((store) => store.addImage);
   const threadRef = useThreadRouteRef();
   const fps = chosenFps ?? detectedFps ?? DEFAULT_FPS;
   const frame = analyzerFrameIndex(time, fps);
@@ -296,29 +306,55 @@ export function VideoAnalyzer({
     setNoteOpen(true);
   };
 
+  // A note joins the reply as the same inline chip a Browser panel annotation makes, with the
+  // frame (and any drawing) as its screenshot.
   const addNote = async (note: string, attachFrame: boolean) => {
-    const handle = composer?.current;
-    if (!handle || !threadRef) return setNoteStatus("failed");
+    if (!composer?.current || !threadRef) return setNoteStatus("failed");
     const noteFrame = frame;
     const noteTime = formatAnalyzerTime(videoRef.current?.currentTime ?? time);
-    const name = frameFileName();
+    const drawn = strokes;
     setNoteOpen(false);
     popupRef.current?.focus();
-    let attached = false;
-    if (attachFrame) {
-      const blob = await captureFrame();
-      if (blob) {
-        const file = new File([blob], name, { type: "image/png" });
-        attached = (await handle.attachFilesToThread(threadRef, [file], { focus: false })) === true;
-      }
+    const id = randomUUID();
+    const blob = attachFrame ? await captureFrame() : null;
+    const size = videoSize ?? { width: 0, height: 0 };
+    addPreviewAnnotation(threadRef, {
+      id,
+      pageUrl: label,
+      pageTitle: gt`${{ label }}, frame ${{ frame: noteFrame }} at ${{ time: noteTime }}`,
+      comment: note.trim(),
+      elements: [],
+      regions: [],
+      strokes: drawn.map((stroke, index) => ({
+        id: `${id}-stroke-${index}`,
+        color: stroke.color,
+        width: stroke.width,
+        // Only the count reaches the prompt; the lines themselves are in the screenshot.
+        points: [],
+        bounds: strokeBounds(stroke),
+      })),
+      styleChanges: [],
+      screenshot: blob
+        ? { dataUrl: "", ...size, cropRect: { x: 0, y: 0, ...size } }
+        : null,
+      createdAt: new Date().toISOString(),
+    });
+    if (blob) {
+      const file = new File([blob], `preview-annotation-${id}.png`, { type: "image/png" });
+      await readComposerImageBytes(file);
+      addImage(threadRef, {
+        type: "image",
+        id,
+        name: file.name,
+        mimeType: file.type,
+        sizeBytes: file.size,
+        previewUrl: URL.createObjectURL(file),
+        file,
+      });
     }
-    const text = note.trim()
-      ? gt`${{ label }}, frame ${{ frame: noteFrame }} at ${{ time: noteTime }}: ${{ note: note.trim() }}`
-      : gt`${{ label }}, frame ${{ frame: noteFrame }} at ${{ time: noteTime }}`;
-    const inserted = handle.insertTextAtEnd(text, { ensureLeadingBoundary: true, focus: false });
     popupRef.current?.focus();
     setStrokes([]);
-    setNoteStatus(!inserted ? "failed" : attachFrame && !attached ? "text-only" : "added");
+    setNoteStatus(attachFrame && !blob ? "text-only" : "added");
     setTimeout(() => setNoteStatus(null), 4000);
   };
 
