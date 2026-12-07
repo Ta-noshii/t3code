@@ -822,6 +822,41 @@ export function subagentDetachMode(
   return thread.creationSource === "provider" ? "fork" : "move";
 }
 
+/**
+ * Why `thread` cannot become a delegated subagent of `parent`, or null when it can. Only a
+ * thread that shows in thread lists attaches, within its own project. Ancestry is checked by
+ * the orchestrator, which can walk the parent's lineage.
+ */
+export function subagentAttachRefusal(
+  thread: Pick<
+    OrchestrationV2AppThread,
+    "id" | "projectId" | "lineage" | "delegatedFrom" | "handoff" | "deletedAt"
+  >,
+  parent: Pick<OrchestrationV2AppThread, "id" | "projectId" | "lineage" | "deletedAt">,
+): string | null {
+  if (thread.deletedAt !== null) return `Thread ${thread.id} is deleted.`;
+  if (parent.deletedAt !== null) return `Thread ${parent.id} is deleted.`;
+  if (thread.id === parent.id) return "A thread cannot become its own subagent.";
+  if (!isListedThreadLineage(thread.lineage)) {
+    return `Thread ${thread.id} is already inside another thread. Detach it first.`;
+  }
+  if (thread.delegatedFrom != null) {
+    return "A task a linked environment delegated here stays with its thread there.";
+  }
+  if (thread.handoff != null && thread.handoff.state !== "failed") {
+    return thread.handoff.state === "departed"
+      ? `Thread ${thread.id} moved to another environment.`
+      : `Thread ${thread.id} is being moved to another environment.`;
+  }
+  if (thread.projectId !== parent.projectId) {
+    return `Thread ${thread.id} is in another project. A subagent works in its parent's project.`;
+  }
+  if (parent.lineage.rootThreadId === thread.id) {
+    return `Thread ${thread.id} is an ancestor of thread ${parent.id}.`;
+  }
+  return null;
+}
+
 /** Whether `thread` still works for `parentThreadId`; a detach ends that. */
 export function isSubagentOf(
   thread: Pick<OrchestrationV2AppThread, "lineage">,
@@ -4188,6 +4223,22 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     title: Schema.optional(TrimmedNonEmptyString),
+  }),
+  /**
+   * The reverse of detach: a top-level thread becomes a delegated subagent of the parent's active
+   * run, and its current or `task` turn reports back like a delegate_task child.
+   */
+  Schema.Struct({
+    type: Schema.Literal("thread.subagent.attach"),
+    ...OrchestrationV2CreationFields,
+    commandId: CommandId,
+    threadId: ThreadId,
+    parentThreadId: ThreadId,
+    parentRunId: RunId,
+    parentNodeId: NodeId,
+    /** Sent to the thread as its next message. Required while it has no active turn. */
+    task: Schema.optional(TrimmedNonEmptyString),
+    completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.merge_back"),

@@ -193,6 +193,8 @@ function commandThreadIds(command: OrchestrationV2Command): ReadonlyArray<Thread
     case "checkpoint.rollback":
     case "provider.switch":
       return [command.threadId];
+    case "thread.subagent.attach":
+      return [command.parentThreadId, command.threadId];
     case "delegated_task.request":
     case "delegated_task.wake-policy":
     case "delegated_task.completion-delivery.acknowledge":

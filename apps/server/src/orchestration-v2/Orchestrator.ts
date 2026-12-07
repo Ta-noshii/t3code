@@ -36,6 +36,7 @@ import {
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
   isSubagentOf,
+  subagentAttachRefusal,
   subagentDetachMode,
   MessageId,
   NodeId,
@@ -778,6 +779,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "provider.switch":
       return command.threadId;
     case "delegated_task.request":
+    case "thread.subagent.attach":
     case "delegated_task.remote.request":
     case "delegated_task.remote.complete":
     case "delegated_task.remote.stop":
@@ -11499,6 +11501,258 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  /** Makes a listed thread a delegated subagent of the parent's active run; see the command. */
+  const dispatchThreadSubagentAttach = Effect.fn("orchestrationV2.dispatch.threadSubagentAttach")(
+    function* (
+      command: Extract<OrchestrationV2Command, { readonly type: "thread.subagent.attach" }>,
+      events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+      effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+      // The attached thread's subagents and side chats, read and locked by the dispatch wrapper.
+      descendantIds: ReadonlyArray<ThreadId>,
+    ) {
+      const reject = (cause: string) =>
+        new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause,
+        });
+      const parentThreadId = command.parentThreadId;
+      const parentError = (cause: unknown) =>
+        new OrchestratorProjectionError({ threadId: parentThreadId, cause });
+      const parentProjection = yield* projectionStore
+        .getRunProviderRecords(parentThreadId, command.parentRunId, command.parentNodeId)
+        .pipe(Effect.mapError(parentError));
+      const parentRun = parentProjection.runs.find((run) => run.id === command.parentRunId);
+      if (
+        parentRun === undefined ||
+        !(isActiveRun(parentRun) || (yield* backgroundSubagentOutlivesRun(parentRun)))
+      ) {
+        return yield* reject(`Parent run ${command.parentRunId} is not active.`);
+      }
+      if (yield* stopReachedRun(command, parentThreadId, parentRun.id)) {
+        return yield* reject(`Parent run ${command.parentRunId} is stopping.`);
+      }
+      const parentNode = parentProjection.nodes.find((node) => node.id === command.parentNodeId);
+      if (
+        parentNode === undefined ||
+        parentNode.runId !== parentRun.id ||
+        parentRun.rootNodeId === null
+      ) {
+        return yield* reject(
+          `Parent node ${command.parentNodeId} is not part of active run ${parentRun.id}.`,
+        );
+      }
+      const parentThread = parentProjection.thread;
+      const child = yield* projectionStore
+        .getThreadRecords(command.threadId, ["runs"], {
+          runStatuses: ["queued", "preparing", "starting", "running", "waiting"],
+          includeLatestExecutedRun: true,
+        })
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+          ),
+        );
+      const thread = child.thread;
+      const refusal = subagentAttachRefusal(thread, parentThread);
+      if (refusal !== null) return yield* reject(refusal);
+      // A parent inside the thread's own family would make the thread its own ancestor.
+      const seen = new Set<ThreadId>();
+      for (
+        let ancestor: ThreadId | null = parentThread.lineage.parentThreadId;
+        ancestor !== null && !seen.has(ancestor);
+        ancestor = (yield* findThread(ancestor))?.lineage.parentThreadId ?? null
+      ) {
+        if (ancestor === thread.id) {
+          return yield* reject(`Thread ${thread.id} is an ancestor of thread ${parentThreadId}.`);
+        }
+        seen.add(ancestor);
+      }
+      const working = child.runs.some(
+        (run) => isActiveRun(run) || (run.status === "queued" && run.queueHeld !== true),
+      );
+      // Without work in flight the task would never settle, so the parent would wait forever.
+      if (!working && command.task === undefined) {
+        return yield* reject(
+          `Thread ${thread.id} has no turn running. Pass a task for it to report back on.`,
+        );
+      }
+      yield* refuseAboveDispatchModeLimit(command, thread.id, thread);
+      const adapter = yield* providerAdapters.get(thread.modelSelection.instanceId).pipe(
+        Effect.mapError(
+          (cause) =>
+            new OrchestratorProviderAdapterError({
+              commandId: command.commandId,
+              providerInstanceId: thread.modelSelection.instanceId,
+              cause,
+            }),
+        ),
+      );
+      const now = yield* DateTime.now;
+      const taskNodeId = idAllocator.derive.delegatedTaskNode({ commandId: command.commandId });
+      const prompt = command.task ?? "Attached as a subagent while its turn was running.";
+      const task: OrchestrationV2Subagent = {
+        id: taskNodeId,
+        threadId: parentThreadId,
+        runId: parentRun.id,
+        parentNodeId: command.parentNodeId,
+        origin: "app_owned",
+        createdBy: command.createdBy,
+        driver: adapter.driver,
+        providerInstanceId: thread.modelSelection.instanceId,
+        providerThreadId: null,
+        childThreadId: thread.id,
+        nativeTaskRef: null,
+        prompt,
+        title: thread.title,
+        model: thread.modelSelection.model,
+        modelSelection: thread.modelSelection,
+        ...(command.completionWake === undefined ? {} : { completionWake: command.completionWake }),
+        status: "running",
+        result: null,
+        startedAt: now,
+        completedAt: null,
+        updatedAt: now,
+      };
+      const taskNode: OrchestrationV2ExecutionNode = {
+        id: taskNodeId,
+        threadId: parentThreadId,
+        runId: parentRun.id,
+        parentNodeId: command.parentNodeId,
+        rootNodeId: parentRun.rootNodeId,
+        kind: "subagent",
+        status: "running",
+        countsForRun: false,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        runtimeRequestId: null,
+        checkpointScopeId: null,
+        startedAt: now,
+        completedAt: null,
+      };
+      const taskTurnItem: OrchestrationV2TurnItem = {
+        id: idAllocator.derive.delegatedTaskTurnItem({ commandId: command.commandId }),
+        threadId: parentThreadId,
+        runId: parentRun.id,
+        nodeId: taskNodeId,
+        providerThreadId: parentRun.providerThreadId,
+        providerTurnId: providerTurnForRun(parentProjection, parentRun)?.id ?? null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: yield* nextTurnItemOrdinal(parentProjection),
+        status: "running",
+        title: thread.title,
+        startedAt: now,
+        completedAt: null,
+        updatedAt: now,
+        type: "subagent",
+        subagentId: taskNodeId,
+        origin: "app_owned",
+        driver: adapter.driver,
+        providerInstanceId: thread.modelSelection.instanceId,
+        childThreadId: thread.id,
+        prompt,
+        result: null,
+      };
+      const emitEvent = emit(events, command);
+      const rootThreadId = parentThread.lineage.rootThreadId;
+      yield* emitEvent({
+        type: "thread.metadata-updated",
+        threadId: thread.id,
+        providerInstanceId: thread.providerInstanceId,
+        occurredAt: now,
+        payload: {
+          ...thread,
+          lineage: { parentThreadId, relationshipToParent: "subagent", rootThreadId },
+          // The task node is how the child's results find their way to the parent's task.
+          forkedFrom: { type: "node", nodeId: taskNodeId },
+          updatedAt: now,
+        },
+      });
+      // Families are read by root, so the thread's own subagents and side chats follow it.
+      for (const descendantId of descendantIds) {
+        const descendant = yield* findThread(descendantId);
+        if (descendant === null || descendant.lineage.rootThreadId === rootThreadId) continue;
+        yield* emitEvent({
+          type: "thread.metadata-updated",
+          threadId: descendant.id,
+          providerInstanceId: descendant.providerInstanceId,
+          occurredAt: now,
+          payload: {
+            ...descendant,
+            lineage: { ...descendant.lineage, rootThreadId },
+            updatedAt: now,
+          },
+        });
+      }
+      const parentScope = {
+        threadId: parentThreadId,
+        runId: parentRun.id,
+        nodeId: taskNodeId,
+        driver: adapter.driver,
+        providerInstanceId: thread.modelSelection.instanceId,
+        occurredAt: now,
+      };
+      yield* emitEvent({ ...parentScope, type: "node.updated", payload: taskNode });
+      yield* emitEvent({ ...parentScope, type: "subagent.updated", payload: task });
+      yield* emitEvent({ ...parentScope, type: "turn-item.updated", payload: taskTurnItem });
+      const noticeRun = latestStartedRun(child.runs);
+      if (noticeRun !== undefined) {
+        const ordinal = yield* projectionStore
+          .getNextTurnItemOrdinal(thread.id)
+          .pipe(mapDispatchError(command));
+        yield* emitEvent({
+          type: "turn-item.updated",
+          threadId: thread.id,
+          runId: noticeRun.id,
+          ...(noticeRun.rootNodeId === null ? {} : { nodeId: noticeRun.rootNodeId }),
+          providerInstanceId: noticeRun.providerInstanceId,
+          occurredAt: now,
+          payload: {
+            id: idAllocator.derive.runSignalTurnItem({
+              runId: noticeRun.id,
+              signal: `subagent-attached:${command.commandId}`,
+            }),
+            threadId: thread.id,
+            runId: noticeRun.id,
+            nodeId: noticeRun.rootNodeId,
+            providerThreadId: noticeRun.providerThreadId,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal,
+            type: "system_notice",
+            status: "completed",
+            title: "Attached as a subagent",
+            message: `Now a subagent of "${parentThread.title}" (${parentThreadId}). Its turns report there.`,
+            startedAt: now,
+            completedAt: now,
+            updatedAt: now,
+          },
+        });
+      }
+      if (command.task !== undefined) {
+        yield* dispatchMessage(
+          {
+            type: "message.dispatch",
+            createdBy: command.createdBy,
+            creationSource: command.creationSource,
+            commandId: command.commandId,
+            threadId: thread.id,
+            senderThreadId: parentThreadId,
+            messageId: idAllocator.derive.delegatedTaskMessage({ commandId: command.commandId }),
+            text: command.task,
+            attachments: [],
+            dispatchMode: working ? { type: "queue_after_active" } : { type: "start_immediately" },
+          },
+          events,
+          effects,
+        );
+      }
+    },
+  );
+
   /** Moves a thread through a handoff to a linked environment; see the command. */
   const dispatchThreadHandoffUpdate = Effect.fn("orchestrationV2.dispatch.threadHandoffUpdate")(
     function* (
@@ -18264,6 +18518,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.subagent.detach":
         detachedCompletionRunIds = yield* dispatchThreadSubagentDetach(command, events, cascadeIds);
         break;
+      case "thread.subagent.attach":
+        yield* dispatchThreadSubagentAttach(command, events, effects, cascadeIds);
+        break;
       case "delegated_task.remote.complete":
         yield* dispatchRemoteDelegatedTaskComplete(command, events);
         break;
@@ -18702,8 +18959,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
    * family read once every member is locked is final. Members found since the last read are
    * locked, parents first, and the family read again.
    */
-  const dispatchDetachWithFamilyLocked = (
-    command: Extract<OrchestrationV2Command, { readonly type: "thread.subagent.detach" }>,
+  const dispatchWithMovedFamilyLocked = (
+    command: Extract<
+      OrchestrationV2Command,
+      { readonly type: "thread.subagent.detach" | "thread.subagent.attach" }
+    >,
     locked: ReadonlyArray<ThreadId>,
   ): ReturnType<typeof dispatchWithReceiptEffect> =>
     liveDeletionCascadeIds(command.threadId).pipe(
@@ -18714,7 +18974,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : unlocked.reduceRight(
               (inner, threadId) => threadDispatch.withLock(threadId, inner),
               Effect.suspend(() =>
-                dispatchDetachWithFamilyLocked(command, [...locked, ...unlocked]),
+                dispatchWithMovedFamilyLocked(command, [...locked, ...unlocked]),
               ),
             );
       }),
@@ -18811,7 +19071,23 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // Its subagents and side chats are rewritten too; ancestors lock before descendants.
       return yield* withSubagentParentLock(
         command.threadId,
-        threadDispatch.withLock(command.threadId, dispatchDetachWithFamilyLocked(command, [])),
+        threadDispatch.withLock(command.threadId, dispatchWithMovedFamilyLocked(command, [])),
+      );
+    }
+    // Attaching writes the parent's task, then the thread and its family; a task message keeps
+    // the thread's message order, so intake comes first as for any message.
+    if (command.type === "thread.subagent.attach") {
+      // Locks are not reentrant: a parent inside the thread's family (refused once locked) is
+      // already held, and so is a thread named as its own parent.
+      const family = dispatchWithMovedFamilyLocked(command, [command.parentThreadId]);
+      return yield* messageIntake.withLock(
+        command.threadId,
+        threadDispatch.withLock(
+          command.parentThreadId,
+          command.threadId === command.parentThreadId
+            ? family
+            : threadDispatch.withLock(command.threadId, family),
+        ),
       );
     }
     // Answering a message-mode question can also start a follow-up.
