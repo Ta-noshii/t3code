@@ -102,6 +102,8 @@ export function VideoAnalyzer({
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteStatus, setNoteStatus] = useState<"added" | "text-only" | "failed" | null>(null);
   const [strokes, setStrokes] = useState<readonly SketchStroke[]>([]);
+  // Ctrl+Z in the note box undoes text once typing is the newer edit, and lines otherwise.
+  const lastEdit = useRef<"text" | "stroke">("stroke");
   const [penColor, setPenColor] = useState<string>(SKETCH_COLORS[0]);
   const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
   const composer = useComposerHandleContext();
@@ -290,6 +292,7 @@ export function VideoAnalyzer({
     videoRef.current?.pause();
     setNoteStatus(null);
     setStrokes([]);
+    lastEdit.current = "stroke";
     setNoteOpen(true);
   };
 
@@ -322,6 +325,19 @@ export function VideoAnalyzer({
   const close = () => onClose(videoRef.current?.currentTime ?? time);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (
+      noteOpen &&
+      strokes.length > 0 &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.shiftKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === "z" &&
+      (!(event.target instanceof HTMLTextAreaElement) || lastEdit.current === "stroke")
+    ) {
+      event.preventDefault();
+      setStrokes(strokes.slice(0, -1));
+      return;
+    }
     if (
       event.target instanceof HTMLSelectElement ||
       event.target instanceof HTMLInputElement ||
@@ -560,7 +576,10 @@ export function VideoAnalyzer({
                 color={penColor}
                 strokes={strokes}
                 style={stageStyle}
-                onStroke={(stroke) => setStrokes((current) => [...current, stroke])}
+                onStroke={(stroke) => {
+                  lastEdit.current = "stroke";
+                  setStrokes((current) => [...current, stroke]);
+                }}
               />
             ) : null}
           </div>
@@ -574,6 +593,9 @@ export function VideoAnalyzer({
                 hasStrokes: strokes.length > 0,
                 undo: () => setStrokes((current) => current.slice(0, -1)),
                 clear: () => setStrokes([]),
+                onType: () => {
+                  lastEdit.current = "text";
+                },
               }}
               onCancel={() => {
                 setNoteOpen(false);
@@ -829,6 +851,7 @@ function AnalyzerShortcuts({
     [["S"], gt`Save frame as PNG`],
     [["M"], gt`Mute or unmute`],
     [["N"], gt`Add a note about this frame to your reply`],
+    [["Ctrl", "Z"], gt`Undo last line`],
     [["?"], gt`Show or hide shortcuts`],
     [[gt`Esc`], gt`Close shortcuts, then the analyzer`],
   ];
@@ -903,6 +926,7 @@ function AnalyzerNote({
     setColor: (color: string) => void;
     hasStrokes: boolean;
     undo: () => void;
+    onType: () => void;
     clear: () => void;
   };
   onSubmit: (note: string, attachFrame: boolean) => void;
@@ -965,7 +989,10 @@ function AnalyzerNote({
         rows={3}
         aria-label={gt`Note`}
         placeholder={gt`What do you see on this frame?`}
-        onChange={(event) => setNote(event.currentTarget.value)}
+        onChange={(event) => {
+          pen.onType();
+          setNote(event.currentTarget.value);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
