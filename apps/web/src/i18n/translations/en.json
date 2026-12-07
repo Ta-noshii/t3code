@@ -22707,5 +22707,14 @@
   "7a376af1e6a5bc13": "Add a note about this frame to your reply",
   "fde16a3b49018d9d": "What do you see on this frame?",
   "ce8d3fba06b46abb": "Attach the frame image",
-  "ed9d6853c820a085": "Add to reply"
+  "ed9d6853c820a085": "Add to reply",
+  "382c115b890b75c5": [
+    "Pen color ",
+    [
+      "number"
+    ]
+  ],
+  "1c6b48e66765c4dc": "Draw on the frame to mark it",
+  "b7e49112427dc818": "Undo last line",
+  "4a87f66c50ac6153": "Clear drawing"
 }

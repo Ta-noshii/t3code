@@ -23127,5 +23127,14 @@
   "7a376af1e6a5bc13": "Ajouter une note sur cette image à votre réponse",
   "fde16a3b49018d9d": "Que voyez-vous sur cette image ?",
   "ce8d3fba06b46abb": "Joindre l’image",
-  "ed9d6853c820a085": "Ajouter à la réponse"
+  "ed9d6853c820a085": "Ajouter à la réponse",
+  "382c115b890b75c5": [
+    "Couleur du crayon ",
+    [
+      "number"
+    ]
+  ],
+  "1c6b48e66765c4dc": "Dessinez sur l'image pour la marquer",
+  "b7e49112427dc818": "Annuler le dernier trait",
+  "4a87f66c50ac6153": "Effacer le dessin"
 }

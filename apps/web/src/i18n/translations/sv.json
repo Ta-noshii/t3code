@@ -22869,5 +22869,14 @@
   "7a376af1e6a5bc13": "Lägg till en anteckning om den här bildrutan i ditt svar",
   "fde16a3b49018d9d": "Vad ser du i den här bildrutan?",
   "ce8d3fba06b46abb": "Bifoga bildrutan",
-  "ed9d6853c820a085": "Lägg till i svaret"
+  "ed9d6853c820a085": "Lägg till i svaret",
+  "382c115b890b75c5": [
+    "Pennfärg ",
+    [
+      "number"
+    ]
+  ],
+  "1c6b48e66765c4dc": "Rita på bildrutan för att markera",
+  "b7e49112427dc818": "Ångra senaste linjen",
+  "4a87f66c50ac6153": "Rensa ritningen"
 }
