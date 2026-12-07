@@ -8,6 +8,7 @@ import {
   watchFrameRate,
 } from "./InlineFrameControls";
 import { VideoAnalyzer } from "./VideoAnalyzer";
+import { useVideoAudio } from "./videoAudio";
 
 /** A plain controls video with frame stepping that opens in the video analyzer. */
 export function AnalyzableVideo({
@@ -22,6 +23,7 @@ export function AnalyzableVideo({
   readonly onError?: (() => void) | undefined;
 }) {
   const video = useRef<HTMLVideoElement | null>(null);
+  const videoAudio = useVideoAudio();
   const frameRate = useRef(newFrameRate());
   const [analyzer, setAnalyzer] = useState<{ startTime: number; startPlaying: boolean } | null>(
     null,
@@ -56,6 +58,8 @@ export function AnalyzableVideo({
         aria-label={label}
         className={cn("max-h-full max-w-full", className)}
         onError={onError}
+        onLoadedMetadata={(event) => videoAudio.apply(event.currentTarget)}
+        onVolumeChange={(event) => videoAudio.remember(event.currentTarget)}
         onKeyDown={(event) => handleInlineFrameKey(event, frameRate.current.current)}
         onDoubleClick={(event) => {
           event.preventDefault();
