@@ -71,6 +71,9 @@ export function MediaVideoPlayer({
     null,
   );
   const inlineVideo = useRef<HTMLVideoElement | null>(null);
+  // Local media URLs are signed to the file's inode, so a file rewritten after the message was
+  // rendered 404s. One silent re-sign covers that before the error shows.
+  const autoRetried = useRef(false);
   const frameRate = useRef(newFrameRate());
   const src = playbackSource?.src ?? latestSrc;
   const sourceRevision = playbackSource === null ? revision : playbackSource.revision;
@@ -212,6 +215,7 @@ export function MediaVideoPlayer({
           )}
           style={style}
           onLoadedMetadata={(event) => {
+            autoRetried.current = false;
             if (!onOpen) videoAudio.apply(event.currentTarget);
             prepareVideoFirstFrame(event.currentTarget);
             if (sourceRevision !== null) setPlaybackSource({ src, revision: sourceRevision });
@@ -236,6 +240,11 @@ export function MediaVideoPlayer({
           onError={() => {
             setPlaying(false);
             setPlaybackSource(null);
+            if (onRetry && !autoRetried.current) {
+              autoRetried.current = true;
+              void retry();
+              return;
+            }
             if (latestSrc === null || src === latestSrc) setFailedSrc(src);
           }}
         />

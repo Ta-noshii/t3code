@@ -3,6 +3,14 @@ import {
   composerImageDedupKey,
   rememberComposerImageBytes,
 } from "./components/chat/composerAttachmentFiles";
+import {
+  draftImageRef,
+  draftImageStorageAvailable,
+  isDraftImageRef,
+  loadDraftImage,
+  pruneDraftImages,
+  saveDraftImage,
+} from "./composerDraftImageStore";
 import { elementContextToPreviewAnnotation } from "./lib/elementContext";
 import {
   ResponseContextRecord,
@@ -2650,6 +2658,24 @@ function readPersistedAttachmentIdsFromStorage(threadKey: string): string[] {
   }
 }
 
+// Images whose bytes are still being read back from IndexedDB. Until they rejoin `images`, the
+// composer's persistence pass must not treat their saved records as removed.
+const restoringDraftImageIds = new Set<string>();
+
+function keepRestoringAttachments(
+  current: ReadonlyArray<PersistedComposerImageAttachment>,
+  next: ReadonlyArray<PersistedComposerImageAttachment>,
+): PersistedComposerImageAttachment[] {
+  if (restoringDraftImageIds.size === 0) return [...next];
+  const nextIds = new Set(next.map((attachment) => attachment.id));
+  return [
+    ...next,
+    ...current.filter(
+      (attachment) => restoringDraftImageIds.has(attachment.id) && !nextIds.has(attachment.id),
+    ),
+  ];
+}
+
 function verifyPersistedAttachments(
   threadKey: string,
   set: (
@@ -2676,7 +2702,9 @@ function verifyPersistedAttachments(
     }
     const imageIdSet = new Set(current.images.map((image) => image.id));
     const persistedAttachments = current.persistedAttachments.filter(
-      (attachment) => imageIdSet.has(attachment.id) && persistedIdSet.has(attachment.id),
+      (attachment) =>
+        (imageIdSet.has(attachment.id) || restoringDraftImageIds.has(attachment.id)) &&
+        persistedIdSet.has(attachment.id),
     );
     const nonPersistedImageIds: string[] = [];
     for (const image of current.images) {
@@ -2702,6 +2730,8 @@ function verifyPersistedAttachments(
 function hydratePersistedComposerImageAttachment(
   attachment: PersistedComposerImageAttachment,
 ): File | null {
+  // IndexedDB reads are async; restoreDraftImages adds these images after hydration.
+  if (isDraftImageRef(attachment.dataUrl)) return null;
   const commaIndex = attachment.dataUrl.indexOf(",");
   const header = commaIndex === -1 ? attachment.dataUrl : attachment.dataUrl.slice(0, commaIndex);
   const payload = commaIndex === -1 ? "" : attachment.dataUrl.slice(commaIndex + 1);
@@ -2761,6 +2791,9 @@ export function hydrateImagesFromPersisted(
 function toHydratedThreadDraft(
   persistedDraft: PersistedComposerThreadDraftState,
 ): ComposerThreadDraftState {
+  for (const attachment of persistedDraft.attachments) {
+    if (isDraftImageRef(attachment.dataUrl)) restoringDraftImageIds.add(attachment.id);
+  }
   const modelSelectionByProvider: Partial<Record<ProviderInstanceId, ModelSelection>> =
     persistedDraft.modelSelectionByProvider ?? {};
   const activeProvider = normalizeProviderInstanceId(persistedDraft.activeProvider) ?? null;
@@ -4489,7 +4522,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             }
             const nextDraft: ComposerThreadDraftState = {
               ...current,
-              persistedAttachments: [],
+              persistedAttachments: keepRestoringAttachments(current.persistedAttachments, []),
               nonPersistedImageIds: [],
             };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
@@ -4514,7 +4547,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             }
             const nextDraft: ComposerThreadDraftState = {
               ...current,
-              persistedAttachments: attachments,
+              persistedAttachments: keepRestoringAttachments(
+                current.persistedAttachments,
+                attachments,
+              ),
               nonPersistedImageIds: current.nonPersistedImageIds.filter(
                 (id) => !attachmentIdSet.has(id),
               ),
@@ -4685,6 +4721,90 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
 );
 
 composerDraftLoadedState = partializeComposerDraftStoreState(composerDraftStore.getState());
+
+const DRAFT_IMAGE_PRUNE_GRACE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Reads IndexedDB-backed draft images back into their drafts after hydration, and moves images
+ * still saved as data URLs (drafts from before IndexedDB) out of localStorage.
+ */
+async function restoreDraftImages(): Promise<void> {
+  for (const [threadKey, draft] of Object.entries(
+    composerDraftStore.getState().draftsByThreadKey,
+  )) {
+    const restored: ComposerImageAttachment[] = [];
+    const moved = new Set<string>();
+    const lost = new Set<string>();
+    for (const attachment of draft.persistedAttachments) {
+      const image = draft.images.find((candidate) => candidate.id === attachment.id);
+      if (!isDraftImageRef(attachment.dataUrl)) {
+        if (image && (await saveDraftImage(attachment.id, image.file))) moved.add(attachment.id);
+        continue;
+      }
+      if (image) continue;
+      const blob = await loadDraftImage(attachment.id);
+      if (!blob) {
+        lost.add(attachment.id);
+        continue;
+      }
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const file = new File([bytes], attachment.name, { type: attachment.mimeType });
+      rememberComposerImageBytes(file, bytes);
+      restored.push({
+        type: "image",
+        id: attachment.id,
+        name: attachment.name,
+        mimeType: attachment.mimeType,
+        sizeBytes: attachment.sizeBytes,
+        previewUrl: URL.createObjectURL(file),
+        file,
+        ...(attachment.source ? { source: attachment.source } : {}),
+      });
+    }
+    if (restored.length === 0 && moved.size === 0 && lost.size === 0) continue;
+    composerDraftStore.setState((state) => {
+      const current = state.draftsByThreadKey[threadKey];
+      if (!current) return state;
+      const present = new Set(current.images.map((image) => image.id));
+      const order = new Map(
+        current.persistedAttachments.map((attachment, index) => [attachment.id, index]),
+      );
+      const position = (id: string) => order.get(id) ?? Number.MAX_SAFE_INTEGER;
+      const images = [
+        ...current.images,
+        ...restored.filter((image) => !present.has(image.id)),
+      ].toSorted((left, right) => position(left.id) - position(right.id));
+      const persistedAttachments = current.persistedAttachments.flatMap((attachment) => {
+        if (lost.has(attachment.id)) return [];
+        return moved.has(attachment.id)
+          ? [{ ...attachment, dataUrl: draftImageRef(attachment.id) }]
+          : [attachment];
+      });
+      return {
+        draftsByThreadKey: {
+          ...state.draftsByThreadKey,
+          [threadKey]: { ...current, images, persistedAttachments },
+        },
+      };
+    });
+  }
+  restoringDraftImageIds.clear();
+  const referenced = new Set<string>();
+  const stored = readStoredComposerDraftState();
+  for (const draft of [
+    ...Object.values(composerDraftStore.getState().draftsByThreadKey).map((entry) => ({
+      attachments: entry.persistedAttachments,
+    })),
+    ...Object.values(stored?.draftsByThreadKey ?? {}),
+  ]) {
+    for (const attachment of draft.attachments) referenced.add(attachment.id);
+  }
+  await pruneDraftImages(referenced, DRAFT_IMAGE_PRUNE_GRACE_MS);
+}
+
+if (typeof window !== "undefined" && draftImageStorageAvailable()) {
+  void restoreDraftImages();
+}
 
 export const useComposerDraftStore = composerDraftStore;
 
