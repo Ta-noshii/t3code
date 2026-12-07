@@ -22697,7 +22697,6 @@
   "51e54e3ffcc224aa": "Mute or unmute (M)",
   "f396dd3c4f0fd2be": "Volume",
   "67b8e64b7ef54235": "Mute or unmute",
-  "283d13c03fb64785": [["label"], ", frame ", ["frame"], " at ", ["time"], ": ", ["note"]],
   "ff67cf8e59c97cd5": [["label"], ", frame ", ["frame"], " at ", ["time"]],
   "916d5b99d3ad706f": ["Frame ", ["frame"], " at ", ["time"]],
   "9489180ac4f8f014": "Add a note about this frame to your reply (N)",

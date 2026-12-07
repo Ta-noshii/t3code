@@ -9,6 +9,14 @@ export interface SketchStroke {
 
 export const SKETCH_COLORS = ["#ef4444", "#facc15", "#22c55e", "#22d3ee", "#ffffff"] as const;
 
+export function strokeBounds(stroke: SketchStroke) {
+  const xs = stroke.points.map(([x]) => x);
+  const ys = stroke.points.map(([, y]) => y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
 /** Draws strokes in video pixel coordinates, so the same call serves the overlay and the PNG. */
 export function paintStrokes(context: CanvasRenderingContext2D, strokes: readonly SketchStroke[]) {
   context.lineCap = "round";
