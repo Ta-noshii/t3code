@@ -11,6 +11,7 @@ import {
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
+import { releaseDetachedClaudeClisOnClose } from "./orchestration-v2/Adapters/claudeDetachedCli.ts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
@@ -474,6 +475,8 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
       if (workerFiber !== null) {
         yield* Fiber.interrupt(workerFiber).pipe(Effect.ignore);
       }
+      // Claude CLIs keep running for the next server instead of stopping with this one.
+      yield* Effect.sync(releaseDetachedClaudeClisOnClose);
       yield* providerRuntimeRecovery.prepareForShutdown.pipe(
         Effect.ensuring(providerSessions.shutdown),
       );

@@ -42,3 +42,20 @@ backend.
 - Cap consecutive crash recoveries per unfinished turn so a crashing turn cannot loop forever.
 - Never auto-continue a turn that is archived, settled, snoozed, user-stopped, or waiting on a
   blocking user action (approval, question, or secret).
+
+### Claude CLIs outlive the server (Linux)
+
+On Linux a Claude CLI runs detached so its background tasks and Monitors survive a restart
+([claudeDetachedCli.ts](../../apps/server/src/orchestration-v2/Adapters/claudeDetachedCli.ts)).
+
+- It is started with `setsid`. Its stdin is a FIFO that the CLI holds open read-write, so it never
+  sees EOF when the server goes away. Stdout goes to a file. A graceful shutdown releases the CLI
+  instead of interrupting it, and nothing else may kill its process group on the way out.
+- The next server claims the CLI by thread and session, replays stdout from the last line it had
+  consumed, and lets the SDK's `initialize` re-initialize the running CLI. A CLI that went idle while
+  no server was attached gets one synthetic empty `result`, so the resume turn settles.
+- Recovery still cancels the cut-off run but keeps the background-task roster for a thread whose
+  CLI is alive. It continues with a `restartReattach` run, which resumes without a prompt or the
+  usual restart note. A CLI that no thread claims after a grace period is killed.
+- The MCP shell token baked into the CLI's environment belongs to the old server, so it is aliased
+  to the new session's credential on reattach.

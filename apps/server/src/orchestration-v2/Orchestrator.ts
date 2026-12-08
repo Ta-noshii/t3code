@@ -8142,6 +8142,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (
         !source ||
         !(
+          command.restartReattach === true ||
           isRestartContinuationSource(source, projection.providerTurns) ||
           continuationFailedBeforePrompt(source, projection.providerTurns)
         ) ||
@@ -9054,6 +9055,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.restartContinuationOfRunId === undefined
           ? {}
           : { restartContinuationOfRunId: command.restartContinuationOfRunId }),
+        ...(command.restartReattach === true ? { restartReattach: true as const } : {}),
         ...(command.manualContinuationOfRunId === undefined
           ? {}
           : { manualContinuationOfRunId: command.manualContinuationOfRunId }),
@@ -9481,6 +9483,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.restartContinuationOfRunId === undefined
           ? {}
           : { restartContinuationOfRunId: command.restartContinuationOfRunId }),
+        ...(command.restartReattach === true ? { restartReattach: true as const } : {}),
         ...(command.manualContinuationOfRunId === undefined
           ? {}
           : { manualContinuationOfRunId: command.manualContinuationOfRunId }),
@@ -10338,6 +10341,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(command.restartContinuationOfRunId === undefined
         ? {}
         : { restartContinuationOfRunId: command.restartContinuationOfRunId }),
+      ...(command.restartReattach === true ? { restartReattach: true as const } : {}),
       ...(command.manualContinuationOfRunId === undefined
         ? {}
         : { manualContinuationOfRunId: command.manualContinuationOfRunId }),

@@ -202,6 +202,8 @@ import {
   type CompiledClaudeModelSelection,
 } from "../../claudeModelOptions.ts";
 import * as ServerConfig from "../../config.ts";
+import { adoptMcpShellCredential } from "../../mcp/McpSessionRegistry.ts";
+import * as DetachedClaudeCli from "./claudeDetachedCli.ts";
 import { NativeTelemetryClient } from "../../resourceTelemetry/NativeTelemetryClient.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";
 import * as ProcessRunner from "../../processRunner.ts";
@@ -1757,6 +1759,15 @@ export const layerQueryRunner: Layer.Layer<
     const runFork = Effect.runForkWith(yield* Effect.context<never>());
     // On Linux the server's spawner is the process launcher, so the CLI never forks the server.
     const launchChild = platform === "linux" ? LaunchedChild.makeLaunch(spawner) : undefined;
+    // On Linux every CLI outlives the server, so a restart takes the same process back.
+    const detachedRoot =
+      platform === "linux"
+        ? Option.getOrUndefined(
+            Option.map(yield* Effect.serviceOption(ServerConfig.ServerConfig), (config) =>
+              DetachedClaudeCli.detachedClaudeCliRoot(config.stateDir),
+            ),
+          )
+        : undefined;
     const hostEnvironment = yield* HostProcess.Environment;
     const portDiscovery = yield* PortScanner.PortDiscovery;
     const processRunner = yield* ProcessRunner.make();
@@ -1935,8 +1946,19 @@ export const layerQueryRunner: Layer.Layer<
       };
       // The SDK can prepend a scope wrapper to native binaries; script entries run through node.
       const binaryPath = queryOptions.pathToClaudeCodeExecutable;
+      // A CLI a previous server left for this session is taken over instead of resumed anew.
+      const reattach =
+        detachedRoot === undefined
+          ? undefined
+          : DetachedClaudeCli.claimLeftoverDetachedClaudeCli(
+              detachedRoot,
+              input.threadId,
+              sdkOptions.resume ?? sdkOptions.sessionId,
+            );
       const launch =
-        binaryPath === undefined || CLAUDE_SCRIPT_EXTENSIONS.some((ext) => binaryPath.endsWith(ext))
+        reattach !== undefined ||
+        binaryPath === undefined ||
+        CLAUDE_SCRIPT_EXTENSIONS.some((ext) => binaryPath.endsWith(ext))
           ? undefined
           : yield* agentScope.wrap({
               command: binaryPath,
@@ -1944,6 +1966,8 @@ export const layerQueryRunner: Layer.Layer<
               name: "claude",
               threadId: input.threadId,
               env: queryOptions.env,
+              // Its slice outlives the server, like the CLI it holds.
+              ...(detachedRoot === undefined ? {} : { survivesRestart: true }),
             });
       const options =
         launch === undefined || launch.args.length === 0
@@ -1970,6 +1994,55 @@ export const layerQueryRunner: Layer.Layer<
       const spawnProcess =
         options.spawnClaudeCodeProcess ??
         ((spawnOptions: ClaudeSpawnOptions) => {
+          if (detachedRoot !== undefined && launchChild !== undefined) {
+            let stderrDone = () => {};
+            stderrClosed = new Promise((resolve) => (stderrDone = resolve));
+            const processOptions = {
+              onStderr: appendStderr,
+              onStderrClose: stderrDone,
+              ...(stopScope === undefined ? {} : { onExit: stopScope }),
+            };
+            const cliId = NodeCrypto.randomUUID();
+            const child =
+              reattach !== undefined
+                ? DetachedClaudeCli.reattachDetachedClaude(reattach, {
+                    ...processOptions,
+                    settleIdle: input.resume === true,
+                  })
+                : DetachedClaudeCli.launchDetachedClaude({
+                    root: detachedRoot,
+                    threadId: input.threadId,
+                    command: spawnOptions.command,
+                    args: spawnOptions.args,
+                    cwd: spawnOptions.cwd,
+                    env:
+                      unit === undefined
+                        ? { ...spawnOptions.env, [CLAUDE_CLI_MARKER_ENV]: cliId }
+                        : spawnOptions.env,
+                    spawn: launchChild,
+                    process: processOptions,
+                  });
+            spawnOptions.signal?.addEventListener("abort", () => child.kill("SIGTERM"), {
+              once: true,
+            });
+            if (reattach !== undefined) {
+              // Shells the CLI starts still carry the credential the old server issued.
+              adoptMcpShellCredential(
+                reattach.meta.shellTokenHash,
+                DetachedClaudeCli.shellTokenHashFromEnvironment(spawnOptions.env),
+              );
+            } else if (unit === undefined) {
+              const track = (pid: number) => {
+                const tracker = trackDescendants(pid, `${CLAUDE_CLI_MARKER_ENV}=${cliId}`);
+                child.once("exit", () => runFork(tracker.stop));
+                descendants = tracker;
+              };
+              if (child.pid !== undefined) track(child.pid);
+              else child.once("spawn", () => child.pid !== undefined && track(child.pid));
+            }
+            return child as unknown as ClaudeSpawnedProcess &
+              Pick<NodeChildProcess.ChildProcess, "pid" | "once">;
+          }
           if (platform !== "win32") {
             // Node can report "exit" before it has read the stderr the CLI wrote.
             let stderrDone = () => {};
@@ -2376,7 +2449,10 @@ export const layerQueryRunner: Layer.Layer<
           Effect.mapError((cause) => queryRunnerError(cause, "listPermissionRules")),
         ),
         interrupt: Effect.tryPromise({
-          try: () => queryRuntime.interrupt(),
+          // A stopping server leaves the turn running for the next one.
+          try: async () => {
+            if (!DetachedClaudeCli.detachedClaudeClisReleasing()) await queryRuntime.interrupt();
+          },
           catch: (cause) => queryRunnerError(cause, "interrupt"),
         }).pipe(
           Effect.tap(() =>

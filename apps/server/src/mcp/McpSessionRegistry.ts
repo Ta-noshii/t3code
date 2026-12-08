@@ -44,6 +44,14 @@ export interface McpSessionRegistryShape {
   readonly revokeProviderSession: (providerSessionId: string) => Effect.Effect<void>;
   readonly revokeThread: (threadId: ThreadId) => Effect.Effect<void>;
   readonly revokeAll: Effect.Effect<void>;
+  /**
+   * Lets the shell credential a previous server gave a CLI that outlived it act as the one just
+   * issued for the same thread, since the CLI's shells keep the old one in their environment.
+   */
+  readonly adoptShellCredential: (
+    oldTokenHash: string,
+    currentTokenHash: string,
+  ) => Effect.Effect<void>;
 }
 
 export class McpSessionRegistry extends Context.Service<
@@ -273,6 +281,17 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
       yield* revokeWhere((record) => record.scope.thread.threadId === threadId);
     }),
     revokeAll: SynchronizedRef.set(state, { records: new Map() }),
+    adoptShellCredential: Effect.fn("McpSessionRegistry.adoptShellCredential")(
+      function* (oldTokenHash, currentTokenHash) {
+        yield* SynchronizedRef.update(state, ({ records }) => {
+          const current = records.get(currentTokenHash);
+          if (current?.kind !== "shell" || oldTokenHash === currentTokenHash) return { records };
+          return {
+            records: new Map(records).set(oldTokenHash, { ...current, tokenHash: oldTokenHash }),
+          };
+        });
+      },
+    ),
   });
 });
 
@@ -298,6 +317,19 @@ export const layer = Layer.effect(McpSessionRegistry, make);
 
 export const touchActiveMcpThread = (threadId: ThreadId): Effect.Effect<void> =>
   activeMcpSessionRegistry ? activeMcpSessionRegistry.touch(threadId) : Effect.void;
+
+export const adoptMcpShellCredential = (
+  oldTokenHash: string | undefined,
+  currentTokenHash: string | undefined,
+): void => {
+  if (
+    activeMcpSessionRegistry === undefined ||
+    oldTokenHash === undefined ||
+    currentTokenHash === undefined
+  )
+    return;
+  Effect.runSync(activeMcpSessionRegistry.adoptShellCredential(oldTokenHash, currentTokenHash));
+};
 
 export const __testing = {
   make: makeWithOptions,

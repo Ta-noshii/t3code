@@ -1419,12 +1419,16 @@ export const layer: Layer.Layer<
           ? messageText
           : `${messageText}\n\n${outputInstructions(run.outputSchema)}`;
       // The provider turn marks cancellation work delivered; restart continuations use their own text or resume natively.
-      const noteContinuation = isRestartNoteContinuation(
-        run,
-        projection.runs,
-        projection.providerTurns,
-        projection.attempts,
-      );
+      // A reconnected CLI is still in its own turn, so nothing may be sent to it as a prompt.
+      const reattach = run.restartReattach === true;
+      const noteContinuation =
+        !reattach &&
+        isRestartNoteContinuation(
+          run,
+          projection.runs,
+          projection.providerTurns,
+          projection.attempts,
+        );
       let compactionMessageIdSet: ReadonlySet<string> | undefined;
       const compactionMessageIds = () =>
         (compactionMessageIdSet ??= new Set(
@@ -1456,10 +1460,10 @@ export const layer: Layer.Layer<
               )).subagents,
             });
       const restartNote = [
-        restartCancelledWork.length === 0
+        reattach || restartCancelledWork.length === 0
           ? ""
           : restartCancelledBackgroundWorkNote(restartCancelledWork),
-        stoppedTasks.length === 0 ? "" : stoppedDelegatedTasksNote(stoppedTasks),
+        reattach || stoppedTasks.length === 0 ? "" : stoppedDelegatedTasksNote(stoppedTasks),
       ]
         .filter((part) => part !== "")
         .join("\n\n");
@@ -2815,7 +2819,7 @@ export const layer: Layer.Layer<
               .filter((turn) => turn.providerThreadId === providerThread.id)
               .map((turn) => turn.ordinal),
           ) + 1,
-        resume: manualResume && unsentResumeMessage === undefined,
+        resume: (manualResume && unsentResumeMessage === undefined) || reattach,
         nativeThreadHasTurns:
           nativeInputRunIds.size > 0 ||
           (legacyInputRunIds.size > 0 &&

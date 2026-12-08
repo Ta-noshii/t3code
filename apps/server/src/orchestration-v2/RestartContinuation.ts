@@ -19,6 +19,10 @@ import type {
 } from "./ProjectionStore.ts";
 
 import * as ServerSettings from "../serverSettings.ts";
+import * as ServerConfig from "../config.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Option from "effect/Option";
+import * as DetachedClaudeCli from "./Adapters/claudeDetachedCli.ts";
 import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import {
@@ -38,6 +42,9 @@ import {
 
 const CONTINUE_PROMPT =
   "Continue where you left off. Your last turn was cut short, so a command or other action it started may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it.";
+
+const REATTACH_TEXT =
+  "T3 Code restarted. The agent kept running through it and was reconnected; nothing was interrupted.";
 
 const MAX_CONTINUATION_CHAIN = 3;
 const CONTINUATION_LOOP_WINDOW_MS = 5 * 60 * 1_000;
@@ -240,6 +247,20 @@ export function restartContinuationRun(
   return run;
 }
 
+const liveClaudeCliFor = Effect.fn("RestartContinuation.liveClaudeCliFor")(function* (
+  threadId: ThreadId,
+  nativeSessionId: string | null | undefined,
+) {
+  if (nativeSessionId == null || (yield* HostProcess.Platform) !== "linux") return false;
+  const config = Option.getOrUndefined(yield* Effect.serviceOption(ServerConfig.ServerConfig));
+  if (config === undefined) return false;
+  const root = DetachedClaudeCli.detachedClaudeCliRoot(config.stateDir);
+  return DetachedClaudeCli.liveDetachedClaudeClis(root).some(
+    (entry) =>
+      entry.meta.threadId === threadId && DetachedClaudeCli.holdsSession(entry, nativeSessionId),
+  );
+});
+
 export const continueRestartedRun = Effect.fn("RestartContinuation.continueRestartedRun")(
   function* (input: {
     readonly threadId: ThreadId;
@@ -254,7 +275,15 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     const messageId = MessageId.make(`message:restart-continuation:${input.sourceRunId}`);
     const projection = yield* threads.getThreadRecords(
       input.threadId,
-      ["messages", "runs", "providerTurns", "attempts", "runtimeRequests", "turnItems"],
+      [
+        "messages",
+        "runs",
+        "providerTurns",
+        "attempts",
+        "runtimeRequests",
+        "turnItems",
+        "providerThreads",
+      ],
       { messageIds: [messageId], turnItemTypes: ["secret_request"] },
     );
     if (
@@ -264,9 +293,19 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       return;
     if (projection.messages.some((message) => message.id === messageId)) return;
     const source = projection.runs.find((run) => run.id === input.sourceRunId);
+    // A Claude CLI that outlived the server is reconnected instead of prompted to continue.
+    const reattach =
+      source !== undefined &&
+      input.cause === undefined &&
+      (yield* liveClaudeCliFor(
+        input.threadId,
+        projection.providerThreads.find((thread) => thread.id === source.providerThreadId)
+          ?.nativeThreadRef?.nativeId,
+      ));
     if (
       !source ||
       !(
+        reattach ||
         isRestartContinuationSource(source, projection.providerTurns) ||
         continuationFailedBeforePrompt(source, projection.providerTurns)
       ) ||
@@ -274,7 +313,7 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
         projection,
         source,
         yield* DateTime.now,
-        isRestartNoteSource(source, projection.providerTurns),
+        reattach || isRestartNoteSource(source, projection.providerTurns),
       )
     )
       return;
@@ -318,6 +357,36 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       messageIds: [source.userMessageId],
     })).messages.find((message) => message.id === source.userMessageId);
     if (sourceMessage !== undefined && isNativeMaintenanceCommand(sourceMessage)) return;
+    if (reattach) {
+      yield* threads
+        .dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make(`command:restart-continuation:${input.sourceRunId}`),
+          threadId: input.threadId,
+          messageId,
+          text: REATTACH_TEXT,
+          notification: {
+            source: { kind: "system" },
+            outcome: "updated",
+            summary: "T3 Code restarted and reconnected to the running agent",
+            detail: REATTACH_TEXT,
+          },
+          attachments: [],
+          modelSelection: source.modelSelection,
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "agent",
+          creationSource: "server",
+          restartContinuationOfRunId: input.sourceRunId,
+          restartReattach: true,
+        })
+        .pipe(
+          Effect.catchTags({
+            ThreadManagementProviderInstanceDisabledError: () => Effect.void,
+            OrchestratorRuntimeModeAboveCeilingError: () => Effect.void,
+          }),
+        );
+      return;
+    }
     const note = restartContinuationNote(
       source,
       projection.runs,
