@@ -42,6 +42,7 @@ import {
 } from "@t3tools/shared/model";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
+import { type AgentProgressItem, agentProgressItemText } from "@t3tools/shared/agentProgress";
 import * as DateTime from "effect/DateTime";
 
 import {
@@ -804,6 +805,15 @@ export interface PendingBackgroundWorkItem {
   readonly kind: BackgroundWorkKind;
   readonly label: string;
   readonly childThreadId: ThreadId | undefined;
+  /** The tracker item a `t3 progress run|pipe <id>` command fills. */
+  readonly progressItem?: AgentProgressItem;
+}
+
+const PROGRESS_COMMAND = /\bprogress\s+(?:run|pipe)\s+(['"]?)([^\s'"-][^\s'"]*)\1/u;
+
+/** The tracker item id a `t3 progress run <id>` or `… | t3 progress pipe <id>` command fills. */
+export function progressCommandItemId(command: string): string | null {
+  return PROGRESS_COMMAND.exec(command)?.[2] ?? null;
 }
 
 export interface PendingBackgroundWorkPresentation {
@@ -840,6 +850,7 @@ export function isBackgroundWorkStopPending(
 export function presentPendingBackgroundWork(
   tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
   resolve: M = mFallback,
+  progressItems: ReadonlyArray<AgentProgressItem> | null = null,
 ): PendingBackgroundWorkPresentation | null {
   if (tasks.length === 0) return null;
   const waiting = backgroundWorkHoldsCompletion(tasks);
@@ -854,6 +865,23 @@ export function presentPendingBackgroundWork(
             : task.kind === "command" || task.kind === "monitor"
               ? commandDisplayText(description)
               : description;
+      const progressId =
+        description !== undefined && task.kind !== "subagent"
+          ? progressCommandItemId(description)
+          : null;
+      const progressItem =
+        progressId === null ? undefined : progressItems?.find((item) => item.id === progressId);
+      if (progressItem !== undefined) {
+        const text = agentProgressItemText(progressItem);
+        const name = progressItem.label ?? progressItem.id;
+        return {
+          taskId: task.taskId,
+          kind: task.kind,
+          label: text === null ? name : `${name} · ${text}`,
+          childThreadId: undefined,
+          progressItem,
+        };
+      }
       return {
         taskId: task.taskId,
         kind: task.kind,

@@ -123,6 +123,7 @@ interface ThreadLifecycleInput {
   readonly runIsLive: boolean;
   readonly pendingBackgroundTasks: Parameters<typeof backgroundWorkNowItem>[0]["tasks"];
   readonly turnItems: Parameters<typeof backgroundWorkNowItem>[0]["turnItems"];
+  readonly progressItems: Parameters<typeof backgroundWorkNowItem>[0]["progressItems"];
   readonly activePendingApproval: PendingThreadRequests["activePendingApproval"];
   readonly activePendingUserInput: PendingThreadRequests["activePendingUserInput"];
   readonly localCheckoutBranchMismatch: {
@@ -176,6 +177,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     runIsLive,
     pendingBackgroundTasks,
     turnItems,
+    progressItems,
     activePendingApproval,
     activePendingUserInput,
     localCheckoutBranchMismatch,
@@ -650,6 +652,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
           threadId: activeThread.id,
           tasks: activeBackgroundTasks,
           turnItems,
+          progressItems,
           // Interrupt stops the active run first, not this work; the composer owns that Stop.
           stopDisabled: runIsLive || !canOperateThread || isStoppingBackgroundWork,
           stopping: isStoppingBackgroundWork,

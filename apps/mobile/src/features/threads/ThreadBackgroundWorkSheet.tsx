@@ -44,7 +44,11 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
   const detail = useAtomValue(environmentThreadDetails.threadAtom(threadRef));
   const pendingTasks = thread?.pendingBackgroundTasks ?? [];
   const turnItems = detail?.projection.turnItems ?? [];
-  const presentation = presentPendingBackgroundWork(pendingTasks, m);
+  const presentation = presentPendingBackgroundWork(
+    pendingTasks,
+    m,
+    detail?.projection.thread.progress?.items ?? null,
+  );
   const rows = (presentation?.items ?? []).map((item) => {
     const pending = pendingTasks.find((candidate) => candidate.taskId === item.taskId);
     const itemKey = pending?.nativeItemId ?? item.taskId;

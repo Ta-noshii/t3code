@@ -47,6 +47,7 @@ it("offers to open a subagent running in a linked environment", async () => {
       attention={null}
       goal={null}
       work={backgroundWorkNowItem({
+        progressItems: null,
         environmentId: EnvironmentId.make("mac"),
         threadId: ThreadId.make("parent"),
         tasks: [
@@ -108,6 +109,7 @@ it("offers Details for a task the line already shows only when the line is cut o
         attention={null}
         goal={null}
         work={backgroundWorkNowItem({
+          progressItems: null,
           environmentId: EnvironmentId.make("test"),
           threadId: ThreadId.make("thread"),
           tasks: [

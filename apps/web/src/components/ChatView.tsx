@@ -2869,6 +2869,7 @@ export default function ChatView(props: ChatViewProps) {
     runIsLive: (isWorking && activeRuntime?.status !== "waiting") || phase === "connecting",
     pendingBackgroundTasks,
     turnItems: serverProjection?.turnItems ?? EMPTY_TURN_ITEMS,
+    progressItems: serverProjection?.thread.progress?.items ?? null,
     activePendingApproval,
     activePendingUserInput,
     localCheckoutBranchMismatch,

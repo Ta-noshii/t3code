@@ -14,6 +14,11 @@ import {
 import { childThreadInputsTitle } from "@t3tools/client-runtime/state/threads";
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
+import {
+  type AgentProgressItem,
+  agentProgressItemFraction,
+  agentProgressItemText,
+} from "@t3tools/shared/agentProgress";
 import * as DateTime from "effect/DateTime";
 import { msg, T, Var } from "gt-react";
 import {
@@ -194,6 +199,25 @@ export function runStopNowItem(input: {
   };
 }
 
+/** A `t3 progress run|pipe` command's tracker item: a short bar and its count. */
+function CommandProgress({ item }: { readonly item: AgentProgressItem }) {
+  const fraction = agentProgressItemFraction(item);
+  const text = agentProgressItemText(item);
+  return (
+    <span className="inline-flex items-center gap-1.5 align-middle">
+      {fraction === null ? null : (
+        <span className="inline-block h-1 w-20 overflow-hidden rounded-full bg-info/25">
+          <span
+            className="block h-full bg-info transition-[width] duration-300 ease-out"
+            style={{ width: `${fraction * 100}%` }}
+          />
+        </span>
+      )}
+      {text === null ? null : <span className="tabular-nums">{text}</span>}
+    </span>
+  );
+}
+
 /** Background commands and subagents, for the end of the timeline. */
 export function backgroundWorkNowItem(
   input: {
@@ -201,6 +225,8 @@ export function backgroundWorkNowItem(
     readonly threadId: ThreadId;
     readonly tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
     readonly turnItems: ThreadStructure["turnItems"];
+    /** The thread's own tracker, which `t3 progress run|pipe` commands fill. */
+    readonly progressItems: ReadonlyArray<AgentProgressItem> | null;
     readonly stopDisabled: boolean;
     readonly stopping: boolean;
     readonly onStop: () => Promise<void>;
@@ -209,7 +235,7 @@ export function backgroundWorkNowItem(
   resolve: MessageResolver = m,
 ): ThreadNowItem | null {
   const { onOpenThread } = input;
-  const presentation = presentPendingBackgroundWork(input.tasks, resolve);
+  const presentation = presentPendingBackgroundWork(input.tasks, resolve, input.progressItems);
   if (presentation === null) return null;
   const rows = presentation.items.map((task) => {
     const itemKey =
@@ -219,6 +245,16 @@ export function backgroundWorkNowItem(
       (candidate) => (candidate.nativeItemRef?.nativeId || candidate.id) === itemKey,
     );
     const subagent = item?.type === "subagent" ? item : undefined;
+    const tracked = task.progressItem;
+    if (tracked !== undefined) {
+      return {
+        task,
+        label: <span>{tracked.label ?? tracked.id}</span>,
+        activity: <CommandProgress item={tracked} />,
+        startedAtMs: item?.startedAt ? DateTime.toEpochMillis(item.startedAt) : null,
+        updatedAtMs: 0,
+      };
+    }
     return {
       task,
       label:
@@ -238,7 +274,7 @@ export function backgroundWorkNowItem(
   });
   const [only] = rows.length === 1 ? rows : [];
   const newest = rows
-    .filter((row) => row.activity)
+    .filter((row) => typeof row.activity === "string" && row.activity.length > 0)
     .toSorted((left, right) => right.updatedAtMs - left.updatedAtMs)[0];
   const isCommand = (row: (typeof rows)[number]) => row.task.kind !== "subagent";
   const startedAtMs = only?.startedAtMs ?? null;
@@ -272,6 +308,7 @@ export function backgroundWorkNowItem(
         <Fragment key={row.task.taskId}>
           {index > 0 ? ", " : null}
           {row.label}
+          {row.task.progressItem === undefined ? null : <> {row.activity}</>}
         </Fragment>
       ))
     ),

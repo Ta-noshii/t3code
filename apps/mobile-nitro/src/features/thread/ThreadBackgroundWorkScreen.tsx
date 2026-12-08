@@ -19,7 +19,11 @@ import { Text, View } from "nitro-ui-renderer";
 import { m as mNow, type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { environmentThreadShells, threadEnvironment } from "../../state/threads.ts";
+import {
+  environmentThreadDetails,
+  environmentThreadShells,
+  threadEnvironment,
+} from "../../state/threads.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
@@ -45,7 +49,14 @@ function usePendingBackgroundWork(threadRef: ScopedThreadRef, resolve: MessageRe
     environmentThreadShells.threadShellAtom(threadRef),
     (shell) => shell?.pendingBackgroundTasks,
   );
-  return { tasks: tasks ?? [], presentation: presentPendingBackgroundWork(tasks ?? [], resolve) };
+  const progressItems = useAtomValue(
+    environmentThreadDetails.threadAtom(threadRef),
+    (detail) => detail?.projection.thread.progress?.items ?? null,
+  );
+  return {
+    tasks: tasks ?? [],
+    presentation: presentPendingBackgroundWork(tasks ?? [], resolve, progressItems),
+  };
 }
 
 function BackgroundWorkRow(props: {

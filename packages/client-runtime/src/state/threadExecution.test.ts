@@ -11,6 +11,7 @@ import {
   RuntimeRequestId,
   type OrchestrationV2RunStatus,
   type OrchestrationV2RuntimeRequest,
+  type OrchestrationV2PendingBackgroundTask,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { usageLimitBlockedRun } from "@t3tools/shared/orchestrationV2ThreadError";
@@ -24,7 +25,9 @@ import {
   deriveThreadActivityRun,
   deriveThreadRuntime,
   isBackgroundWorkStopPending,
+  presentPendingBackgroundWork,
   presentRunStop,
+  progressCommandItemId,
   latestPromptSuggestion,
   shouldRecapThread,
   THREAD_RECAP_AWAY_MS,
@@ -500,5 +503,30 @@ describe("shouldRecapThread", () => {
     expect(shouldRecapThread({ ...base, now, lastSeenAt: undefined, completedAt: null })).toBe(
       false,
     );
+  });
+});
+
+describe("presentPendingBackgroundWork with a progress command", () => {
+  const task = (description: string) =>
+    ({ taskId: "task-1", kind: "command", description }) as OrchestrationV2PendingBackgroundTask;
+
+  it("names a t3 progress command by its tracker item and count", () => {
+    const presentation = presentPendingBackgroundWork(
+      [task('t3 progress run pikent --label "Render Pikachu entry" -- python3 render.py')],
+      undefined,
+      [{ id: "pikent", label: "Render Pikachu entry", status: "running", completed: 3, total: 6 }],
+    );
+    expect(presentation?.title).toBe("Running · Render Pikachu entry · 3/6");
+    expect(presentation?.items[0]?.progressItem?.id).toBe("pikent");
+  });
+
+  it("reads piped and quoted ids and keeps the command when the tracker lacks the item", () => {
+    expect(progressCommandItemId("tail -F run.log | $T3 progress pipe 'gen8' --total 900")).toBe(
+      "gen8",
+    );
+    expect(progressCommandItemId("t3 progress run --label x -- make")).toBeNull();
+    const presentation = presentPendingBackgroundWork([task("t3 progress run gone -- make")]);
+    expect(presentation?.items[0]?.progressItem).toBeUndefined();
+    expect(presentation?.items[0]?.label).toBe("t3 progress run gone -- make");
   });
 });
