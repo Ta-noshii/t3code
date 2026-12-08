@@ -865,10 +865,8 @@ export function presentPendingBackgroundWork(
             : task.kind === "command" || task.kind === "monitor"
               ? commandDisplayText(description)
               : description;
-      const progressId =
-        description !== undefined && task.kind !== "subagent"
-          ? progressCommandItemId(description)
-          : null;
+      const commandLine = task.kind === "subagent" ? undefined : (task.command ?? description);
+      const progressId = commandLine === undefined ? null : progressCommandItemId(commandLine);
       const progressItem =
         progressId === null ? undefined : progressItems?.find((item) => item.id === progressId);
       if (progressItem !== undefined) {

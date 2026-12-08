@@ -520,6 +520,15 @@ describe("presentPendingBackgroundWork with a progress command", () => {
     expect(presentation?.items[0]?.progressItem?.id).toBe("pikent");
   });
 
+  it("reads the command when the agent gave the task a description", () => {
+    const presentation = presentPendingBackgroundWork(
+      [{ ...task("Feed Gen 8 progress"), command: "tail -F run.log | t3 progress pipe gen8" }],
+      undefined,
+      [{ id: "gen8", label: "Gen 8 batch", status: "running", completed: 312, total: 900 }],
+    );
+    expect(presentation?.items[0]?.label).toBe("Gen 8 batch · 312/900");
+  });
+
   it("reads piped and quoted ids and keeps the command when the tracker lacks the item", () => {
     expect(progressCommandItemId("tail -F run.log | $T3 progress pipe 'gen8' --total 900")).toBe(
       "gen8",
