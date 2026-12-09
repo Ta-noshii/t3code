@@ -10,7 +10,13 @@ import {
   type UsageProviderKind,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
-import { CircleAlertIcon, ChevronDownIcon, InfoIcon, SlidersHorizontalIcon } from "lucide-react";
+import {
+  ArrowUpDownIcon,
+  CircleAlertIcon,
+  ChevronDownIcon,
+  InfoIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import { T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
@@ -100,9 +106,11 @@ import {
 import {
   PROVIDER_ORDER,
   PROVIDER_PRESENTATION,
+  orderedProviders,
   providersWithUsage,
   rankProvidersByMetric,
 } from "./usageProviders";
+import { UsageProviderOrderDialog } from "./UsageProviderOrderDialog";
 import {
   readUsagePagePreferences,
   saveUsagePagePreferences,
@@ -209,6 +217,9 @@ export function UsagePage() {
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
   const hiddenProviders = new Set(preferences.hiddenProviders);
+  const providerOrder = orderedProviders(preferences.providerOrder);
+  const customProviderOrder = preferences.providerOrder !== undefined;
+  const [orderDialogOpen, setOrderDialogOpen] = useState(false);
   const { days: windowDays, window } = windowSelection;
   const isPast24Hours = windowDays === 1;
   const {
@@ -406,7 +417,9 @@ export function UsagePage() {
         <WorkspaceBreadcrumbItem current className="min-w-10">
           <UsageProviderFilter
             hiddenProviders={hiddenProviders}
+            order={providerOrder}
             onChange={(next) => updatePreferences({ hiddenProviders: next })}
+            onReorder={() => setOrderDialogOpen(true)}
           />
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
@@ -547,10 +560,11 @@ export function UsagePage() {
               <UsageLimitsSection
                 selectedEnvironmentIds={selectedEnvironmentIds}
                 hiddenProviders={hiddenProviders}
+                providerOrder={providerOrder}
                 now={limitsNow}
               />
             ) : shown === null ? (
-              <UsageSkeleton />
+              <UsageSkeleton order={providerOrder} />
             ) : !canReadDiagnostics ? (
               <div className="space-y-2 py-12 text-center text-sm text-muted-foreground">
                 {selectedEnvironments.map((environment) => (
@@ -572,6 +586,7 @@ export function UsagePage() {
                 metric={metric === "tokens" ? "tokens" : "cost"}
                 selectedEnvironments={selectedEnvironments}
                 hiddenProviders={hiddenProviders}
+                providerOrder={customProviderOrder ? providerOrder : null}
                 refreshingUsage={refreshingUsage}
                 showChatGptSharing={showChatGptSharing}
                 onSelectModel={selectUsageModel}
@@ -596,6 +611,20 @@ export function UsagePage() {
           onSetPrice={(model) => setPriceDialog({ model })}
         />
       )}
+      {orderDialogOpen ? (
+        <UsageProviderOrderDialog
+          order={providerOrder}
+          custom={customProviderOrder}
+          hiddenProviders={hiddenProviders}
+          onChange={(next) => updatePreferences({ providerOrder: next })}
+          onReset={() => {
+            const { providerOrder: _, ...rest } = preferences;
+            setPreferences(rest);
+            saveUsagePagePreferences(rest);
+          }}
+          onOpenChange={setOrderDialogOpen}
+        />
+      ) : null}
       {priceDialog ? (
         <UsagePriceOverrides
           usage={environments}
@@ -620,6 +649,7 @@ function UsageOverview({
   metric,
   selectedEnvironments,
   hiddenProviders,
+  providerOrder,
   refreshingUsage,
   showChatGptSharing,
   onSelectModel,
@@ -633,6 +663,8 @@ function UsageOverview({
   readonly metric: "tokens" | "cost";
   readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
+  /** The user's own provider order; null ranks providers by the metric. */
+  readonly providerOrder: readonly UsageProviderKind[] | null;
   readonly refreshingUsage: boolean;
   readonly showChatGptSharing: boolean;
   readonly onSelectModel: (key: string) => void;
@@ -679,7 +711,10 @@ function UsageOverview({
     (peak, model) => Math.max(peak, metric === "tokens" ? model.totalTokens : model.costUsd),
     0,
   );
-  const rankedProviders = rankProvidersByMetric(activeProviders, merged.providers, metric);
+  const rankedProviders =
+    providerOrder === null
+      ? rankProvidersByMetric(activeProviders, merged.providers, metric)
+      : providerOrder.filter((provider) => activeProviders.includes(provider));
 
   return (
     <div aria-busy={loadingPartial} className="flex flex-col gap-6">
@@ -1340,13 +1375,17 @@ function UsageEnvironmentFilter({
 
 function UsageProviderFilter({
   hiddenProviders,
+  order,
   onChange,
+  onReorder,
 }: {
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
+  readonly order: readonly UsageProviderKind[];
   readonly onChange: (hiddenProviders: readonly UsageProviderKind[]) => void;
+  readonly onReorder: () => void;
 }) {
   const gt = useGT();
-  const visible = PROVIDER_ORDER.filter((provider) => !hiddenProviders.has(provider));
+  const visible = order.filter((provider) => !hiddenProviders.has(provider));
   const label =
     visible.length === PROVIDER_ORDER.length
       ? gt`All providers`
@@ -1380,7 +1419,7 @@ function UsageProviderFilter({
           <T>All providers</T>
         </MenuCheckboxItem>
         <MenuSeparator />
-        {PROVIDER_ORDER.map((provider) => (
+        {order.map((provider) => (
           <MenuCheckboxItem
             key={provider}
             checked={!hiddenProviders.has(provider)}
@@ -1399,12 +1438,17 @@ function UsageProviderFilter({
             </span>
           </MenuCheckboxItem>
         ))}
+        <MenuSeparator />
+        <MenuItem onClick={onReorder}>
+          <ArrowUpDownIcon aria-hidden />
+          <T>Reorder providers…</T>
+        </MenuItem>
       </MenuPopup>
     </Menu>
   );
 }
 
-function UsageSkeleton() {
+function UsageSkeleton({ order }: { readonly order: readonly UsageProviderKind[] }) {
   const gt = useGT();
   return (
     <>
@@ -1414,7 +1458,7 @@ function UsageSkeleton() {
             <Skeleton className="h-10 w-36" />
             <Skeleton className="h-4 w-32" />
           </div>
-          {PROVIDER_ORDER.map((provider) => (
+          {order.map((provider) => (
             <div key={provider} className="flex flex-col gap-1">
               <div className="flex min-h-5 items-center justify-between gap-4">
                 <span className="flex items-center gap-2">

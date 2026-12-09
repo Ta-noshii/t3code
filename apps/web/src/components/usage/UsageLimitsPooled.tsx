@@ -14,6 +14,7 @@ import {
 } from "@t3tools/shared/usageLimits";
 import { T, Var, useGT, useMessages, plural, part } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
+import type { UsageProviderKind } from "@t3tools/contracts";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { AlertTriangleIcon, ExternalLinkIcon, TicketIcon } from "lucide-react";
 import {
@@ -38,6 +39,7 @@ import { Button } from "../ui/button";
 import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { sortByProviderOrder, usageProviderForDriver } from "./usageProviders";
 import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
 import {
   collectExternalUsageLinks,
@@ -683,16 +685,22 @@ function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: nu
 
 export function UsageLimitsPooled({
   presentations,
+  providerOrder,
   now,
 }: {
   readonly presentations: Parameters<typeof collectLimitAccounts>[0];
+  readonly providerOrder: readonly UsageProviderKind[];
   readonly now: number;
 }) {
   const gt = useGT();
   const m = useMessages();
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
-  const pools = collectLimitPools(collectLimitAccounts(presentations), now);
+  const pools = sortByProviderOrder(
+    collectLimitPools(collectLimitAccounts(presentations), now),
+    providerOrder,
+    (pool) => usageProviderForDriver(pool.driver),
+  );
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);

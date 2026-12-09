@@ -84,3 +84,44 @@ export function rankProvidersByMetric(
     totals.find((entry) => entry.provider === provider)?.[field] ?? 0;
   return providers.toSorted((left, right) => value(right) - value(left));
 }
+
+/** Every provider, the saved ones first in their saved order, then any the save predates. */
+export function orderedProviders(
+  saved: readonly UsageProviderKind[] | undefined,
+): readonly UsageProviderKind[] {
+  if (saved === undefined) return PROVIDER_ORDER;
+  const known = [...new Set(saved)].filter((provider) => PROVIDER_ORDER.includes(provider));
+  return [...known, ...PROVIDER_ORDER.filter((provider) => !known.includes(provider))];
+}
+
+export function moveProvider(
+  order: readonly UsageProviderKind[],
+  provider: UsageProviderKind,
+  steps: number,
+): readonly UsageProviderKind[] {
+  const from = order.indexOf(provider);
+  if (from === -1) return order;
+  const to = Math.max(0, Math.min(order.length - 1, from + steps));
+  const next = order.filter((entry) => entry !== provider);
+  next.splice(to, 0, provider);
+  return next;
+}
+
+/** Sorts items by their provider's place in `order`; items with no usage provider keep their place after the rest. */
+export function sortByProviderOrder<T>(
+  items: readonly T[],
+  order: readonly UsageProviderKind[],
+  providerOf: (item: T) => UsageProviderKind | undefined,
+): readonly T[] {
+  const rank = (item: T) => {
+    const provider = providerOf(item);
+    const index = provider === undefined ? -1 : order.indexOf(provider);
+    return index === -1 ? order.length : index;
+  };
+  return items.toSorted((left, right) => rank(left) - rank(right));
+}
+
+/** The usage provider a server driver reports as. */
+export function usageProviderForDriver(driver: ProviderDriverKind): UsageProviderKind | undefined {
+  return PROVIDER_ORDER.find((provider) => PROVIDER_PRESENTATION[provider].driverKind === driver);
+}
