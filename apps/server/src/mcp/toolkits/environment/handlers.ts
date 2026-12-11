@@ -1,4 +1,5 @@
 import {
+  type ServerProvider,
   type McpServerConfig,
   type McpServerProjectOverride,
   type McpServerVariable,
@@ -9,7 +10,9 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import { remainingPercent } from "@t3tools/shared/usageLimits";
 import * as Environment from "../../../environment/ServerEnvironment.ts";
+import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
@@ -270,6 +273,37 @@ const machine = Effect.gen(function* () {
   };
 });
 
+/** Enabled providers' limit windows, as `t3_usage_limits` shows them. */
+export function usageLimitsView(providers: ReadonlyArray<ServerProvider>) {
+  return {
+    providers: providers.flatMap((provider) => {
+      const limits = provider.usageLimits;
+      if (!provider.enabled || limits === undefined) return [];
+      const unavailable = limits.needsUsageAccess
+        ? "The user has not allowed T3 to read this provider's usage yet (Usage page)."
+        : limits.unavailable === undefined
+          ? undefined
+          : (limits.unavailable.message ?? limits.unavailable.reason);
+      return [
+        {
+          instanceId: provider.instanceId,
+          driver: provider.driver,
+          name: provider.displayName ?? provider.driver,
+          checkedAt: limits.checkedAt,
+          windows: limits.windows.map((window) => ({
+            label: window.label,
+            kind: window.kind,
+            leftPercent: remainingPercent(window),
+            ...(window.resetsAt === undefined ? {} : { resetsAt: window.resetsAt }),
+            ...(window.modelIds === undefined ? {} : { models: window.modelIds }),
+          })),
+          ...(unavailable === undefined ? {} : { unavailable }),
+        },
+      ];
+    }),
+  };
+}
+
 const access = Effect.gen(function* () {
   const context = yield* readCaller();
   const environment = yield* Environment.ServerEnvironment;
@@ -294,6 +328,14 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
         preferences: preferences(current),
         machine: yield* machine,
       };
+    }),
+  ),
+  t3_usage_limits: McpToolAccess.reads(({ refresh }) =>
+    Effect.gen(function* () {
+      yield* access;
+      const registry = yield* ProviderRegistry.ProviderRegistry;
+      if (refresh === true) yield* registry.refreshUsageLimits();
+      return usageLimitsView(yield* registry.getProviders);
     }),
   ),
   t3_environment_preferences_update: McpToolAccess.writesEnvironment((patch, check) =>

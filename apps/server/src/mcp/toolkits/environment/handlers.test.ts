@@ -270,3 +270,59 @@ it.effect("t3_mcp_server_update with projectId switches the environment's server
     ),
   );
 });
+
+it("usage limits show room left per window and skip providers without limits", () => {
+  const provider = (fields: Record<string, unknown>) =>
+    ({
+      instanceId: ProviderInstanceId.make("claudeAgent_me"),
+      driver: "claudeAgent",
+      enabled: true,
+      ...fields,
+    }) as unknown as Parameters<typeof EnvironmentHandlers.usageLimitsView>[0][number];
+  const view = EnvironmentHandlers.usageLimitsView([
+    provider({
+      displayName: "Claude",
+      usageLimits: {
+        checkedAt: "2026-12-11T20:00:00.000Z",
+        windows: [
+          {
+            id: "weekly",
+            kind: "weekly",
+            label: "Weekly",
+            usedPercent: 73.4,
+            resetsAt: "2026-12-15T08:00:00.000Z",
+          },
+          {
+            id: "fable",
+            kind: "weekly",
+            label: "Weekly · Fable",
+            usedPercent: 22,
+            modelIds: ["claude-fable-5-2"],
+          },
+        ],
+      },
+    }),
+    provider({ instanceId: ProviderInstanceId.make("codex"), driver: "codex" }),
+    provider({
+      enabled: false,
+      usageLimits: { checkedAt: "2026-12-11T20:00:00.000Z", windows: [] },
+    }),
+    provider({
+      instanceId: ProviderInstanceId.make("cursor"),
+      driver: "cursor",
+      usageLimits: { checkedAt: "2026-12-11T20:00:00.000Z", windows: [], needsUsageAccess: true },
+    }),
+  ]);
+  expect(view.providers.map((entry) => entry.instanceId)).toEqual(["claudeAgent_me", "cursor"]);
+  expect(view.providers[0]).toEqual({
+    instanceId: "claudeAgent_me",
+    driver: "claudeAgent",
+    name: "Claude",
+    checkedAt: "2026-12-11T20:00:00.000Z",
+    windows: [
+      { label: "Weekly", kind: "weekly", leftPercent: 27, resetsAt: "2026-12-15T08:00:00.000Z" },
+      { label: "Weekly · Fable", kind: "weekly", leftPercent: 78, models: ["claude-fable-5-2"] },
+    ],
+  });
+  expect(view.providers[1]?.unavailable).toContain("not allowed");
+});

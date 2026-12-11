@@ -15,6 +15,7 @@ import {
 import * as Schema from "effect/Schema";
 import { Tool, Toolkit } from "effect/ai";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
+import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
@@ -150,8 +151,43 @@ const McpServerUpdateTool = Tool.make("t3_mcp_server_update", {
     servers: Schema.Record(McpServerName, mcpServerFields(McpValueRead)),
   }),
 }).annotate(Tool.Destructive, true);
+const UsageWindow = Schema.Struct({
+  label: Schema.String,
+  kind: Schema.String,
+  leftPercent: Schema.Number,
+  resetsAt: Schema.optionalKey(Schema.String),
+  /** Present when the window counts only these models. */
+  models: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+const UsageLimitsTool = Tool.make("t3_usage_limits", {
+  ...shared,
+  dependencies: [...shared.dependencies, ProviderRegistry.ProviderRegistry],
+  description:
+    "Read each provider account's subscription limits on this environment, as the Usage page shows them: `leftPercent` is room left in each window. Use it to pace long work or switch models before a limit runs out. `refresh: true` asks the providers first (slower).",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    refresh: Schema.optional(Schema.Boolean),
+  }),
+  success: Schema.Struct({
+    providers: Schema.Array(
+      Schema.Struct({
+        instanceId: Schema.String,
+        driver: Schema.String,
+        name: Schema.String,
+        /** When the limits were last read from the provider. */
+        checkedAt: Schema.optionalKey(Schema.String),
+        windows: Schema.Array(UsageWindow),
+        /** Why there are no windows, when the provider could not report them. */
+        unavailable: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  }),
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false);
 export const EnvironmentToolkit = Toolkit.make(
   EnvironmentReadTool,
+  UsageLimitsTool,
   EnvironmentPreferencesTool,
   McpServersReadTool,
   McpServerUpdateTool,
