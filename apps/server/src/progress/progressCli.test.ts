@@ -252,6 +252,37 @@ describe("runProgressCommand run", () => {
     }
   });
 
+  it("says the item was stopped when t3 progress itself got a signal", async () => {
+    const { sent, send } = recordingSender();
+    let child: { kill(signal?: NodeJS.Signals): boolean } | undefined;
+    let stoppedBy: NodeJS.Signals | undefined;
+    const stdout = collect();
+    const stderr = collect();
+    const stdin = new NodeStream.PassThrough();
+    stdin.end();
+    const running = runProgressCommand({
+      args: ["run", "x", ...node("console.log('1/9'); setTimeout(() => {}, 30_000);")],
+      env: {},
+      stdin,
+      stdout: stdout.stream,
+      stderr: stderr.stream,
+      send,
+      intervalMs: 0,
+      onChild: (spawned) => {
+        child = spawned;
+      },
+      stoppedBy: () => stoppedBy,
+    });
+    await new Promise((resolve) => stdout.stream.once("data", resolve));
+    stoppedBy = "SIGTERM";
+    child!.kill("SIGTERM");
+    expect(await running).toBe(143);
+    expect(sent.at(-1)).toMatchObject({
+      status: "failed",
+      detail: "t3 progress was stopped by SIGTERM",
+    });
+  });
+
   it("returns 127 when the command cannot start", async () => {
     const { sent, send } = recordingSender();
     const result = await run(["run", "x", "--", "/nonexistent/t3-progress-test"], { send });

@@ -2,6 +2,7 @@
 // process modules and plain JSON rather than Effect services.
 // @effect-diagnostics nodeBuiltinImport:off preferSchemaOverJson:off globalTimers:off
 import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeStringDecoder from "node:string_decoder";
 
@@ -489,6 +490,22 @@ export interface ProgressRunOptions extends Streams {
   readonly onChild?: (
     child: NodeJS.EventEmitter & { kill(signal?: NodeJS.Signals): boolean },
   ) => void;
+  /** The signal that stopped `t3 progress` itself, if any, so the item says why it ended. */
+  readonly stoppedBy?: () => NodeJS.Signals | undefined;
+}
+
+const SETPRIV_PATHS = ["/usr/bin/setpriv", "/bin/setpriv"];
+
+/**
+ * On Linux the command gets SIGTERM if `t3 progress` dies without a chance to forward a signal
+ * (SIGKILL of its process group, as a harness tearing down a background shell does). Without this,
+ * a command that leads its own process group, such as `timeout ...`, keeps running untracked.
+ */
+function withParentDeathSignal(command: ReadonlyArray<string>): ReadonlyArray<string> {
+  // oxlint-disable-next-line t3code/no-global-process-runtime -- The fast path runs before the Effect runtime loads.
+  if (process.platform !== "linux") return command;
+  const setpriv = SETPRIV_PATHS.find((path) => NodeFS.existsSync(path));
+  return setpriv === undefined ? command : [setpriv, "--pdeathsig", "TERM", "--", ...command];
 }
 
 const SIGNAL_NUMBERS: Partial<Record<NodeJS.Signals, number>> = {
@@ -568,7 +585,7 @@ export async function runProgressCommand(options: ProgressRunOptions): Promise<n
     detail: "",
     ...(parsed.label === undefined ? {} : { label: parsed.label }),
   });
-  const [file, ...commandArgs] = parsed.command;
+  const [file, ...commandArgs] = withParentDeathSignal(parsed.command);
   const exitCode = await new Promise<number>((resolve) => {
     const child = NodeChildProcess.spawn(file!, commandArgs, {
       stdio: ["inherit", "pipe", "pipe"],
@@ -590,7 +607,12 @@ export async function runProgressCommand(options: ProgressRunOptions): Promise<n
       resolve(code ?? 128 + (signal === null ? 0 : (SIGNAL_NUMBERS[signal] ?? 0)));
     });
   });
-  await reporter.finish({ status: exitCode === 0 ? "done" : "failed" });
+  const stoppedBy = options.stoppedBy?.();
+  await reporter.finish(
+    stoppedBy === undefined
+      ? { status: exitCode === 0 ? "done" : "failed" }
+      : { status: "failed", detail: `t3 progress was stopped by ${stoppedBy}` },
+  );
   options.stdout.off("error", ignoreWriteError);
   options.stderr.off("error", ignoreWriteError);
   return exitCode;
@@ -601,9 +623,11 @@ const FORWARDED_SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
 /** `t3 progress ...` before the CLI graph loads. Ends the process with the command's exit code. */
 export async function runProgressCliFastPath(args: ReadonlyArray<string>): Promise<void> {
   let child: { kill(signal?: NodeJS.Signals): boolean } | undefined;
+  let stoppedBy: NodeJS.Signals | undefined;
   const handlers = FORWARDED_SIGNALS.map((signal) => {
     // The wrapped command decides how to stop; its exit code then ends this process.
     const handler = () => {
+      stoppedBy ??= signal;
       if (child === undefined) process.exit(128 + (SIGNAL_NUMBERS[signal] ?? 0));
       child.kill(signal);
     };
@@ -619,6 +643,7 @@ export async function runProgressCliFastPath(args: ReadonlyArray<string>): Promi
     onChild: (spawned) => {
       child = spawned;
     },
+    stoppedBy: () => stoppedBy,
   });
   for (const [signal, handler] of handlers) process.off(signal, handler);
   process.exitCode = code;
