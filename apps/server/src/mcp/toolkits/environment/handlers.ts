@@ -4,6 +4,7 @@ import {
   type McpServerProjectOverride,
   type McpServerVariable,
   OrchestratorMcpFailure,
+  ProviderInstanceId,
   type ProjectId,
   type SecretRef,
   type ServerSettings,
@@ -13,6 +14,7 @@ import * as Option from "effect/Option";
 import { remainingPercent } from "@t3tools/shared/usageLimits";
 import * as Environment from "../../../environment/ServerEnvironment.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as UsageWatches from "../../../usage/UsageWatches.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
@@ -336,6 +338,53 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
       const registry = yield* ProviderRegistry.ProviderRegistry;
       if (refresh === true) yield* registry.refreshUsageLimits();
       return usageLimitsView(yield* registry.getProviders);
+    }),
+  ),
+  t3_usage_watch: McpToolAccess.actsAsCaller(({ leftPercent, window, provider, note, cancel }) =>
+    Effect.gen(function* () {
+      const { scope } = yield* access;
+      const caller = yield* McpInvocationContext.requireThreadScope(scope, "t3_usage_watch");
+      const threadId = caller.thread.threadId;
+      const service = yield* UsageWatches.UsageWatches;
+      const listed = Effect.map(service.list(threadId), (watches) =>
+        watches.map((watch) => ({
+          watchId: watch.id,
+          provider: watch.instanceId,
+          ...(watch.window === undefined ? {} : { window: watch.window }),
+          leftPercent: watch.leftPercent,
+          ...(watch.note === undefined ? {} : { note: watch.note }),
+        })),
+      );
+      if (cancel !== undefined) {
+        const cancelled = yield* service.cancel(threadId, cancel);
+        return { cancelled, watches: yield* listed };
+      }
+      if (leftPercent === undefined) return { watches: yield* listed };
+      const result = yield* service
+        .add({
+          threadId,
+          instanceId: ProviderInstanceId.make(provider ?? caller.thread.providerInstanceId),
+          window,
+          leftPercent,
+          note,
+        })
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new OrchestratorMcpFailure({ code: "invalid_request", message: error.message }),
+          ),
+        );
+      if (result.reached !== undefined) {
+        return {
+          reached: {
+            provider: result.reached.providerName,
+            window: result.reached.windowLabel,
+            leftPercent: result.reached.left,
+          },
+          watches: yield* listed,
+        };
+      }
+      return { watchId: result.watch.id, watches: yield* listed };
     }),
   ),
   t3_environment_preferences_update: McpToolAccess.writesEnvironment((patch, check) =>

@@ -13,9 +13,10 @@ import {
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { Tool, Toolkit } from "effect/ai";
+import { McpSchema, Tool, Toolkit } from "effect/ai";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as UsageWatches from "../../../usage/UsageWatches.ts";
 import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
@@ -185,9 +186,44 @@ const UsageLimitsTool = Tool.make("t3_usage_limits", {
 })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false);
+const UsageWatchView = Schema.Struct({
+  watchId: Schema.String,
+  provider: Schema.String,
+  window: Schema.optionalKey(Schema.String),
+  leftPercent: Schema.Number,
+  note: Schema.optionalKey(Schema.String),
+});
+const UsageWatchTool = Tool.make("t3_usage_watch", {
+  ...shared,
+  dependencies: [...shared.dependencies, UsageWatches.UsageWatches],
+  description:
+    "Get a message in this thread when a usage window falls to `leftPercent` or below, e.g. `{leftPercent: 20, window: \"Weekly\"}`. It fires once, whether you are working or idle, and checks about every 5 minutes. `provider` is an instanceId from t3_usage_limits (default: this thread's provider); omit `window` to watch every window. `note` comes back with the alert: put what to do then. Set several watches for several points. `cancel` takes a watchId. With neither, lists this thread's watches. If the window is already there, `reached` says so and nothing is stored.",
+  parameters: Schema.Struct({
+    leftPercent: Schema.optional(
+      Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
+    ),
+    window: Schema.optional(Schema.String),
+    provider: Schema.optional(Schema.String),
+    note: Schema.optional(Schema.String.check(Schema.isMaxLength(4000))),
+    cancel: Schema.optional(Schema.String),
+  }),
+  success: Schema.Struct({
+    /** The watch just set; absent when it was cancelled, listed, or already reached. */
+    watchId: Schema.optionalKey(Schema.String),
+    cancelled: Schema.optionalKey(Schema.Boolean),
+    reached: Schema.optionalKey(
+      Schema.Struct({ provider: Schema.String, window: Schema.String, leftPercent: Schema.Number }),
+    ),
+    watches: Schema.Array(UsageWatchView),
+  }),
+})
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 export const EnvironmentToolkit = Toolkit.make(
   EnvironmentReadTool,
   UsageLimitsTool,
+  UsageWatchTool,
   EnvironmentPreferencesTool,
   McpServersReadTool,
   McpServerUpdateTool,

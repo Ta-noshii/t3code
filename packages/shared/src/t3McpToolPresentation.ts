@@ -434,6 +434,7 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     "environment-read",
   ),
   t3_usage_limits: tool(["Read", "Reading", "Read", "usage limits"], "environment-read"),
+  t3_usage_watch: tool(["Set", "Setting", "Set", "a usage watch"], "environment-read"),
   t3_thread_handoff: tool(
     ["Ask", "Asking", "Asked", "to move this thread to another environment"],
     "thread-update",

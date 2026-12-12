@@ -66,6 +66,7 @@ import * as ThreadLaunchService from "./ThreadLaunchService.ts";
 import * as ThreadForkService from "./ThreadForkService.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as UsageWatches from "../usage/UsageWatches.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ThreadTransferService from "./ThreadTransferService.ts";
 import * as ThreadRecapService from "./ThreadRecapService.ts";
@@ -499,6 +500,7 @@ export const layerProduction = Layer.mergeAll(
       ),
     ),
   ),
+  UsageWatches.layer.pipe(Layer.provide(layerThreadManagementProvided)),
   layerProviderContinuationWorkerProvided,
   layerAgentSessionScannerProvided,
   layerAgentSessionImporterProvided,
