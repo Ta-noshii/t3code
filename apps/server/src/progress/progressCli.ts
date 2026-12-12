@@ -15,6 +15,9 @@ const URL_ENV = "T3CODE_AGENT_SHELL_URL";
 const AUTHORIZATION_ENV = "T3CODE_AGENT_SHELL_AUTHORIZATION";
 const REQUEST_TIMEOUT_MS = 2_000;
 const DEFAULT_INTERVAL_MS = 1_000;
+/** T3 swaps or restarts its server in a few seconds; a failed update waits this long before retrying. */
+const RETRY_MS = 5_000;
+const FINAL_RETRY_MS = 3_000;
 // Matches the contract caps; the server checks them again.
 const MAX_ID_LENGTH = 64;
 const MAX_COUNT = 1_000_000_000;
@@ -346,10 +349,9 @@ const defaultSchedule = (run: () => void, delayMs: number) => {
 };
 
 /**
- * Sends one item's updates in order, one request at a time. Status changes go
- * out at once; counts at most once per interval and only when the bar moves a
- * whole percent, so a long build adds about a hundred tracker events. The
- * first failure prints one warning; later sends keep trying quietly.
+ * Sends one item's updates in order: status at once, counts at most once per
+ * interval and per whole percent. The first failure warns once; an update T3
+ * missed while restarting is queued again, so no status or final count is lost.
  */
 export function createProgressReporter(options: ReporterOptions) {
   const now = options.now ?? Date.now;
@@ -364,21 +366,30 @@ export function createProgressReporter(options: ReporterOptions) {
   let latest: ParsedProgress | undefined;
   let warned = false;
   let finishing = false;
+  let reached = false;
+  let retryAt = Number.NEGATIVE_INFINITY;
 
+  /** Resolves false when the update should be sent again. */
   const send = (fields: ItemFields) =>
     options.send({ items: [{ id: options.id, ...fields }] }).then((result) => {
-      if (!result.ok && !warned) {
+      if (result.ok) {
+        reached = true;
+        return true;
+      }
+      if (!warned) {
         warned = true;
         options.warn(
           `t3 progress: could not update the tracker: ${result.error} The command's output and exit code are unaffected.`,
         );
       }
+      return result.exitCode !== 3;
     });
 
   const kick = () => {
     if (finishing || inFlight !== undefined || pending === undefined) return;
-    const wait = lastSentAt + intervalMs - now();
-    if (wait > 0 && !urgent) {
+    const retryWait = retryAt - now();
+    const wait = urgent ? retryWait : Math.max(lastSentAt + intervalMs - now(), retryWait);
+    if (wait > 0) {
       cancelTimer ??= schedule(() => {
         cancelTimer = undefined;
         kick();
@@ -391,10 +402,17 @@ export function createProgressReporter(options: ReporterOptions) {
     pending = undefined;
     urgent = false;
     lastSentAt = now();
-    inFlight = send(fields).finally(() => {
-      inFlight = undefined;
-      kick();
-    });
+    inFlight = send(fields)
+      .then((delivered) => {
+        if (delivered) return;
+        // Newer fields win over the ones being retried.
+        pending = { ...fields, ...pending };
+        retryAt = now() + Math.max(intervalMs, RETRY_MS);
+      })
+      .finally(() => {
+        inFlight = undefined;
+        kick();
+      });
   };
 
   const merge = (fields: ItemFields) => {
@@ -441,7 +459,10 @@ export function createProgressReporter(options: ReporterOptions) {
             };
       const rest = { ...pending, ...(lastKey === undefined ? {} : last), ...fields };
       pending = undefined;
-      if (Object.keys(rest).length > 0) await send(rest);
+      if (Object.keys(rest).length === 0 || (await send(rest)) || !reached) return;
+      // T3 answered earlier in the run, so it is likely mid-restart: one more try.
+      await new Promise<void>((resolve) => schedule(resolve, FINAL_RETRY_MS));
+      await send(rest);
     },
   };
 }

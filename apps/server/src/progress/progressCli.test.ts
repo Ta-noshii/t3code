@@ -157,6 +157,53 @@ describe("createProgressReporter", () => {
     expect(sent.at(-1)).toEqual({ id: "build", completed: 31, total: 1000, status: "done" });
     expect(sent).toHaveLength(3);
   });
+
+  it("re-sends an update T3 missed while restarting, including the final count", async () => {
+    let clock = 0;
+    const timers: Array<{ at: number; run: () => void }> = [];
+    const sent: Array<Record<string, unknown>> = [];
+    // Answers in this order; once the list runs out, every request succeeds.
+    const answers: Array<SendResult> = [];
+    const send: SendUpdate = (body) => {
+      sent.push(...(body.items as Array<Record<string, unknown>>));
+      return Promise.resolve(answers.shift() ?? { ok: true, message: "" });
+    };
+    const timeout: SendResult = { ok: false, exitCode: 3, error: "T3 did not answer in time." };
+    const warnings: Array<string> = [];
+    const reporter = createProgressReporter({
+      id: "rec",
+      send,
+      warn: (message) => warnings.push(message),
+      now: () => clock,
+      schedule: (fn, delay) => {
+        const timer = { at: clock + delay, run: fn };
+        timers.push(timer);
+        return () => timers.splice(timers.indexOf(timer), 1);
+      },
+      intervalMs: 1_000,
+    });
+    answers.push(timeout);
+    reporter.mark({ status: "running", label: "Record takes" });
+    await reporter.idle();
+    expect(timers.map((timer) => timer.at)).toEqual([5_000]);
+    clock = 5_000;
+    timers.shift()!.run();
+    await reporter.idle();
+    expect(sent.at(-1)).toEqual({ id: "rec", status: "running", label: "Record takes" });
+
+    reporter.progress({ completed: 9, total: 10 });
+    answers.push(timeout);
+    const finished = reporter.finish({ status: "done" });
+    // The final send failed after T3 had answered, so one more try is scheduled.
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    timers.shift()!.run();
+    await finished;
+    const last = { id: "rec", completed: 9, total: 10, status: "done" };
+    expect(sent.slice(-2)).toEqual([last, last]);
+    expect(warnings).toHaveLength(1);
+  });
 });
 
 describe("runProgressCommand run", () => {
