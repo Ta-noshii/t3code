@@ -60,6 +60,7 @@ const makeAdapter = (
   cwd: string,
   turns: Array<StartedTurn>,
   interrupt: () => Effect.Effect<void>,
+  steer: ProviderAdapter.ProviderAdapterV2SessionRuntime["steerTurn"] = () => Effect.die("unused"),
 ) => {
   const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
     instanceId,
@@ -125,7 +126,7 @@ const makeAdapter = (
                 },
               });
             }),
-          steerTurn: () => Effect.die("unused"),
+          steerTurn: steer,
           interruptTurn: () => Effect.suspend(interrupt),
           respondToRuntimeRequest: () => Effect.die("unused"),
           readThreadSnapshot: () => Effect.die("unused"),
@@ -375,10 +376,16 @@ it.effect("task_cancel cancels the follow-up its parent queued in the child", ()
   Effect.gen(function* () {
     const cwd = yield* checkpointWorkspace("task-cancel-queued-follow-up");
     const turns: Array<StartedTurn> = [];
+    const steers: Array<ProviderAdapter.ProviderAdapterV2SteerInput> = [];
     // Set once the child runs: the provider confirms Stop by ending its turn.
     let onInterrupt: Effect.Effect<void> = Effect.void;
     const layerTest = makeLayer(
-      makeAdapter(cwd, turns, () => onInterrupt),
+      makeAdapter(
+        cwd,
+        turns,
+        () => onInterrupt,
+        (input) => Effect.sync(() => void steers.push(input)),
+      ),
       new Map(),
     );
 
@@ -470,7 +477,7 @@ it.effect("task_cancel cancels the follow-up its parent queued in the child", ()
         { discard: true },
       );
 
-      const scope: McpInvocationScope = {
+      const scope = {
         environmentId: EnvironmentId.make("environment:task-cancel-follow-up"),
         requestNamespace: "provider-session:task-cancel-follow-up",
         thread: {
@@ -481,15 +488,34 @@ it.effect("task_cancel cancels the follow-up its parent queued in the child", ()
         client: undefined,
         capabilities: new Set(["orchestration"]),
         issuedAt: 1,
-      };
+      } satisfies McpInvocationScope;
       const sent = yield* service.sendToThread(scope, {
         threadId: childThreadId,
         message: "Also check the logs",
         mode: "queue",
         clientRequestId: "queue-follow-up",
       });
+      const reply = yield* service.sendToThread(
+        {
+          ...scope,
+          requestNamespace: "provider-session:task-cancel-follow-up-child",
+          thread: { ...scope.thread, threadId: childThreadId },
+        },
+        {
+          threadId: parentThreadId,
+          message: "The result changes the plan for this turn.",
+          mode: "steer",
+          clientRequestId: "steer-reply",
+        },
+      );
       yield* worker.drain();
       assert.equal(sent.status, "queued");
+      assert.equal(reply.delivery, "steered");
+      assert.equal(reply.runId, parentRun.id);
+      assert.deepEqual(
+        steers.map((steer) => steer.message.messageId),
+        [reply.messageId],
+      );
 
       const cancelled = yield* service.cancelTask(scope, {
         taskId: task.id,

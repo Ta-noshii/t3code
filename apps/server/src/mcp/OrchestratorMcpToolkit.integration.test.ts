@@ -457,7 +457,6 @@ describe("orchestrator MCP toolkit", () => {
         const queuedFollowupCall = yield* invoke("t3_thread_send", {
           threadId: localChild(delegated.childThreadId),
           message: queuedFollowupPrompt,
-          mode: "queue",
           clientRequestId: "delegated-child-replay-queued-1",
         });
         const queuedFollowup = yield* decodeThreadSendResult(
@@ -466,7 +465,9 @@ describe("orchestrator MCP toolkit", () => {
         expect(queuedFollowup).toMatchObject({
           status: "queued",
           delivery: "queued",
+          note: "T3 queued your message for a later turn.",
         });
+        expect(JSON.stringify(queuedFollowupCall.content)).toContain(queuedFollowup.note);
 
         const pendingProjection = yield* orchestrator.getThreadProjection(
           localChild(delegated.childThreadId),

@@ -481,6 +481,7 @@ it.effect("an agent here works on a linked environment's threads within its own 
         environmentId: box.environmentId,
         threadId: boxThread,
         message: "Change course.",
+        mode: "steer",
       });
       expect(failureOf(planned)).toMatchObject({ code: "interaction_mode_escalation_denied" });
       expect((yield* Ref.get(seen)).sends).toHaveLength(1);

@@ -652,7 +652,13 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
     Schema.Boolean.annotate({ description: "Send to each of your delegated child threads." }),
   ),
   message: OrchestratorMcpPrompt,
-  mode: Schema.optional(Schema.Literals(["auto", "queue", "steer", "restart"])),
+  mode: Schema.Literals(["auto", "queue", "steer", "restart"]).pipe(
+    Schema.withDecodingDefault(Effect.succeed("queue" as const)),
+    Schema.annotate({
+      description:
+        "Defaults to queue (start if idle). Use steer to send into the running turn now.",
+    }),
+  ),
   freshContext: Schema.optional(
     Schema.Boolean.annotate({
       description:
@@ -677,6 +683,7 @@ export const OrchestratorMcpThreadSendResult = Schema.Struct({
   taskId: Schema.optional(NodeId),
   status: OrchestrationV2RunStatus,
   delivery: Schema.Literals(["started", "queued", "steered", "restarted"]),
+  note: Schema.optional(Schema.String),
 });
 export type OrchestratorMcpThreadSendResult = typeof OrchestratorMcpThreadSendResult.Type;
 

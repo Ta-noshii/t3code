@@ -310,14 +310,22 @@ const handlers = {
       Effect.gen(function* () {
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const remote = yield* RemoteDelegation.RemoteDelegation;
-        if (!("results" in sent)) return yield* remote.followUp(scope, environmentId, input, sent);
+        if (!("results" in sent)) {
+          return yield* remote.followUp(
+            scope,
+            environmentId,
+            input,
+            OrchestratorMcpService.withThreadSendQueueNote(sent),
+          );
+        }
         const results: Array<OrchestratorMcpThreadBroadcastResult["results"][number]> = [];
         for (const result of sent.results) {
           if (!result.ok) {
             results.push(result);
             continue;
           }
-          const { ok: _ok, name, ...send } = result;
+          const { ok: _ok, name, ...receipt } = result;
+          const send = OrchestratorMcpService.withThreadSendQueueNote(receipt);
           // The message went out either way, so a follow-up that cannot be recorded keeps its receipt.
           const followed = yield* remote
             .followUp(scope, environmentId, input, send)
