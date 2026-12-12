@@ -13,7 +13,8 @@ import * as NodeStringDecoder from "node:string_decoder";
 const PROGRESS_ROUTE = "/api/agent-shell/progress";
 const URL_ENV = "T3CODE_AGENT_SHELL_URL";
 const AUTHORIZATION_ENV = "T3CODE_AGENT_SHELL_AUTHORIZATION";
-const REQUEST_TIMEOUT_MS = 2_000;
+// Generous: under heavy load this process gets CPU late, and T3 itself answers in milliseconds.
+const REQUEST_TIMEOUT_MS = 8_000;
 const DEFAULT_INTERVAL_MS = 1_000;
 /** T3 swaps or restarts its server in a few seconds; a failed update waits this long before retrying. */
 const RETRY_MS = 5_000;
@@ -299,8 +300,13 @@ export function createHttpSender(env: NodeJS.ProcessEnv): SendUpdate | { readonl
           "content-length": Buffer.byteLength(body),
         },
       });
+      // A starved process can wake with the reply and the timer both due; Node runs timers
+      // before socket reads, so the timeout defers a turn to let a waiting reply land first.
       const timer = setTimeout(
-        () => finish({ ok: false, exitCode: 3, error: "T3 did not answer in time." }),
+        () =>
+          setImmediate(() =>
+            finish({ ok: false, exitCode: 3, error: "T3 did not answer in time." }),
+          ),
         REQUEST_TIMEOUT_MS,
       );
       request.on("error", () => finish({ ok: false, exitCode: 3, error: "could not reach T3." }));
