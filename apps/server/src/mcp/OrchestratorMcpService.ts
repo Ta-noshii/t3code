@@ -266,8 +266,9 @@ export interface OrchestratorMcpServiceShape {
   /** One target; the handler turns `threadIds` and `children` into one call per thread. */
   readonly sendToThread: (
     scope: McpInvocationScope,
-    input: Omit<OrchestratorMcpThreadSendInput, "threadId" | "threadIds" | "children"> & {
+    input: Omit<OrchestratorMcpThreadSendInput, "threadId" | "threadIds" | "children" | "mode"> & {
       readonly threadId: ThreadId;
+      readonly mode?: OrchestratorMcpThreadSendInput["mode"] | undefined;
     },
   ) => Effect.Effect<OrchestratorMcpThreadSendResult, OrchestratorMcpFailure>;
   readonly waitForThread: (
@@ -4017,7 +4018,7 @@ const make = Effect.gen(function* () {
           messageId,
           text: input.message,
           attachments: [],
-          mode: input.mode,
+          mode: input.mode ?? "queue",
           ...(input.freshContext ? { freshContext: true } : {}),
           ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
           createdBy: "agent",
