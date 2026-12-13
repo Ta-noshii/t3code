@@ -590,6 +590,8 @@ export interface AppOwnedChild {
   readonly threadId: ThreadId;
   readonly name: string | null;
   readonly live: boolean;
+  /** A delegated task is unfinished, or the child has a run in flight. */
+  readonly active: boolean;
   readonly latestTaskId: NodeId;
 }
 
@@ -7221,13 +7223,20 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         readonly subagent_id: string;
         readonly name: string | null;
         readonly live: number;
+        readonly active: number;
       }>`SELECT
           subagent.child_thread_id,
           subagent.subagent_id,
           json_extract(subagent.payload_json, '$.name') AS name,
           child.thread_id IS NOT NULL AND child.deleted_at IS NULL
             AND json_extract(child.payload_json, '$.lineage.parentThreadId') = subagent.thread_id
-            AS live
+            AS live,
+          json_extract(subagent.payload_json, '$.result') IS NULL
+            OR EXISTS (
+              SELECT 1 FROM orchestration_v2_projection_runs AS run
+              WHERE run.thread_id = subagent.child_thread_id
+                AND run.status IN ('preparing', 'queued', 'starting', 'running', 'waiting')
+            ) AS active
         FROM orchestration_v2_projection_subagents AS subagent
         LEFT JOIN orchestration_v2_projection_threads AS child
           ON child.thread_id = subagent.child_thread_id
@@ -7244,6 +7253,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               threadId: ThreadId.make(row.child_thread_id),
               name: known?.name ?? (typeof row.name === "string" ? row.name : null),
               live: row.live === 1,
+              active: (known?.active ?? false) || row.active === 1,
               latestTaskId: NodeId.make(row.subagent_id),
             });
           }

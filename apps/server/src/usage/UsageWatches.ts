@@ -40,6 +40,7 @@ export type UsageWatch = typeof UsageWatch.Type;
 
 const UsageWatchFile = Schema.Struct({ watches: Schema.Array(UsageWatch) });
 const decodeFile = Schema.decodeUnknownEffect(Schema.fromJsonString(UsageWatchFile));
+const encodeFile = Schema.encodeEffect(Schema.fromJsonString(UsageWatchFile));
 
 /** Polling the providers costs requests; the Usage page and turns refresh in between. */
 const REFRESH_EVERY_MS = 5 * 60 * 1000;
@@ -133,7 +134,7 @@ const make = Effect.gen(function* () {
 
   const persist = writes.withPermits(1)(
     Effect.gen(function* () {
-      const contents = JSON.stringify({ watches: yield* Ref.get(watches) }, null, 2);
+      const contents = yield* encodeFile({ watches: yield* Ref.get(watches) });
       const temp = `${filePath}.${process.pid}.tmp`;
       yield* fs.writeFileString(temp, contents);
       yield* fs.rename(temp, filePath);

@@ -5,6 +5,7 @@ import { findChild, isChildName, listedChildren, type NamedChild } from "./child
 
 const child = (index: number, name: string | null, live = true): NamedChild => ({
   threadId: ThreadId.make(`thread:delegated-task:long-id-${index}`),
+  active: true,
   latestTaskId: NodeId.make(`node:delegated-task:long-id-${index}`),
   name,
   live,

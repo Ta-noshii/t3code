@@ -50,6 +50,23 @@ const withChildName = Effect.fn("withChildName")(function* <
   return child === undefined ? result : { ...result, name: child.label };
 });
 
+/** "5 steered, 2 started; 3 failed: <reason> (3)", so a long receipt reads at a glance. */
+const broadcastSummary = (results: OrchestratorMcpThreadBroadcastResult["results"]) => {
+  const delivered = new Map<string, number>();
+  const failed = new Map<string, number>();
+  for (const result of results) {
+    const counts = result.ok ? delivered : failed;
+    const key = result.ok ? result.delivery : result.message;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const sent = [...delivered].map(([delivery, count]) => `${count} ${delivery}`).join(", ");
+  const failures = [...failed].map(([reason, count]) => `${reason} (${count})`).join("; ");
+  const failedCount = [...failed.values()].reduce((sum, count) => sum + count, 0);
+  return [sent, failedCount === 0 ? "" : `${failedCount} failed: ${failures}`]
+    .filter((part) => part.length > 0)
+    .join("; ");
+};
+
 const invalidSend = (message: string) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message });
 
@@ -76,8 +93,16 @@ const withSendTargets = Effect.fn("withSendTargets")(function* (
       (child) => child.live,
     );
     if (live.length === 0) return yield* invalidSend("You have no live child threads.");
-    const { children: _children, ...rest } = input;
-    resolved = { ...rest, threadIds: live.map((child) => child.threadId) };
+    // A send to a finished child starts a new run, so a broadcast reaches working ones by default.
+    const targets =
+      input.includeFinished === true ? live : live.filter((child) => child.active);
+    if (targets.length === 0) {
+      return yield* invalidSend(
+        `None of your ${live.length} child threads is working. Name the ones you mean in \`threadIds\`, or pass \`includeFinished: true\` to start a new run in each.`,
+      );
+    }
+    const { children: _children, includeFinished: _includeFinished, ...rest } = input;
+    resolved = { ...rest, threadIds: targets.map((child) => child.threadId) };
   }
   return resolved;
 });
@@ -268,7 +293,7 @@ const handlers = {
       McpToolAccess.writesThreads(
         // Broadcast targets are checked one by one below, so one refusal fails only its own send.
         (input) => [input.threadId],
-        ({ threadIds, children: _children, ...input }) =>
+        ({ threadIds, children: _children, includeFinished: _includeFinished, ...input }) =>
           Effect.gen(function* () {
             const scope = yield* McpInvocationContext.McpInvocationContext;
             const service = yield* OrchestratorMcpService.OrchestratorMcpService;
@@ -301,7 +326,10 @@ const handlers = {
               );
               results.push(sent);
             }
-            return { results } satisfies OrchestratorMcpThreadBroadcastResult;
+            return {
+              summary: broadcastSummary(results),
+              results,
+            } satisfies OrchestratorMcpThreadBroadcastResult;
           }),
       ),
     ),
@@ -334,7 +362,10 @@ const handlers = {
             );
           results.push({ ok: true, ...(name === undefined ? {} : { name }), ...followed });
         }
-        return { results } satisfies OrchestratorMcpThreadBroadcastResult;
+        return {
+          summary: broadcastSummary(results),
+          results,
+        } satisfies OrchestratorMcpThreadBroadcastResult;
       }),
   ),
   t3_thread_wait: McpToolAccess.resolvingParams(

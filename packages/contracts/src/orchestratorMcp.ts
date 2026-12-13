@@ -649,7 +649,16 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
       .annotate({ description: "Send to each of these threads instead. Max 20." }),
   ),
   children: Schema.optional(
-    Schema.Boolean.annotate({ description: "Send to each of your delegated child threads." }),
+    Schema.Boolean.annotate({
+      description:
+        "Send to each of your delegated child threads that is still working. Finished children are skipped unless `includeFinished`.",
+    }),
+  ),
+  includeFinished: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        "With `children`, also send to finished children. Each one starts a new run on its last provider, so prefer `threadIds`.",
+    }),
   ),
   message: OrchestratorMcpPrompt,
   mode: Schema.Literals(["auto", "queue", "steer", "restart"]).pipe(
@@ -689,6 +698,8 @@ export type OrchestratorMcpThreadSendResult = typeof OrchestratorMcpThreadSendRe
 
 /** One entry per target of a `threadIds` or `children` send, in send order. */
 export const OrchestratorMcpThreadBroadcastResult = Schema.Struct({
+  /** Counts by delivery and failure, and the finished children a `children` send skipped. */
+  summary: Schema.optional(Schema.String),
   results: Schema.Array(
     Schema.Union([
       Schema.Struct({
