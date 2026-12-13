@@ -1765,26 +1765,21 @@ describe("ClaudeAdapterV2 resumeThread", () => {
         });
         assert.equal(saved.nativeThreadRef?.nativeId, "native-thread-saved");
 
-        const missing = yield* runtime.resumeThread({
-          providerThread: {
-            ...providerThread,
-            nativeThreadRef: {
-              driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
-              nativeId: "native-thread-missing",
-              strength: "strong",
-            },
-          },
-        });
-        assert.equal(missing.nativeThreadRef?.nativeId, "native-thread-missing");
-
-        // An imported session's history lives only in its transcript.
-        const missingImport = yield* Effect.flip(
+        // With CLAUDE_CONFIG_DIR pinned, no transcript means the CLI cannot resume it either, so
+        // turn start recovers in a fresh session instead of failing the user's message.
+        const missing = yield* Effect.flip(
           runtime.resumeThread({
-            providerThread: { ...missing, id: providerThread.id },
-            importedNativeSession: true,
+            providerThread: {
+              ...providerThread,
+              nativeThreadRef: {
+                driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+                nativeId: "native-thread-missing",
+                strength: "strong",
+              },
+            },
           }),
         );
-        assert.equal(missingImport._tag, "ProviderAdapterResumeThreadError");
+        assert.equal(missing._tag, "ProviderAdapterResumeThreadError");
       }),
     ).pipe(
       Effect.provide(

@@ -16263,7 +16263,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             }
             found = true;
           }
-          return found && !unreadable ? ("empty" as const) : ("missing" as const);
+          if (unreadable) return "missing" as const;
+          if (found) return "empty" as const;
+          // With the config dir pinned, the CLI reads the same projects dir and would only answer
+          // "No conversation found". Unpinned, a launcher may pick another account's dir.
+          const pinned = (adapterOptions.environment.CLAUDE_CONFIG_DIR?.trim() ?? "").length > 0;
+          return pinned ? ("absent" as const) : ("missing" as const);
         });
 
         const runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
@@ -16395,8 +16400,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   Effect.orElseSucceed(() => "missing" as const),
                 );
                 // Opening a missing imported session would start an empty one under its id.
+                // Failing here lets turn start recover in a fresh session within the same send,
+                // instead of failing the turn and asking the user to send it again.
                 if (
                   transcript === "empty" ||
+                  transcript === "absent" ||
                   (transcript === "missing" && threadInput.importedNativeSession === true)
                 ) {
                   return yield* new ProviderAdapter.ProviderAdapterProtocolError({
