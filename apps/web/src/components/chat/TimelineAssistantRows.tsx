@@ -6,7 +6,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, ReplyIcon } from "lucide-react";
+import { EyeOffIcon, GitForkIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -16,7 +16,9 @@ import { McpAppFrame } from "./McpAppFrame";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { SuggestedReplies } from "./SuggestedReplies";
-import { normalizeInlineReplyLinks, parseSuggestedReplies } from "@t3tools/shared/suggestedReplies";
+import { normalizeInlineReplyLinks, parseTrailingT3Blocks } from "@t3tools/shared/suggestedReplies";
+import { findRevealRef } from "./markdownFindContext";
+import { FoldedMessageHeader } from "./TimelineUserMessageRow";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
@@ -36,13 +38,25 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     row.message.streaming ? ctx.threadRef : null,
     row.projectedItem?.item.id,
   );
-  const parsed = parseSuggestedReplies(liveText ?? row.message.text);
+  const parsed = parseTrailingT3Blocks(liveText ?? row.message.text);
   const suggested = { ...parsed, text: normalizeInlineReplyLinks(parsed.text) };
+  // An agent marks a reply that only answers another thread; it stays folded until opened.
+  const folded = parsed.hidden;
+  const [expanded, setExpanded] = useState(false);
+  const revealFoldRef = findRevealRef(() => setExpanded(true));
+  const foldSummary = folded
+    ? (parsed.text
+        .split(/\r?\n/)
+        .find((line) => line.trim().length > 0)
+        ?.replace(/[`*_#>[\]]/g, "")
+        .trim() ?? "")
+    : "";
   const messageText =
     !row.message.streaming && !row.suppressEmptyResponse && suggested.text.trim().length === 0
       ? gt`(empty response)`
       : suggested.text;
   const showSuggestedReplies =
+    (!folded || expanded) &&
     suggested.replies.length > 0 &&
     suggestedRepliesMessageId === row.message.id &&
     ctx.onSendSuggestedReply !== undefined &&
@@ -52,7 +66,24 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     <>
       <div className="relative min-w-0 px-1 py-0.5">
         <MessageAuthorHeading>T3 Code</MessageAuthorHeading>
-        <div data-thread-find-text="true">
+        {folded ? (
+          <div className="-mx-1 rounded-2xl border border-border/60">
+            <FoldedMessageHeader
+              icon={EyeOffIcon}
+              label={gt`Hidden reply`}
+              fitLabel
+              summary={foldSummary}
+              expanded={expanded}
+              onToggle={() => setExpanded((value) => !value)}
+            />
+          </div>
+        ) : null}
+        <div
+          data-thread-find-text="true"
+          ref={folded ? revealFoldRef : undefined}
+          hidden={folded && !expanded && !ctx.findActive}
+          className={cn(folded && "mt-2")}
+        >
           <AssistantCitationSource
             messageId={row.message.id}
             {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
@@ -89,7 +120,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             <AssistantStatusBadge status="interrupted" />
           </div>
         ) : null}
-        {row.showAssistantMeta ? (
+        {row.showAssistantMeta && (!folded || expanded) ? (
           <AssistantMessageMeta
             className="mt-1.5"
             projectedItem={row.projectedItem}

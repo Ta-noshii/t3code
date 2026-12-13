@@ -81,6 +81,7 @@ describe("parseTrailingT3Blocks", () => {
       replies: [],
       needsReply: { note: "Pick a deploy target" },
       fyi: false,
+      hidden: false,
     });
   });
 
@@ -90,6 +91,7 @@ describe("parseTrailingT3Blocks", () => {
       replies: ["Yes", "No"],
       needsReply: { note: "Approve the deploy" },
       fyi: false,
+      hidden: false,
     };
     expect(
       parseTrailingT3Blocks(
@@ -115,6 +117,7 @@ describe("parseTrailingT3Blocks", () => {
       replies: [],
       needsReply: null,
       fyi: false,
+      hidden: false,
     });
   });
 
@@ -125,6 +128,7 @@ describe("parseTrailingT3Blocks", () => {
       replies: [],
       needsReply: null,
       fyi: false,
+      hidden: false,
     });
   });
 
@@ -134,12 +138,30 @@ describe("parseTrailingT3Blocks", () => {
       replies: [],
       needsReply: null,
       fyi: true,
+      hidden: false,
     });
     expect(
       parseTrailingT3Blocks("Done.\n```t3-replies\nShip it\n```\n```t3-fyi\nprogress only\n```")
         .fyi,
     ).toBe(true);
     expect(parseTrailingT3Blocks("Done.\n```t3-fyi").fyi).toBe(false);
+  });
+
+  it("reads a hidden mark, even while the block streams, and strips it", () => {
+    expect(
+      parseTrailingT3Blocks("Got it, merging now.\n\n```t3-replies\nOk\n```\n```t3-hidden\n```"),
+    ).toEqual({
+      text: "Got it, merging now.",
+      replies: ["Ok"],
+      needsReply: null,
+      fyi: false,
+      hidden: true,
+    });
+    expect(parseTrailingT3Blocks("Thanks.\n```t3-hidden")).toMatchObject({
+      text: "Thanks.",
+      hidden: true,
+    });
+    expect(parseTrailingT3Blocks("Results below.").hidden).toBe(false);
   });
 
   it("hides the needs-reply block from suggested replies parsing", () => {
