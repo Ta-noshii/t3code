@@ -88,6 +88,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** The fork's extra instructions are absent from upstream's recordings. */
+const SUGGESTED_REPLIES_SECTION = /\n\n<suggested_replies>.*?<\/suggested_replies>/su;
+
 function replayValueMatches(expected: unknown, actual: unknown): boolean {
   if (expected === MUSE_REPLAY_ANY) return true;
   if (Array.isArray(expected)) {
@@ -101,6 +104,9 @@ function replayValueMatches(expected: unknown, actual: unknown): boolean {
     if (!isRecord(actual)) return false;
     const keys = new Set([...Object.keys(expected), ...Object.keys(actual)]);
     return [...keys].every((key) => replayValueMatches(expected[key], actual[key]));
+  }
+  if (typeof expected === "string" && typeof actual === "string") {
+    return expected === actual || expected === actual.replace(SUGGESTED_REPLIES_SECTION, "");
   }
   return Object.is(expected, actual);
 }
