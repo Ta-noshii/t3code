@@ -517,8 +517,9 @@ function FloatingStatusLabel(props: {
         <Text className="font-t3-medium text-xs text-foreground-muted tabular-nums">
           {props.status.count}
         </Text>
+        {/* 56pt fits 14 segments of 2pt with 2pt gaps. */}
         {props.status.complete ? null : (
-          <AgentProgressBar summary={props.status.summary} className="h-1 w-14" />
+          <AgentProgressBar summary={props.status.summary} className="h-1 w-14" maxSegments={14} />
         )}
       </StatusLabelRow>
     );

@@ -73,13 +73,15 @@ const STATUS_LABEL: Record<OrchestrationV2AgentProgressItemStatus, string> = {
 export function AgentProgressBar(props: {
   readonly summary: OrchestrationV2AgentProgressSummary;
   readonly className?: string;
+  /** Lower this for narrow bars: the 2pt gaps alone would otherwise use up the width. */
+  readonly maxSegments?: number;
 }) {
-  const { summary } = props;
+  const { summary, maxSegments = MAX_ITEM_SEGMENTS } = props;
   const base = `flex-row overflow-hidden ${props.className ?? "h-1.5"}`;
   if (summary.total === 0) {
     return <View className={`${base} rounded-full ${SEGMENT_CLASS.pending}`} />;
   }
-  if (summary.total <= MAX_ITEM_SEGMENTS) {
+  if (summary.total <= maxSegments) {
     return (
       <View className={`${base} gap-0.5`}>
         {Array.from(summary.segments, (segment, index) => (
