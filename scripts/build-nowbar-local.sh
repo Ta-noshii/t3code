@@ -26,7 +26,7 @@ fi
 node --test apps/mobile/plugins/withNowBarFork.test.cjs
 # From apps/mobile, so only the mobile test config loads.
 (cd apps/mobile && ../../node_modules/.bin/vp test run src/features/nowbar/model.test.ts src/features/nowbar/update-manifest.test.ts src/features/nowbar/debug.test.ts src/lib/appLinking.test.ts)
-(cd apps/mobile && ../../node_modules/.bin/vp run typecheck)
+(cd apps/mobile && ../../node_modules/.bin/effect-tsgo tsc -p tsconfig.json --noEmit)
 
 # Regenerate only when native configuration changes; Kotlin/resources are linked directly.
 config_stamp=$( { printf '%s\n' "$NOWBAR_VERSION_CODE" "$APP_VARIANT" "$T3CODE_CLERK_PUBLISHABLE_KEY" "$T3CODE_CLERK_JWT_TEMPLATE" "$T3CODE_RELAY_URL" "$NOWBAR_PUSH_TRANSPORT" "$T3CODE_ANDROID_GOOGLE_SERVICES_FILE"; sha256sum apps/mobile/app.config.* apps/mobile/package.json pnpm-lock.yaml "$T3CODE_ANDROID_GOOGLE_SERVICES_FILE"; find apps/mobile/plugins -type f -print0 | sort -z | xargs -0 sha256sum; } | sha256sum | cut -d ' ' -f1)
