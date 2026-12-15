@@ -1,16 +1,11 @@
 // A fast path before the CLI graph loads, so it uses Node's http client and
 // plain JSON rather than Effect services.
-// @effect-diagnostics nodeBuiltinImport:off preferSchemaOverJson:off globalTimers:off
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- runs as a CLI or helper without an Effect runtime.
 import * as NodeHttp from "node:http";
 
 /**
- * `t3 secret prompt` - asks the user for a secret through a card in the
- * thread whose agent shell runs it, and prints the answer.
- *
- * Exit codes: 0 saved (value on stdout, no newline added), 1 declined, timed
- * out, withdrawn or stopped, 2 bad arguments, 3 T3 cannot show the card here
- * (not an agent shell, server unreachable, no running turn). Callers fall back
- * to another prompt on 3. Ending the process withdraws the card.
+ * `t3 secret prompt` exit codes: 0 saved (value on stdout, no newline), 1 declined, timed out,
+ * withdrawn or stopped, 2 bad arguments, 3 no card can show here, so callers use another prompt.
  */
 
 const SECRET_PROMPT_ROUTE = "/api/agent-shell/secret-prompt";

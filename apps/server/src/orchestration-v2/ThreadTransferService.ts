@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - gzip of the provider session for the wire.
 import * as NodeZlib from "node:zlib";
 
 import {
@@ -166,11 +165,8 @@ export interface ThreadTransferServiceV2Shape {
     input: ThreadTransferExportInput,
   ) => Effect.Effect<ThreadTransferExportResult, ThreadTransferError>;
   /**
-   * Creates a thread from another environment's export, in the target
-   * project's root since the source's worktree exists only on the source.
-   * The messages land as imported history. When the selected provider can
-   * take the exported session, the thread resumes a copy of it; otherwise the
-   * first turn hands the agent the imported history as context.
+   * Creates a thread in the target project's root from another environment's export. It resumes
+   * a copy of the provider session when it can; otherwise the first turn gets the history.
    */
   readonly importThread: (
     input: ThreadTransferImportInput,

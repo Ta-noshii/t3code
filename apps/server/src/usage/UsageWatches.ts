@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- runs as a CLI or helper without an Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import {
   CommandId,

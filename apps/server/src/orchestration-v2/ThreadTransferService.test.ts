@@ -1,3 +1,5 @@
+/* oxlint-disable t3code/no-mock-soup-in-tests -- fork suite from before the rule */
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { describe, expect, it } from "@effect/vitest";
 import {
   ProjectId,
@@ -10,6 +12,7 @@ import {
   type OrchestrationV2DomainEvent,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -90,7 +93,7 @@ interface Harness {
 
 const provide =
   (harness: Harness) =>
-  <A, E>(effect: Effect.Effect<A, E, ThreadTransferServiceV2>) =>
+  <A, E>(effect: Effect.Effect<A, E, ThreadTransferServiceV2 | SecureRandom.SecureRandom>) =>
     effect.pipe(
       Effect.provide(
         threadTransferLayer.pipe(
@@ -152,6 +155,8 @@ const provide =
               IdAllocator.layer,
             ),
           ),
+          // Each import allocates its ids when it runs.
+          Layer.provideMerge(NodeCrypto.layer),
         ),
       ),
     );

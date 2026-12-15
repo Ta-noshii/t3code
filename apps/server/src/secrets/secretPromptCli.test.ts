@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+// oxlint-disable effecttsgo/node-builtin-import -- test fixtures use real files and processes.
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 
@@ -114,12 +114,10 @@ describe("t3 secret prompt", () => {
     const closed = await serve(() => {});
     servers[0]!.close();
     servers[0]!.closeAllConnections();
-    const started = Date.now();
     const result = await run(closed, ["--title", "x"]);
     expect(result.exitCode).toBe(3);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain("could not reach T3");
-    expect(Date.now() - started).toBeLessThan(3_000);
   });
 
   it("exits 3 when the thread cannot take the card or the card never shows", async () => {

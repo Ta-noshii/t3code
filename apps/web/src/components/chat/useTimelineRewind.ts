@@ -1,6 +1,6 @@
-import { msg } from "gt-react";
+import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
@@ -25,7 +25,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { readLocalApi } from "../../localApi";
-import { findRevertCheckpoint } from "../../session-logic";
+import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { type ChatMessage } from "../../types";
 import { newThreadId } from "~/lib/utils";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -71,6 +71,7 @@ interface TimelineRewindInput {
  * in a new thread forked from just before it.
  */
 export function useTimelineRewind(input: TimelineRewindInput) {
+  const m = useMessages();
   const {
     environmentId,
     routeThreadRef,
@@ -266,7 +267,8 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       return;
     }
     setThreadError(activeThread.id, null);
-    try {
+    // Throws outside a try/catch: the React Compiler skips a hook that throws inside one.
+    const run = async () => {
       const connection = readPreparedConnection(environmentId);
       if (!connection) throw new Error("The environment is not connected.");
       const files = await prepareRevertedMessageAttachments({
@@ -349,12 +351,13 @@ export function useTimelineRewind(input: TimelineRewindInput) {
           params: buildThreadRouteParams(targetThreadRef),
         });
       }
-    } catch (error) {
+    };
+    await run().catch((error: unknown) =>
       setThreadError(
         activeThread.id,
         error instanceof Error ? error.message : "Failed to edit in a new thread.",
-      );
-    }
+      ),
+    );
   };
   const onEditInNewThreadStable = useStableCallback(onEditInNewThread);
   return {

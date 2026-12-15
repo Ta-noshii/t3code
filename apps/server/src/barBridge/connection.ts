@@ -1,5 +1,5 @@
 // Runs before the CLI graph loads, so it uses Node built-ins and plain JSON.
-// @effect-diagnostics nodeBuiltinImport:off preferSchemaOverJson:off globalTimers:off globalFetch:off
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch -- runs as a CLI or helper without an Effect runtime.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -75,8 +75,6 @@ export async function discoverServer(baseDir = resolveT3Home()): Promise<Discove
   return null;
 }
 
-// --- Token file ---------------------------------------------------------------
-
 export function readStoredToken(dir = barConfigDir()): string | null {
   try {
     const token = NodeFS.readFileSync(NodePath.join(dir, "token"), "utf8").trim();
@@ -96,8 +94,6 @@ export function storeToken(token: string, dir = barConfigDir()): void {
   NodeFS.chmodSync(temp, 0o600);
   NodeFS.renameSync(temp, path);
 }
-
-// --- WebSocket ticket -----------------------------------------------------------
 
 export type TicketResult =
   | { readonly type: "ticket"; readonly ticket: string }

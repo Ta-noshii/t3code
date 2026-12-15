@@ -36,7 +36,7 @@ const run = (ordinal: number, status: OrchestrationV2Run["status"]) =>
 
 const recapLayer = (input: {
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
-  readonly readThreadRecap?: ProviderAdapter.ProviderAdapterV2Shape["readThreadRecap"];
+  readonly readThreadRecap?: ProviderAdapter.ProviderAdapter["Service"]["readThreadRecap"];
 }) =>
   ThreadRecapService.layer.pipe(
     Layer.provide(
@@ -61,7 +61,7 @@ const recapLayer = (input: {
                 ? {}
                 : {
                     readThreadRecap: input.readThreadRecap,
-                  }) as ProviderAdapter.ProviderAdapterV2Shape,
+                  }) as ProviderAdapter.ProviderAdapter["Service"],
             ),
           list: () => Effect.succeed([instanceId]),
         }),
@@ -78,7 +78,7 @@ const recapLayer = (input: {
   );
 
 it.effect("recaps the latest completed run through the provider that owns its thread", () => {
-  const requests: Array<ProviderAdapter.ProviderAdapterV2ReadThreadRecapInput> = [];
+  const requests: Array<ProviderAdapter.ProviderAdapterReadThreadRecapInput> = [];
   return Effect.gen(function* () {
     const service = yield* ThreadRecapService.ThreadRecapServiceV2;
     const result = yield* service.getThreadRecap({ threadId, runId: RunId.make("run-2") });

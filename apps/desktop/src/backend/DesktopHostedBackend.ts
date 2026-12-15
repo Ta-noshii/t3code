@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Spawns and talks to the detached backend host.
+// oxlint-disable effecttsgo/node-builtin-import -- Spawns and talks to the detached backend host.
 /**
  * Runs the primary local server through `backendHost` so it outlives the app and its updates.
  * Linux AppImage only: the AppImage unmounts on exit, so host and server run from a per-build copy
@@ -468,10 +468,9 @@ export const runHostedBackendProcess = Effect.fn("desktop.hostedBackend.run")(fu
     yield* forwardLines(options.desktopBrowserStream, "b");
   }
 
-  yield* options.probeReadiness(greeting.serverPid).pipe(
-    Effect.repeat({ while: (ready) => !ready }),
-    Effect.forkScoped,
-  );
+  yield* options
+    .probeReadiness(greeting.serverPid)
+    .pipe(Effect.repeat({ while: (ready) => !ready }), Effect.forkScoped);
 
   if (greeting.runtimeKey !== runtimeKey) {
     yield* logInfo("the running server is another build; swapping once threads are idle", {

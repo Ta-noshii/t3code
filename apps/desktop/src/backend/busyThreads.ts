@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Shared with the backend host, which has no Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- Shared with the backend host, which has no Effect runtime.
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 

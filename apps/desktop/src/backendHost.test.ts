@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off - Runs the real host process against a fake server.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date -- Runs the real host process against a fake server.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";

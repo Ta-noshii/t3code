@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-mock-soup-in-tests -- fork suite from before the rule */
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   type OrchestrationV2ThreadShell,
@@ -118,7 +119,7 @@ describe("UsageWatches", () => {
               register: (_name, runDueWork) =>
                 Effect.sync(() => {
                   // The real sweep's requirements are resolved when the layer builds.
-                  // @effect-diagnostics-next-line unsafeEffectTypeAssertion:off
+                  // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- test fixtures use real files and processes.
                   sweep = runDueWork as Effect.Effect<void>;
                 }),
             }),

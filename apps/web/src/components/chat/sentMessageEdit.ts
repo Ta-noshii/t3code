@@ -2,7 +2,7 @@ import type { MessageId, OrchestrationV2ThreadProjection } from "@t3tools/contra
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { findRevertCheckpoint } from "../../session-logic";
+import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
 
 /** A sent message open in the composer. Sending it rewinds the thread to before it first. */
 export interface SentMessageEdit {
@@ -59,7 +59,10 @@ export function hasReadyFileSnapshot(
   worktreePath: string | null,
   turnCount: number,
 ): boolean {
-  return worktreePath !== null && findRevertCheckpoint(projection, turnCount)?.status === "ready";
+  const checkpoint = findRevertCheckpoint(projection, turnCount);
+  return (
+    worktreePath !== null && checkpoint?.status === "ready" && checkpoint.conversationOnly !== true
+  );
 }
 
 /** What sending an edited message has to do first. */

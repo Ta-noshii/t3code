@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 import type { CanvasElement } from "@t3tools/contracts";
 import * as NodeZlib from "node:zlib";
 import { describe, expect, it } from "vite-plus/test";

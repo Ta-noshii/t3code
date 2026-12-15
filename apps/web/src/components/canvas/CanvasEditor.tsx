@@ -27,6 +27,7 @@ import type {
 import { canvasElementBounds, storedAppState, unionCanvasRects } from "@t3tools/shared/canvas";
 import * as Schema from "effect/Schema";
 import { ChevronLeftIcon, HighlighterIcon } from "lucide-react";
+import { getMessages } from "gt-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { configureExcalidrawAssets } from "~/canvas/excalidrawAssets";
@@ -67,13 +68,12 @@ export default function CanvasEditor(props: CanvasEditorProps) {
     void read({
       environmentId: props.environmentId,
       input: { canvas: { path: props.path, projectId: props.projectId } },
-    }).then((result) => {
-      if (cancelled) return;
-      setLoaded(
+    }).then(async (result) => {
+      const next =
         result._tag === "Success"
           ? { document: result.value }
-          : { error: formatEnvironmentQueryError(result.cause) },
-      );
+          : { error: formatEnvironmentQueryError(result.cause, await getMessages()) };
+      if (!cancelled) setLoaded(next);
     });
     return () => {
       cancelled = true;

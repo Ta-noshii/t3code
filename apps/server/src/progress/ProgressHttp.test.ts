@@ -1,4 +1,5 @@
-// @effect-diagnostics nodeBuiltinImport:off
+/* oxlint-disable t3code/no-mock-soup-in-tests -- fork suite from before the rule */
+// oxlint-disable effecttsgo/node-builtin-import -- test fixtures use real files and processes.
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, it } from "@effect/vitest";

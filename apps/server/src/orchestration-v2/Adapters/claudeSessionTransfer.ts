@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - wraps the SDK's Promise-based, filesystem-backed session store helpers.
+// oxlint-disable effecttsgo/node-builtin-import -- wraps the SDK's Promise-based, filesystem-backed session store helpers.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

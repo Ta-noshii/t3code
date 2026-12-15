@@ -6,7 +6,7 @@ import {
   WS_METHODS,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
@@ -48,7 +48,7 @@ export function defaultAgentDesktopVideoQuality(
 
 export function agentDesktopVideoQualityLabel(
   quality: AgentDesktopVideoQuality,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ) {
   switch (quality) {
     case "source":
@@ -64,7 +64,7 @@ export function agentDesktopVideoQualityLabel(
 
 export function agentDesktopVideoQualityDetail(
   quality: AgentDesktopVideoQuality,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ) {
   const { maxWidth, fps, maxKbps } = AGENT_DESKTOP_VIDEO_STEPS[quality];
   const megabits = (maxKbps / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 });

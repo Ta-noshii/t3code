@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off - A standalone daemon with no Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date, effecttsgo/global-timers -- A standalone daemon with no Effect runtime.
 /**
  * Owns the desktop's local server and its fds 3-7 so the server outlives the app. The app talks to
  * it over a unix socket, one `<tag> <payload>` line per message (tags at `host`). `--launch` re-spawns

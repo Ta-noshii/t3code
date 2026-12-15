@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
 import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
   AuthOrchestrationOperateScope,
@@ -8,7 +9,7 @@ import {
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { msg, useMessages } from "gt-react";
 
 import {
   composerDraftHasUserContent,
@@ -19,8 +20,6 @@ import {
 } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { m } from "../../i18n/messages";
-import { findRevertCheckpoint } from "../../session-logic";
 import { assetEnvironment } from "../../state/assets";
 import { readEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
@@ -108,6 +107,7 @@ export function useSentMessageActions(input: {
     setThreadError,
     sentMessageEdit,
   } = input;
+  const m = useMessages();
   const editKey = scopedThreadKey(routeThreadRef);
   const editDraftTarget = sentMessageEditDraftId(routeThreadRef);
   const createAttachmentAssetUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
@@ -249,7 +249,7 @@ export function useSentMessageActions(input: {
         createAssetUrl: createAttachmentAssetUrl,
       });
       if (readSentMessageEdit(editKey)?.messageId !== messageId) return false;
-      restoreMessageIntoDraft(message, files, editDraftTarget);
+      restoreMessageIntoDraft(message, files, editDraftTarget, threadId);
     } catch (error) {
       if (readSentMessageEdit(editKey)?.messageId === messageId) closeEdit();
       setThreadError(
@@ -274,7 +274,7 @@ export function useSentMessageActions(input: {
     const draft = useComposerDraftStore.getState().getComposerDraft(editDraftTarget);
     if (!composerDraftHasUserContent(draft)) return;
     updateSentMessageEdit(editKey, edit.messageId, { submitting: true });
-    try {
+    const run = async () => {
       const plan = planEditedSend(edit, readLive().turnBusy);
       if (plan.interrupt && !(await settleTurn(threadId))) return;
       if (plan.revert) {
@@ -296,9 +296,10 @@ export function useSentMessageActions(input: {
         useComposerDraftStore.getState().getComposerDraft(editDraftTarget),
       );
       if (sent && readSentMessageEdit(editKey)?.messageId === edit.messageId) closeEdit();
-    } finally {
-      updateSentMessageEdit(editKey, edit.messageId, { submitting: false });
-    }
+    };
+    await run().finally(() =>
+      updateSentMessageEdit(editKey, edit.messageId, { submitting: false }),
+    );
   });
 
   const setRestoreFiles = useStableCallback((restoreFiles: boolean) => {

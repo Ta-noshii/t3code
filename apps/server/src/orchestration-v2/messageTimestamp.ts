@@ -42,14 +42,6 @@ export function formatMessageTimestamp(at: DateTime.Utc, timeZone?: string): str
   return `${parts.weekday} ${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second} ${zoneAbbreviation(date, zone)} (UTC${offset})`;
 }
 
-const LEADING_STAMP =
-  /^\[(?:sent )?[A-Z][a-z]+day \d{4}-\d{2}-\d{2} [^\]\n]*\(UTC[+-]\d{2}:\d{2}\)\] /;
-
-/** The provider input without the stamp `withMessageTimestamp` put in front of it. */
-export function stripMessageTimestamp(text: string): string {
-  return text.replace(LEADING_STAMP, "");
-}
-
 /**
  * Prefixes provider input with when its message was sent, and when it reached the provider if
  * that was more than a minute later (a queued message). Stored messages never carry this.

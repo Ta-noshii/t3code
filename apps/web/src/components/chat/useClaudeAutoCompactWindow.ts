@@ -8,7 +8,7 @@ import {
   type EnvironmentId,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 
 import {
   useEnvironmentSettings,
@@ -73,53 +73,40 @@ export function useClaudeAutoCompactWindow(input: {
       ? pending.value
       : null;
 
-  const setValue = useCallback(
-    (next: string) => {
-      if (!isClaude || instance === undefined || next === (pendingValue ?? savedValue)) return;
-      const { autoCompactWindow: _previous, ...restConfig } =
-        instance.config !== null && typeof instance.config === "object"
-          ? (instance.config as Record<string, unknown>)
-          : {};
-      // Matches the settings form: an empty value omits the key.
-      const nextInstance = {
-        ...instance,
-        config: next.length === 0 ? restConfig : { ...restConfig, autoCompactWindow: next },
-      };
-      const { providerInstances: _providerInstances, ...patch } = buildProviderInstanceUpdatePatch({
-        settings,
-        instanceId,
-        instance: nextInstance,
-      });
-      const chosen = { key: pendingKey, from: savedValue, value: next };
-      setPending(chosen);
-      void persistProviderInstance(
-        { operation: "upsert", instanceId, instance: nextInstance },
-        patch,
-      ).then((result) => {
-        // Settled either way: the saved value is now the server's answer.
-        setPending((current) => (current === chosen ? null : current));
-        if (result._tag !== "Failure") return;
-        if (isAtomCommandInterrupted(result)) return;
-        const error = squashAtomCommandFailure(result);
-        toastManager.add({
-          type: "error",
-          title: "Could not change auto-compact",
-          description: error instanceof Error ? error.message : "The settings update failed.",
-        });
-      });
-    },
-    [
-      instance,
-      instanceId,
-      isClaude,
-      isDefault,
-      pendingKey,
-      pendingValue,
-      persistProviderInstance,
-      savedValue,
+  const setValue = (next: string) => {
+    if (!isClaude || instance === undefined || next === (pendingValue ?? savedValue)) return;
+    const { autoCompactWindow: _previous, ...restConfig } =
+      instance.config !== null && typeof instance.config === "object"
+        ? (instance.config as Record<string, unknown>)
+        : {};
+    // Matches the settings form: an empty value omits the key.
+    const nextInstance = {
+      ...instance,
+      config: next.length === 0 ? restConfig : { ...restConfig, autoCompactWindow: next },
+    };
+    const { providerInstances: _providerInstances, ...patch } = buildProviderInstanceUpdatePatch({
       settings,
-    ],
-  );
+      instanceId,
+      instance: nextInstance,
+    });
+    const chosen = { key: pendingKey, from: savedValue, value: next };
+    setPending(chosen);
+    void persistProviderInstance(
+      { operation: "upsert", instanceId, instance: nextInstance },
+      patch,
+    ).then((result) => {
+      // Settled either way: the saved value is now the server's answer.
+      setPending((current) => (current === chosen ? null : current));
+      if (result._tag !== "Failure") return;
+      if (isAtomCommandInterrupted(result)) return;
+      const error = squashAtomCommandFailure(result);
+      toastManager.add({
+        type: "error",
+        title: "Could not change auto-compact",
+        description: error instanceof Error ? error.message : "The settings update failed.",
+      });
+    });
+  };
 
   if (!isClaude || instance === undefined) {
     return null;

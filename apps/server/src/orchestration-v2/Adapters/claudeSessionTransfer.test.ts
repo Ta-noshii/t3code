@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - exercises the transfer against a real Claude home on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- exercises the transfer against a real Claude home on disk.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

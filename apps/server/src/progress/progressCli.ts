@@ -1,6 +1,6 @@
 // A fast path before the CLI graph loads, so it uses Node's http and child
 // process modules and plain JSON rather than Effect services.
-// @effect-diagnostics nodeBuiltinImport:off preferSchemaOverJson:off globalTimers:off
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- runs as a CLI or helper without an Effect runtime.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";

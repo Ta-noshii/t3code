@@ -185,7 +185,7 @@ export const writes = <P, A, E, R>(
   handle: (params: P) => Effect.Effect<A, E, R>,
   options?: {
     /** Whether a linked caller may make it, as for uploads its own sends need. */
-    readonly linkedCallers?: "allowed";
+    readonly linkedCallers?: "allowed" | { readonly refused: string };
   },
 ) =>
   declare(
@@ -194,7 +194,10 @@ export const writes = <P, A, E, R>(
         Effect.tap((caller) =>
           options?.linkedCallers === "allowed"
             ? Effect.void
-            : assertNotLinked(caller, "change this environment's scheduled tasks"),
+            : assertNotLinked(
+                caller,
+                options?.linkedCallers?.refused ?? "change this environment's scheduled tasks",
+              ),
         ),
         Effect.flatMap(() => handle(params)),
       ),
@@ -237,7 +240,7 @@ const assertWritable = Effect.fn("McpToolAccess.assertWritable")(function* (
   if (threadId === undefined || threadId === caller.scope.thread?.threadId) return;
   const target = yield* caller.threads.getThreadShell(threadId).pipe(Effect.mapError(unavailable));
   if (target !== null && target.deletedAt === null) {
-    yield* assertTargetWithinLimits(caller.limits, target);
+    yield* assertTargetWithinLimits(caller.limits, target, caller.scope.client);
     yield* assertSameLink(caller, target);
   }
 });

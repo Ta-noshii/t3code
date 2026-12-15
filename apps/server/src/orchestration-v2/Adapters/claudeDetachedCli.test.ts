@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- the detached CLI is driven through Node streams and files.
+// oxlint-disable effecttsgo/node-builtin-import -- the detached CLI is driven through Node streams and files.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

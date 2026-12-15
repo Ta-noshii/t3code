@@ -53,7 +53,7 @@ describe("planEditedSend", () => {
 });
 
 describe("hasReadyFileSnapshot", () => {
-  const projection = (status: "ready" | "missing") => ({
+  const projection = (status: "ready" | "missing", conversationOnly?: true) => ({
     checkpointScopes: [],
     checkpoints: [
       {
@@ -62,6 +62,7 @@ describe("hasReadyFileSnapshot", () => {
         status,
         appRunOrdinal: 1,
         ordinalWithinScope: 1,
+        conversationOnly,
       },
     ] as never,
   });
@@ -72,6 +73,7 @@ describe("hasReadyFileSnapshot", () => {
     expect(hasReadyFileSnapshot(projection("ready"), null, 1)).toBe(false);
     expect(hasReadyFileSnapshot(projection("ready"), "/worktree", 2)).toBe(false);
     expect(hasReadyFileSnapshot(null, "/worktree", 1)).toBe(false);
+    expect(hasReadyFileSnapshot(projection("ready", true), "/worktree", 1)).toBe(false);
   });
 });
 

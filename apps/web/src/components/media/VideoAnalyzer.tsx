@@ -334,9 +334,7 @@ export function VideoAnalyzer({
         bounds: strokeBounds(stroke),
       })),
       styleChanges: [],
-      screenshot: blob
-        ? { dataUrl: "", ...size, cropRect: { x: 0, y: 0, ...size } }
-        : null,
+      screenshot: blob ? { dataUrl: "", ...size, cropRect: { x: 0, y: 0, ...size } } : null,
       createdAt: new Date().toISOString(),
     });
     if (blob) {

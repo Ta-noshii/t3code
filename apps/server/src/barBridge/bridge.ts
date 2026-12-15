@@ -1,6 +1,6 @@
 // A long-running stdio process the Omarchy bar spawns. Plain Node for stdio,
 // timers and state; Effect only for the WebSocket RPC client.
-// @effect-diagnostics nodeBuiltinImport:off preferSchemaOverJson:off globalTimers:off globalDate:off
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-date -- runs as a CLI or helper without an Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import * as NodeReadline from "node:readline";
 
@@ -51,7 +51,6 @@ import {
   deriveLastLine,
   deriveModelOptions,
   deriveQueued,
-  deriveThreadState,
   isListedThread,
   oneLine,
   parseOp,
@@ -197,8 +196,6 @@ class BarBridge {
   constructor(baseDir: string) {
     this.baseDir = baseDir;
   }
-
-  // --- Output ----------------------------------------------------------------
 
   private emit(event: Record<string, unknown>): void {
     process.stdout.write(`${JSON.stringify(event)}\n`);
@@ -358,8 +355,6 @@ class BarBridge {
     this.lastLaunchOptions = encoded;
     process.stdout.write(`${encoded}\n`);
   }
-
-  // --- Server streams ---------------------------------------------------------
 
   private onShellItem(item: OrchestrationV2ShellStreamItem): void {
     switch (item.kind) {
@@ -552,8 +547,6 @@ class BarBridge {
     if (open?.fiber) void Effect.runPromise(Fiber.interrupt(open.fiber));
   }
 
-  // --- Connection ---------------------------------------------------------------
-
   async run(): Promise<never> {
     this.setStatus("connecting");
     let delay = BACKOFF_START_MS;
@@ -696,8 +689,6 @@ class BarBridge {
       this.setStatus("connecting");
     }
   }
-
-  // --- Ops ------------------------------------------------------------------------
 
   handleLine(line: string): void {
     if (!line.trim()) return;

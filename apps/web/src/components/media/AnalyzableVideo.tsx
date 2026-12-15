@@ -10,6 +10,15 @@ import {
 import { VideoAnalyzer } from "./VideoAnalyzer";
 import { useVideoAudio } from "./videoAudio";
 
+// Removing a video leaves its download open. React can reattach the ref in the same commit.
+function cancelDetachedVideo(video: HTMLVideoElement) {
+  queueMicrotask(() => {
+    if (video.isConnected) return;
+    video.removeAttribute("src");
+    video.load();
+  });
+}
+
 /** A plain controls video with frame stepping that opens in the video analyzer. */
 export function AnalyzableVideo({
   src,
@@ -48,6 +57,7 @@ export function AnalyzableVideo({
           return () => {
             stop?.();
             video.current = null;
+            cancelDetachedVideo(element);
           };
         }}
         controls

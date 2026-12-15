@@ -8,6 +8,7 @@ import {
   type ThreadCompaction,
   type ServerSettings as ServerSettingsValue,
   type ProviderInstanceId,
+  scheduledTaskThreadMode,
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -17,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Stream from "effect/Stream";
 
+import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { betweenTurnsCompactionRun, idleCompactionWindow } from "./IdleCompaction.ts";
@@ -24,14 +26,38 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
 /**
- * Compacts Claude threads after a run completes: right away when set to between turns and
- * near Claude's threshold, else shortly before the prompt cache expires when that is on.
- * Timers live in memory, so a restart skips compactions still waiting.
+ * Compacts Claude threads after a run completes: right away when set to between turns and near
+ * Claude's threshold, or when its scheduled task fires again after the prompt cache expires, else
+ * shortly before that expiry (Codex's cache never expires). Timers live in memory, so a restart
+ * skips compactions still waiting.
  */
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
+
+  /** When the scheduled task that sent this run fires again in the same session, or null. */
+  const nextScheduledRunMs = Effect.fn("IdleCompactionService.nextScheduledRunMs")(function* (
+    threadId: ThreadId,
+    userMessageId: MessageId,
+  ) {
+    const message = (yield* projections.getMessagesById(threadId, [userMessageId])).get(
+      userMessageId,
+    );
+    if (message?.scheduledTaskId === undefined) return null;
+    const task = yield* scheduledTasks.findSettled(message.scheduledTaskId);
+    if (
+      task === null ||
+      !task.enabled ||
+      task.threadId !== threadId ||
+      scheduledTaskThreadMode(task) !== "continue" ||
+      task.nextRunAt === null
+    )
+      return null;
+    const nextRunMs = Date.parse(task.nextRunAt);
+    return Number.isFinite(nextRunMs) ? nextRunMs : null;
+  });
 
   const timing = (
     current: ServerSettingsValue,
@@ -40,21 +66,17 @@ export const make = Effect.gen(function* () {
       readonly compaction?: ThreadCompaction | undefined;
     },
   ) => resolveThreadCompaction(current, thread.providerInstanceId, thread.compaction);
-  // Between turns compacts without the idle setting; a thread set to only when full never does.
-  const compacts = (
+  // A thread set to compact only when full never compacts while idle.
+  const idleMode = (
     current: ServerSettingsValue,
     thread: {
       readonly providerInstanceId: ProviderInstanceId;
       readonly compaction?: ThreadCompaction | undefined;
     },
-  ) => {
-    const choice = timing(current, thread);
-    return (
-      choice === "betweenTurns" ||
-      (choice !== "whenFull" &&
-        resolveIdleCompaction(current, thread.providerInstanceId) === "beforeCacheExpires")
-    );
-  };
+  ) =>
+    timing(current, thread) === "whenFull"
+      ? "off"
+      : resolveIdleCompaction(current, thread.providerInstanceId);
   // The idle marker keeps it silent in thread lists and drops it if the thread got busy since.
   const dispatchCompaction = (threadId: ThreadId, runId: RunId, kind: "idle" | "turn") =>
     orchestrator.dispatch({
@@ -72,8 +94,11 @@ export const make = Effect.gen(function* () {
     });
 
   const compactWhenDue = Effect.fn("IdleCompactionService.compactWhenDue")(
-    function* (threadId: ThreadId, completedRunId: RunId) {
-      let runId = completedRunId;
+    function* (
+      threadId: ThreadId,
+      completedRun: { readonly id: RunId; readonly userMessageId: MessageId },
+    ) {
+      let run = completedRun;
       // Loops after the wait or a retarget: the thread may have moved on.
       while (true) {
         const current = yield* settings.getSettings;
@@ -81,14 +106,22 @@ export const make = Effect.gen(function* () {
         const claudeInstance = Object.hasOwn(current.providerInstances, thread.providerInstanceId)
           ? current.providerInstances[thread.providerInstanceId]?.driver === "claudeAgent"
           : thread.providerInstanceId === "claudeAgent";
+        const mode = idleMode(current, thread);
         if (
           !claudeInstance ||
-          !compacts(current, thread) ||
+          (mode === "off" && timing(current, thread) !== "betweenTurns") ||
           !resolveProjectProviderInstanceEnabled(
             current,
             thread.projectId,
             thread.providerInstanceId,
           )
+        )
+          return;
+        const nextRunMs = yield* nextScheduledRunMs(threadId, run.userMessageId);
+        if (
+          mode !== "beforeCacheExpires" &&
+          timing(current, thread) !== "betweenTurns" &&
+          nextRunMs === null
         )
           return;
         const activeProviderThreadIds =
@@ -105,7 +138,7 @@ export const make = Effect.gen(function* () {
             "contextTransfers",
           ],
           {
-            messageRunIds: [runId],
+            messageRunIds: [run.id],
             turnItemStatuses: ["pending", "running", "waiting"],
             // The latest run, active runs that hold background work, and rolled-back runs whose
             // items it ignores.
@@ -119,8 +152,11 @@ export const make = Effect.gen(function* () {
             contextTransferStatuses: ["pending"],
           },
         );
+        const recordsMode = idleMode(current, records.thread);
+        const betweenTurns = timing(current, records.thread) === "betweenTurns";
         if (
-          !compacts(current, records.thread) ||
+          (recordsMode === "off" && !betweenTurns) ||
+          (recordsMode !== "beforeCacheExpires" && !betweenTurns && nextRunMs === null) ||
           !resolveProjectProviderInstanceEnabled(
             current,
             records.thread.projectId,
@@ -135,15 +171,12 @@ export const make = Effect.gen(function* () {
             undefined,
           );
         // A late update for an earlier run replaced the latest run's timer, so take it over.
-        if (latestRun?.status === "completed" && latestRun.id !== runId) {
-          runId = latestRun.id;
+        if (latestRun?.status === "completed" && latestRun.id !== run.id) {
+          run = latestRun;
           continue;
         }
         const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-        if (
-          timing(current, records.thread) === "betweenTurns" &&
-          betweenTurnsCompactionRun(records, nowMs) === runId
-        ) {
+        if (betweenTurns && betweenTurnsCompactionRun(records, nowMs) === run.id) {
           // Until its checkpoint is captured the run still counts as waiting, which would take
           // the command without starting a turn. The capture's own run update retries.
           if (
@@ -151,20 +184,28 @@ export const make = Effect.gen(function* () {
             (yield* orchestrator.hasUnsettledCheckpointCapture(threadId))
           )
             return;
-          yield* dispatchCompaction(threadId, runId, "turn");
+          yield* dispatchCompaction(threadId, run.id, "turn");
           return;
         }
+        if (recordsMode === "off") return;
+        const window = idleCompactionWindow(records, nowMs);
+        if (window?.runId !== run.id) return;
+        // The next scheduled run would miss the cache, so compact while it is warm.
+        const compactNow = nextRunMs !== null && nextRunMs > window.endMs;
+        if (!compactNow && recordsMode !== "beforeCacheExpires") return;
+        // Dispatch treats the run as busy until its turn-end capture commits, and that commit
+        // reports the run again, with its checkpoint, before the capture effect settles.
         if (
-          resolveIdleCompaction(current, records.thread.providerInstanceId) !== "beforeCacheExpires"
+          compactNow &&
+          !latestRun?.checkpointId &&
+          (yield* orchestrator.hasUnsettledCheckpointCapture(threadId))
         )
           return;
-        const window = idleCompactionWindow(records, nowMs);
-        if (window?.runId !== runId) return;
-        if (nowMs < window.startMs) {
+        if (!compactNow && nowMs < window.startMs) {
           yield* Effect.sleep(Duration.millis(window.startMs - nowMs));
           continue;
         }
-        yield* dispatchCompaction(threadId, runId, "idle");
+        yield* dispatchCompaction(threadId, run.id, "idle");
         return;
       }
     },
@@ -180,7 +221,7 @@ export const make = Effect.gen(function* () {
     yield* forkParked(
       Stream.runForEach(orchestrator.streamDomainEvents, (event) =>
         event.type === "run.updated" && event.payload.status === "completed"
-          ? FiberMap.run(timers, event.threadId, compactWhenDue(event.threadId, event.payload.id))
+          ? FiberMap.run(timers, event.threadId, compactWhenDue(event.threadId, event.payload))
           : Effect.void,
       ),
     );

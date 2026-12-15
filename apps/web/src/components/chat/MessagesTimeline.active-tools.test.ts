@@ -36,7 +36,8 @@ describe("long active tool groups", () => {
       expect(live).toBeDefined();
       expect(live?.entry.id).toBe("work-999");
       expect(live && liveWorkEntryLabel(live.entry, undefined, live.active)).toContain("999");
-      expect(live?.thought?.id).toBe("work-998");
+      // Collapsed, the trail lists the last thought; expanded, it has its own line.
+      expect(expanded ? live?.thought?.id : live?.trail?.steps.at(-2)?.id).toBe("work-998");
       expect(live?.groupedEntries.map(({ id }) => id)).toEqual(
         timelineEntries.map(({ entry }) => entry.id),
       );

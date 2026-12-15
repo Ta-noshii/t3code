@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off globalRandom:off - element versions carry a wall-clock time and random nonce, as Excalidraw writes them.
+// oxlint-disable effecttsgo/global-date, effecttsgo/global-random -- element versions carry a wall-clock time and random nonce, as Excalidraw writes them.
 /**
  * Element edits and summaries the canvas tools make on the server, without
  * Excalidraw. Anything that measures text or builds new elements goes through
@@ -100,7 +100,7 @@ export interface CanvasElementPatch {
   readonly [field: string]: unknown;
 }
 
-// @effect-diagnostics-next-line extendsNativeError:off - thrown by these pure helpers and caught at their Effect boundary.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- thrown by these pure helpers and caught at their Effect boundary.
 export class CanvasPatchError extends Error {}
 
 const randomNonce = () => Math.floor(Math.random() * 2 ** 31);
