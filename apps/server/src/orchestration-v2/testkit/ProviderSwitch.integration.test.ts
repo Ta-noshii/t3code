@@ -3323,6 +3323,63 @@ describe("orchestration v2 provider switching", () => {
       }),
   );
 
+  it.live("sends a queued provider switch now by stopping the Claude turn", () =>
+    Effect.gen(function* () {
+      const sessionGate = yield* Deferred.make<void>();
+      yield* Deferred.succeed(sessionGate, undefined);
+      const harness = yield* steerProviderSwitchHarness("send-now", sessionGate);
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* harness.startClaudeTurn;
+        yield* Deferred.await(harness.started);
+        yield* worker.drain();
+        yield* harness.markClaudeTurnRunning;
+        yield* harness.steerToCodex;
+        const queued = yield* orchestrator.getThreadProjection(harness.threadId);
+        assert.deepEqual(
+          queued.runs.map((run) => run.status),
+          ["running", "queued"],
+        );
+        yield* orchestrator.dispatch({
+          type: "queued-message.promote-to-steer",
+          commandId: CommandId.make("command:send-now:promote"),
+          threadId: harness.threadId,
+          queuedRunId: queued.runs[1]!.id,
+          targetRunId: queued.runs[0]!.id,
+        });
+        const stopping = yield* orchestrator.getThreadProjection(harness.threadId);
+        assert.isTrue(
+          stopping.turnItems.some(
+            (item) => item.type === "run_interrupt_request" && item.runId === queued.runs[0]!.id,
+          ),
+        );
+        yield* Deferred.succeed(harness.release, undefined);
+        yield* orchestrator.streamStoredEvents.pipe(
+          Stream.filter(
+            ({ event }) =>
+              event.type === "run.updated" &&
+              event.payload.id === queued.runs[1]!.id &&
+              event.payload.status === "completed",
+          ),
+          Stream.runHead,
+        );
+        yield* worker.drain();
+        const projection = yield* orchestrator.getThreadProjection(harness.threadId);
+        assert.deepEqual(
+          projection.runs.map((run) => [run.status, run.providerInstanceId]),
+          [
+            ["interrupted", CLAUDE_MODEL_SELECTION.instanceId],
+            ["completed", CODEX_MODEL_SELECTION.instanceId],
+          ],
+        );
+        const codexTurn = (yield* Ref.get(harness.capturedTurns)).at(-1)!;
+        assert.include(codexTurn.text, "Continue with Codex");
+        assert.include(codexTurn.text, "Current Claude turn");
+      }).pipe(Effect.provide(harness.layer));
+    }),
+  );
+
   it.live.each([
     {
       name: "resumes a queued account switch without requiring a portable handoff",

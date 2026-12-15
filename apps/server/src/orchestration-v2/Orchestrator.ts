@@ -13902,6 +13902,42 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
       return;
     }
+    // A message for another provider needs a new turn. A provider that cannot restart its turn
+    // for one is stopped instead, and the message goes next.
+    if (
+      target?.status === "running" &&
+      target.providerInstanceId !== modelSelection.instanceId &&
+      !(yield* stopReachedRun(command, command.threadId, target.id))
+    ) {
+      const turns = providerTurnCapabilities(projection, target);
+      if (
+        turns !== undefined &&
+        turns.supportsInterrupt &&
+        turns.supportsQueuedMessages &&
+        !turns.supportsSteeringByInterruptRestart
+      ) {
+        yield* ensureSteeringMessage(command, queuedMessage);
+        yield* emitEvent({
+          type: "run.updated",
+          threadId: command.threadId,
+          runId: queuedRun.id,
+          nodeId: queuedRootNode.id,
+          providerInstanceId: queuedRun.providerInstanceId,
+          occurredAt: now,
+          payload: { ...queuedRun, queuePosition: 1, queueHeld: false },
+        });
+        return yield* stopRunForQueuedCommand({
+          command,
+          events,
+          effects,
+          projection,
+          queuedRunId: queuedRun.id,
+          targetRunId: target.id,
+          reason: "Stopped to send a queued message",
+          now,
+        });
+      }
+    }
     yield* emitEvent({
       type: "run.updated",
       threadId: command.threadId,
