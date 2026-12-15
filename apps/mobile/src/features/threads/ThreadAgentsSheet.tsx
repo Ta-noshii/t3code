@@ -6,6 +6,7 @@ import {
   subagentThreadTarget,
   type SubagentThreadTarget,
   type ThreadSubagentOverviewRow,
+  type ThreadTurnSubagents,
 } from "@t3tools/client-runtime/state/thread-subagents";
 import type { SubagentWorkflowGroup } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
@@ -105,6 +106,19 @@ function useMountThreadFamily(target: AgentsTarget | null, scope: "badge" | "she
     target === null
       ? NO_FAMILY_MOUNT_ATOM
       : threadFamilies.mountAtom(target.environmentId, target.threadId, scope),
+  );
+}
+
+const EMPTY_TURN_SUBAGENTS_ATOM = Atom.make<ThreadTurnSubagents | null>(null).pipe(
+  Atom.withLabel("mobile-thread-turn-subagents:empty"),
+);
+
+/** This turn's agents plus any still running from earlier turns. */
+export function useThreadTurnSubagents(target: AgentsTarget | null): ThreadTurnSubagents | null {
+  return useAtomValue(
+    target === null
+      ? EMPTY_TURN_SUBAGENTS_ATOM
+      : environmentThreadDetails.turnSubagentsAtom(target),
   );
 }
 

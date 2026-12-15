@@ -91,6 +91,7 @@ import {
   formatModelSelectionEffort,
   type ProviderSubagentStatus,
 } from "@t3tools/client-runtime/state/thread-execution";
+import { resolveSubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
 import { agentProgressFinished, isAgentProgressComplete } from "@t3tools/shared/agentProgress";
 import { AuthOrchestrationOperateScope, isProviderNativeSubagentThread } from "@t3tools/contracts";
@@ -238,7 +239,7 @@ import {
 import { ComposerPopoverHost } from "./ComposerPopoverHost";
 import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
-import { useThreadHasSubagents } from "./ThreadAgentsSheet";
+import { useThreadHasSubagents, useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
@@ -508,6 +509,17 @@ function ThreadDetailBody(
     props.environmentId,
     props.selectedThread.id,
   );
+  const openAgents = () => {
+    Keyboard.dismiss();
+    if (props.onOpenAgentsInspector) {
+      props.onOpenAgentsInspector();
+      return;
+    }
+    navigation.navigate("ThreadAgents", {
+      environmentId: props.environmentId,
+      threadId: props.selectedThread.id,
+    });
+  };
   const openAgentDesktops = () => {
     Keyboard.dismiss();
     if (agentDesktopNames.length === 1) {
@@ -607,6 +619,10 @@ function ThreadDetailBody(
     : false;
   const queuedCount = useThreadQueuedCount(props.selectedThreadDetailRef);
   const hasSubagents = useThreadHasSubagents(props.selectedThreadDetailRef);
+  const agentsSegment = resolveSubagentPillSegment(
+    useThreadTurnSubagents(props.selectedThreadDetailRef),
+    messages,
+  );
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
   const composerEditorRef = props.draftMode?.editorRef ?? defaultComposerEditorRef;
   const isProviderSubagent = isProviderNativeSubagentThread(props.selectedThread.source);
@@ -1098,6 +1114,7 @@ function ThreadDetailBody(
   const showWorkingControl = floatingStatus !== null;
   const showFloatingStatus =
     showWorkingControl ||
+    agentsSegment !== null ||
     queuedCount > 0 ||
     devicePreviewCount > 0 ||
     agentDesktopNames.length > 0 ||
@@ -1775,21 +1792,7 @@ function ThreadDetailBody(
                     workspaceRoot={props.threadCwd}
                     feed={props.selectedThreadFeed}
                     childThreadInputs={childThreadInputs}
-                    onOpenAgents={
-                      hasSubagents
-                        ? () => {
-                            Keyboard.dismiss();
-                            if (props.onOpenAgentsInspector) {
-                              props.onOpenAgentsInspector();
-                              return;
-                            }
-                            navigation.navigate("ThreadAgents", {
-                              environmentId: props.environmentId,
-                              threadId: props.selectedThread.id,
-                            });
-                          }
-                        : undefined
-                    }
+                    onOpenAgents={hasSubagents ? openAgents : undefined}
                     pendingHandoff={props.pendingHandoff}
                     statusLines={statusLines}
                     footer={
@@ -1971,6 +1974,8 @@ function ThreadDetailBody(
                     }
                     showScrollToEnd={showScrollToEndButton}
                     onScrollToEnd={handleScrollToEnd}
+                    agents={agentsSegment}
+                    onOpenAgents={openAgents}
                     queuedCount={queuedCount}
                     onOpenQueue={() => {
                       Keyboard.dismiss();

@@ -25,6 +25,10 @@ export interface SuggestedRepliesParse {
 
 export const NEEDS_REPLY_INFO_STRING = "t3-needs-reply";
 export const MAX_NEEDS_REPLY_NOTE_LENGTH = 120;
+/** A delegated child ends its reply with this block when the parent needs no turn for it. */
+export const FYI_INFO_STRING = "t3-fyi";
+/** A reply that only answers another thread ends with this block; T3 shows it collapsed. */
+export const HIDDEN_INFO_STRING = "t3-hidden";
 
 const ANY_FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
@@ -42,6 +46,8 @@ function openFencePattern(infoString: string): RegExp {
 const OPEN_FENCES = {
   [SUGGESTED_REPLIES_INFO_STRING]: openFencePattern(SUGGESTED_REPLIES_INFO_STRING),
   [NEEDS_REPLY_INFO_STRING]: openFencePattern(NEEDS_REPLY_INFO_STRING),
+  [FYI_INFO_STRING]: openFencePattern(FYI_INFO_STRING),
+  [HIDDEN_INFO_STRING]: openFencePattern(HIDDEN_INFO_STRING),
 } as const;
 type TrailingBlockKind = keyof typeof OPEN_FENCES;
 
@@ -98,6 +104,10 @@ export interface TrailingT3BlocksParse extends SuggestedRepliesParse {
    * is waiting on the user. `note` is the block's text, if any.
    */
   readonly needsReply: { readonly note: string | null } | null;
+  /** Set when the message ends with a closed `t3-fyi` block. */
+  readonly fyi: boolean;
+  /** Set when the message ends with a `t3-hidden` block, even one still streaming. */
+  readonly hidden: boolean;
 }
 
 /**
@@ -111,18 +121,28 @@ export interface TrailingT3BlocksParse extends SuggestedRepliesParse {
 export function parseTrailingT3Blocks(markdown: string): TrailingT3BlocksParse {
   if (
     !markdown.includes(SUGGESTED_REPLIES_INFO_STRING) &&
-    !markdown.includes(NEEDS_REPLY_INFO_STRING)
+    !markdown.includes(NEEDS_REPLY_INFO_STRING) &&
+    !markdown.includes(FYI_INFO_STRING) &&
+    !markdown.includes(HIDDEN_INFO_STRING)
   ) {
-    return { text: markdown, replies: [], needsReply: null };
+    return { text: markdown, replies: [], needsReply: null, fyi: false, hidden: false };
   }
   let lines = markdown.split("\n");
   let replies: string[] | null = null;
   let needsReply: TrailingT3BlocksParse["needsReply"] = null;
+  let fyi: boolean | null = null;
+  let hidden: boolean | null = null;
   let peeled = false;
-  for (let pass = 0; pass < 2; pass += 1) {
+  for (let pass = 0; pass < 4; pass += 1) {
     const block = peelTrailingBlock(lines);
     if (block === null) break;
-    if (block.kind === SUGGESTED_REPLIES_INFO_STRING) {
+    if (block.kind === HIDDEN_INFO_STRING) {
+      if (hidden !== null) break;
+      hidden = true;
+    } else if (block.kind === FYI_INFO_STRING) {
+      if (fyi !== null) break;
+      fyi = block.body !== null;
+    } else if (block.kind === SUGGESTED_REPLIES_INFO_STRING) {
       if (replies !== null) break;
       replies = [];
       for (const line of block.body ?? []) {
@@ -136,13 +156,21 @@ export function parseTrailingT3Blocks(markdown: string): TrailingT3BlocksParse {
       needsReply =
         block.body === null
           ? null
-          : { note: note.length === 0 ? null : note.slice(0, MAX_NEEDS_REPLY_NOTE_LENGTH).trimEnd() };
+          : {
+              note: note.length === 0 ? null : note.slice(0, MAX_NEEDS_REPLY_NOTE_LENGTH).trimEnd(),
+            };
     }
     peeled = true;
     lines = lines.slice(0, block.rest);
   }
-  if (!peeled) return { text: markdown, replies: [], needsReply: null };
-  return { text: lines.join("\n").trimEnd(), replies: replies ?? [], needsReply };
+  if (!peeled) return { text: markdown, replies: [], needsReply: null, fyi: false, hidden: false };
+  return {
+    text: lines.join("\n").trimEnd(),
+    replies: replies ?? [],
+    needsReply,
+    fyi: fyi === true,
+    hidden: hidden === true,
+  };
 }
 
 export function parseSuggestedReplies(markdown: string): SuggestedRepliesParse {
