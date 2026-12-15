@@ -575,13 +575,17 @@ const boxToolkitLayer = (thread: BoxThread) => {
         : Effect.die(`The box does not expect ${command.type}`),
     stopDelegatedTasks: (input) => recordStop(input.commandId, "delegated-tasks"),
     sendToThread: (input) =>
-      Ref.update(thread.sent, (seen) => [...seen, input.text]).pipe(
-        Effect.as({
+      Ref.modify(thread.sent, (seen) => [
+        // An idle thread starts a queued send at once; the second send lands behind the first.
+        input.mode === "queue" && seen.length > 0,
+        [...seen, input.text],
+      ]).pipe(
+        Effect.map((queued) => ({
           dispatch: { sequence: 0, storedEvents: [] },
           message: {
             id: input.messageId,
             threadId: input.threadId,
-            runId: input.mode === "queue" ? boxQueuedRunId : boxLaterRunId,
+            runId: queued ? boxQueuedRunId : boxLaterRunId,
             nodeId: null,
             createdBy: "agent" as const,
             creationSource: "mcp" as const,
@@ -593,13 +597,12 @@ const boxToolkitLayer = (thread: BoxThread) => {
             createdAt: DateTime.makeUnsafe(0),
             updatedAt: DateTime.makeUnsafe(0),
           },
-          run:
-            input.mode === "queue"
-              ? runOf("queued", boxQueuedRunId, 2, input.messageId)
-              : runOf("running", boxLaterRunId, 2, input.messageId),
+          run: queued
+            ? runOf("queued", boxQueuedRunId, 2, input.messageId)
+            : runOf("running", boxLaterRunId, 2, input.messageId),
           turnItem: null,
-          delivery: input.mode === "queue" ? ("queued" as const) : ("started" as const),
-        }),
+          delivery: queued ? ("queued" as const) : ("started" as const),
+        })),
       ),
   } satisfies Partial<Threads>;
   const layerBoxCore = (() => {
