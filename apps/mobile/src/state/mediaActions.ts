@@ -3,8 +3,8 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import * as Dialog from "../components/ui/Dialog";
 import type { AttachPreviewFile, MediaActionsSource } from "../lib/mediaActionsSource";
 import { useNavigation } from "@react-navigation/native";
-import { msg, useGT } from "gt-react-native";
-import { m } from "../i18n/messages";
+import { type M, useMessages, msg, useGT } from "gt-react-native";
+
 import {
   formatFilePathForClipboard,
   type MediaActionId,
@@ -19,7 +19,7 @@ import { normalizeNativeMarkdownUrl } from "../lib/markdownLinks";
 import { AsyncResult } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef, useState } from "react";
-import { Platform, ToastAndroid } from "react-native";
+import { AccessibilityInfo, Platform, ToastAndroid } from "react-native";
 
 import { useRefreshAssetUrl } from "./assets";
 import { appAtomRegistry } from "./atom-registry";
@@ -46,6 +46,8 @@ import { mediaLibraryKind, saveToMediaLibrary } from "../lib/saveToMediaLibrary"
 
 type MediaMenuActionId = MediaActionId | "add-to-chat";
 
+const SAVED_CONFIRMATION_MS = 2_000;
+
 function allowsHostMedia(session: SessionGrantInput | null) {
   return session === null || sessionGrantsScope(session, AuthFilesystemReadScope);
 }
@@ -57,7 +59,7 @@ const GALLERY_FOLDER = {
   "save-video": "Movies/T3 Code",
 } as const;
 
-function transferLabels(kind: MediaTransferKind, name: string): MediaTransferLabels {
+function transferLabels(m: M, kind: MediaTransferKind, name: string): MediaTransferLabels {
   const cancel = m(msg("Cancel"));
   if (kind === "share") {
     return {
@@ -91,6 +93,70 @@ function whenAppActive(signal: AbortSignal): Promise<void> {
   });
 }
 
+// Outside the hook: React Compiler skips one with a try/finally.
+async function transferMedia(
+  kind: MediaTransferKind,
+  source: MediaActionsSource,
+  context: Parameters<Parameters<typeof runMediaTransfer>[0]["run"]>[0],
+  labels: MediaTransferLabels,
+  hostUri: (source: MediaActionsSource, signal: AbortSignal) => Promise<string | null>,
+) {
+  const { signal } = context;
+  const local =
+    "attachment" in source ? await loadLocalAttachmentPreview(source.attachment, signal) : null;
+  try {
+    const uri = "attachment" in source ? (local?.uri ?? null) : await hostUri(source, signal);
+    if (uri === null || signal.aborted) return null;
+    const transfer = {
+      source: uri,
+      name: source.name,
+      mimeType: source.mimeType,
+      labels,
+      signal,
+      onProgress: context.onProgress,
+    };
+    if (kind !== "share") {
+      const saved = await runNativeMediaTransfer({
+        ...transfer,
+        destination: kind === "save-video" ? "gallery-video" : "gallery-image",
+      });
+      return saved === null ? null : { location: GALLERY_FOLDER[kind] };
+    }
+    const input = {
+      attachment: { name: source.name, mimeType: source.mimeType },
+      signal,
+      sourceIdentifier: source.sourceIdentifier,
+    };
+    if (isLocalUri(uri)) {
+      context.close();
+      await shareLocalAttachment({ ...input, uri });
+      return { location: null };
+    }
+    const target = await createAttachmentDownloadTarget(input.attachment);
+    let transferId: string | null = null;
+    try {
+      const downloaded = await runNativeMediaTransfer({
+        ...transfer,
+        destination: { fileUri: target.uri },
+        onStarted: (id) => {
+          transferId = id;
+        },
+      });
+      if (downloaded === null) return null;
+      await whenAppActive(signal);
+      if (signal.aborted) return null;
+      context.close();
+      await target.share(signal, source.sourceIdentifier);
+      return { location: null };
+    } finally {
+      if (transferId !== null) dismissMediaTransferNotification(transferId);
+      target.dispose();
+    }
+  } finally {
+    local?.dispose();
+  }
+}
+
 function canReadHostMedia(environmentId: EnvironmentId | null): boolean {
   if (environmentId === null) return true;
   const result = appAtomRegistry.get(environmentSession.sessionStateAtom(environmentId));
@@ -101,10 +167,12 @@ export function useMediaActions(
   source: MediaActionsSource | undefined,
   onOpenFile?: () => void,
   options?: {
-    readonly getSaveImageSignal?: () => AbortSignal;
+    /** Lets a started save finish after the viewer closes; only its result UI stops with unmount. */
+    readonly keepSavingAfterClose?: boolean;
     readonly onAttachFile?: AttachPreviewFile | undefined;
   },
 ) {
+  const m = useMessages();
   const navigation = useNavigation();
   const gt = useGT();
   const hostEnvironmentId =
@@ -125,20 +193,31 @@ export function useMediaActions(
   );
   const libraryKind = source ? mediaLibraryKind(source.mimeType) : null;
   const controller = useRef<AbortController | null>(null);
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [busy, setBusy] = useState<"share" | "save-to-library" | "attach-file" | null>(null);
+  const [saved, setSaved] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels page-owned work and stops updating busy state on unmount
-  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(
+    () => () => {
+      controller.current?.abort();
+      if (savedTimer.current !== null) clearTimeout(savedTimer.current);
+    },
+    [],
+  );
 
   const run = (
     kind: NonNullable<typeof busy>,
-    task: (source: MediaActionsSource, signal: AbortSignal) => Promise<void>,
+    task: (source: MediaActionsSource, signal: AbortSignal, mounted: AbortSignal) => Promise<void>,
   ) => {
     if (!source || controller.current || !canReadHostMedia(hostEnvironmentId)) return;
     const request = new AbortController();
     controller.current = request;
     setBusy(kind);
-    const signal = request.signal;
-    return task(source, signal)
+    const signal =
+      kind === "save-to-library" && options?.keepSavingAfterClose
+        ? new AbortController().signal
+        : request.signal;
+    return task(source, signal, request.signal)
       .catch((error: unknown) => {
         if (!signal.aborted) {
           Dialog.alert(
@@ -211,87 +290,40 @@ export function useMediaActions(
   };
 
   const saveToLibrary = () =>
-    run("save-to-library", async (source, signal) => {
+    run("save-to-library", async (source, signal, mounted) => {
+      if (savedTimer.current !== null) {
+        clearTimeout(savedTimer.current);
+        savedTimer.current = null;
+      }
+      setSaved(false);
       const file = await localMediaFile(source, signal);
       if (!file) return;
-      const saved = signal.aborted
+      const result = signal.aborted
         ? null
         : await settlePromise(() => saveToMediaLibrary(file.uri, source.mimeType, source.name));
       file.dispose();
-      if (saved === null) return;
-      if (AsyncResult.isFailure(saved)) throw squashAtomCommandFailure(saved);
+      if (result === null) return;
+      if (AsyncResult.isFailure(result)) throw squashAtomCommandFailure(result);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      if (!mounted.aborted) {
+        setSaved(true);
+        savedTimer.current = setTimeout(() => {
+          savedTimer.current = null;
+          setSaved(false);
+        }, SAVED_CONFIRMATION_MS);
+      }
       // The menu or viewer stays as it was, so Android says where the file went.
       if (Platform.OS === "android") {
         const folder = libraryKind === "video" ? "Movies/T3 Code" : "Pictures/T3 Code";
         ToastAndroid.show(gt`Saved to ${{ folder }}`, ToastAndroid.SHORT);
+      } else if (Platform.OS === "ios") {
+        AccessibilityInfo.announceForAccessibility(m(msg("Saved to Photos")));
       }
     });
 
   // Android saves and downloads run in a foreground service and report to the app-wide transfer
   // dialog, so they keep going after this screen closes. Only Cancel stops them.
   const backgroundTransfers = backgroundTransfersAvailable();
-
-  const transferTask = async (
-    kind: MediaTransferKind,
-    source: MediaActionsSource,
-    context: Parameters<Parameters<typeof runMediaTransfer>[0]["run"]>[0],
-  ) => {
-    const { signal } = context;
-    const local =
-      "attachment" in source ? await loadLocalAttachmentPreview(source.attachment, signal) : null;
-    try {
-      const uri = "attachment" in source ? (local?.uri ?? null) : await hostUri(source, signal);
-      if (uri === null || signal.aborted) return null;
-      const transfer = {
-        source: uri,
-        name: source.name,
-        mimeType: source.mimeType,
-        labels: transferLabels(kind, source.name),
-        signal,
-        onProgress: context.onProgress,
-      };
-      if (kind !== "share") {
-        const saved = await runNativeMediaTransfer({
-          ...transfer,
-          destination: kind === "save-video" ? "gallery-video" : "gallery-image",
-        });
-        return saved === null ? null : { location: GALLERY_FOLDER[kind] };
-      }
-      const input = {
-        attachment: { name: source.name, mimeType: source.mimeType },
-        signal,
-        sourceIdentifier: source.sourceIdentifier,
-      };
-      if (isLocalUri(uri)) {
-        context.close();
-        await shareLocalAttachment({ ...input, uri });
-        return { location: null };
-      }
-      const target = await createAttachmentDownloadTarget(input.attachment);
-      let transferId: string | null = null;
-      try {
-        const downloaded = await runNativeMediaTransfer({
-          ...transfer,
-          destination: { fileUri: target.uri },
-          onStarted: (id) => {
-            transferId = id;
-          },
-        });
-        if (downloaded === null) return null;
-        await whenAppActive(signal);
-        if (signal.aborted) return null;
-        context.close();
-        await target.share(signal, source.sourceIdentifier);
-        return { location: null };
-      } finally {
-        if (transferId !== null) dismissMediaTransferNotification(transferId);
-        target.dispose();
-      }
-    } finally {
-      local?.dispose();
-    }
-  };
 
   const startTransfer = (kind: MediaTransferKind): Promise<void> | undefined => {
     const current = source;
@@ -301,7 +333,8 @@ export function useMediaActions(
         runMediaTransfer({
           kind,
           name: current.name,
-          run: (context) => transferTask(kind, current, context),
+          run: (context) =>
+            transferMedia(kind, current, context, transferLabels(m, kind, current.name), hostUri),
           describeError: (error) => errorDisplayMessage(error, m) ?? m(msg("Try again.")),
           retry: () => void startTransfer(kind),
         }),
@@ -323,6 +356,11 @@ export function useMediaActions(
     }
     return startTransfer("share");
   };
+
+  const saveAction = () =>
+    backgroundTransfers
+      ? startTransfer(libraryKind === "video" ? "save-video" : "save-image")
+      : saveToLibrary();
 
   const reference = source?.reference;
   const onAttachFile = options?.onAttachFile;
@@ -405,10 +443,7 @@ export function useMediaActions(
                       : busy === "save-to-library"
                         ? gt`Saving image…`
                         : gt`Save image`,
-                  run: backgroundTransfers
-                    ? () =>
-                        void startTransfer(libraryKind === "video" ? "save-video" : "save-image")
-                    : saveToLibrary,
+                  run: () => void saveAction(),
                   disabled: busy !== null || !canReadMedia,
                 },
               ]
@@ -430,6 +465,9 @@ export function useMediaActions(
     title: reference?.kind === "file" ? reference.path : reference?.url,
     actions,
     sharing: busy === "share",
+    saving: busy === "save-to-library",
+    saved,
     share: shareAction,
+    saveToLibrary: saveAction,
   };
 }

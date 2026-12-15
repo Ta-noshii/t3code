@@ -11,6 +11,10 @@ import type { ComposerFileAttachment, ComposerImageAttachment } from "../../comp
 import { fileContextReference, previewAnnotationContextId } from "../../lib/composerContextRecords";
 import type { TerminalContextDraft } from "../../lib/terminalContext";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
+import {
+  getOrCreateComposerDraftPayloads,
+  markComposerDraftMounted,
+} from "./composerDraftHistoryCache";
 import { isQueuedFileAttachment, isQueuedImageAttachment } from "./queuedMessageEdit";
 
 interface RetainedPreviewAnnotation {
@@ -49,34 +53,33 @@ function createRetainedContextPayloads(): RetainedContextPayloads {
   };
 }
 
-// More than the composer keeps editor states for, so a draft's undo never outlives its payloads.
-const MAX_RETAINED_DRAFTS = 100;
-
-function clearRetainedContextPayloads(payloads: RetainedContextPayloads) {
-  for (const entries of Object.values(payloads)) entries.clear();
+function clearRetainedContextPayloads(payloads: RetainedContextPayloads): void {
+  for (const collection of Object.values(payloads)) collection.clear();
 }
 
-// Deleted chips keep their payloads for as long as their draft's undo history, which survives
-// switching to another thread and back.
+// Deleted chips keep their payloads until their draft's undo history ends.
 export function useRetainedContextPayloads(draftTargetKey: string): RetainedContextPayloads {
-  const [byDraft] = useState(() => new Map<string, RetainedContextPayloads>());
-  const retained = byDraft.get(draftTargetKey) ?? createRetainedContextPayloads();
-  byDraft.delete(draftTargetKey);
-  byDraft.set(draftTargetKey, retained);
-  const oldest = byDraft.entries().next().value;
-  if (byDraft.size > MAX_RETAINED_DRAFTS && oldest !== undefined) {
-    clearRetainedContextPayloads(oldest[1]);
-    byDraft.delete(oldest[0]);
-  }
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases every retained payload when the composer unmounts
+  const [ephemeralPayloads] = useState(createRetainedContextPayloads);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears unnamed composer payloads when the composer unmounts
   useEffect(
     () => () => {
-      for (const payloads of byDraft.values()) clearRetainedContextPayloads(payloads);
-      byDraft.clear();
+      clearRetainedContextPayloads(ephemeralPayloads);
     },
-    [byDraft],
+    [ephemeralPayloads],
   );
-  return retained;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pins the shown draft in the shared payload cache, which other windows also fill
+  useEffect(
+    () => (draftTargetKey.length > 0 ? markComposerDraftMounted(draftTargetKey) : undefined),
+    [draftTargetKey],
+  );
+  if (draftTargetKey.length === 0) {
+    return ephemeralPayloads;
+  }
+  return getOrCreateComposerDraftPayloads(
+    draftTargetKey,
+    createRetainedContextPayloads,
+    clearRetainedContextPayloads,
+  );
 }
 
 export function reconcileAttachmentContextReferences(input: {

@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import { ProjectId, ThreadId, type CanvasElement, type Project } from "@t3tools/contracts";
@@ -229,13 +228,12 @@ describe("CanvasService", () => {
         const scene = parseCanvasScene(yield* fileSystem.readFileString(canvas.path))!;
         const edit = JSON.stringify({ type: "excalidraw", ...scene, elements: [box("x")] });
         // The folder watcher starts in the background; rewrite until it reports.
-        yield* fileSystem
-          .writeFileString(canvas.path, edit)
-          .pipe(
-            Effect.andThen(Effect.sleep("200 millis")),
-            Effect.repeat({ until: () => Deferred.isDoneUnsafe(external) }),
-            Effect.raceFirst(Deferred.await(external)),
-          );
+        yield* fileSystem.writeFileString(canvas.path, edit).pipe(
+          // oxlint-disable-next-line t3code/no-real-time-wait-in-tests -- paces rewrites until the real folder watcher is listening
+          Effect.andThen(Effect.sleep("200 millis")),
+          Effect.repeat({ until: () => Deferred.isDoneUnsafe(external) }),
+          Effect.raceFirst(Deferred.await(external)),
+        );
         expect(yield* Deferred.await(external)).toBe(canvas.path);
       }),
     ),

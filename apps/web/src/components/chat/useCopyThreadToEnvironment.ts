@@ -100,7 +100,8 @@ export function useCopyThreadToEnvironment(input: CopyThreadToEnvironmentInput) 
 
     setIsCopyingThread(true);
     setThreadError(activeThread.id, null);
-    try {
+    // Throws outside a try/catch: the React Compiler skips a hook that throws inside one.
+    const run = async () => {
       // Instance ids are per machine; the copy needs the same kind of provider there.
       const modelSelection = resolveCopyModelSelection({
         source: activeThread.modelSelection,
@@ -227,14 +228,14 @@ export function useCopyThreadToEnvironment(input: CopyThreadToEnvironmentInput) 
           params: buildThreadRouteParams(targetThreadRef),
         });
       }
-    } catch (error) {
+    };
+    await run().catch((error: unknown) =>
       setThreadError(
         activeThread.id,
         error instanceof Error ? error.message : "Failed to copy this chat.",
-      );
-    } finally {
-      setIsCopyingThread(false);
-    }
+      ),
+    );
+    setIsCopyingThread(false);
   };
   return useStableCallback((target: CopyTargetOption) => void onCopyToEnvironment(target));
 }

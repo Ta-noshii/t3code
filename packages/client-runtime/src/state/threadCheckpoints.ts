@@ -1,3 +1,4 @@
+import { threadCheckpointRunOrdinal } from "@t3tools/contracts";
 import type {
   CheckpointId,
   CheckpointRef,
@@ -9,7 +10,28 @@ import type {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
-import { deriveTurnRepositoryChanges, type TurnRepositoryChanges } from "./threadRepositories.ts";
+import {
+  repositoryCheckpointScopeIds,
+  deriveTurnRepositoryChanges,
+  type TurnRepositoryChanges,
+} from "./threadRepositories.ts";
+
+export function findRevertCheckpoint(
+  projection:
+    | Pick<OrchestrationV2ThreadProjection, "checkpoints" | "checkpointScopes">
+    | null
+    | undefined,
+  turnCount: number | undefined,
+) {
+  if (projection == null || turnCount === undefined) return undefined;
+  const repositories = repositoryCheckpointScopeIds(projection.checkpointScopes);
+  return projection.checkpoints.findLast(
+    (checkpoint) =>
+      !repositories.has(checkpoint.scopeId) &&
+      checkpoint.status !== "stale" &&
+      threadCheckpointRunOrdinal(checkpoint) === turnCount,
+  );
+}
 
 export interface ThreadCheckpointSummary {
   readonly checkpointId?: CheckpointId;
@@ -49,7 +71,13 @@ export function deriveThreadCheckpointSummaries(
   let assistantMessageIdsByRun: Map<RunId, MessageId | null | undefined> | undefined;
   let nextMessageIndex = -1;
   return projection.checkpoints.flatMap((checkpoint) => {
-    if (checkpoint.appRunOrdinal === null || checkpoint.runId === null) return [];
+    // A revert keeps the checkpoints of the turns it discarded, marked stale.
+    if (
+      checkpoint.appRunOrdinal === null ||
+      checkpoint.runId === null ||
+      checkpoint.status === "stale"
+    )
+      return [];
     const messages = projection.messages;
     if (assistantMessageIdsByRun === undefined) {
       assistantMessageIdsByRun = new Map();

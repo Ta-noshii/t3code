@@ -1,14 +1,8 @@
-// @effect-diagnostics nodeBuiltinImport:off - Effect has no sync digest for revisions and file ids.
+// oxlint-disable effecttsgo/node-builtin-import -- Effect has no sync digest for revisions and file ids.
 /**
- * Project canvases: Excalidraw scenes stored as `.excalidraw` files. Each
- * project has a library folder (the `canvasFolder` project setting, default
- * `.canvases`) in its main checkout, committed with the repository; any other
- * `.excalidraw` file on this machine opens by path too.
- *
- * Saves merge by element version against what is on disk, so the editor, the
- * agent and a text editor can all change a canvas at once. The service
- * watches the folders of canvases it has read and reports changes made
- * outside T3 as events.
+ * Project canvases: `.excalidraw` files in the project's `canvasFolder`, or opened by path.
+ * Saves merge by element version against the file on disk, so the editor, the agent and a text
+ * editor can change a canvas at once.
  */
 import {
   CanvasImageError,
@@ -1033,7 +1027,7 @@ const make = Effect.gen(function* () {
       if (input.full !== true) {
         return { canvas, revision: stored.revision, elements: summarizeCanvasElements(live) };
       }
-      // @effect-diagnostics-next-line globalJsonInEffect:off - only measures the size.
+      // oxlint-disable-next-line effecttsgo/global-json-in-effect -- only measures the size.
       const size = JSON.stringify(live).length;
       if (size > CANVAS_FULL_READ_MAX_CHARS) {
         return yield* new CanvasTooLargeError({ path: resolved.path });

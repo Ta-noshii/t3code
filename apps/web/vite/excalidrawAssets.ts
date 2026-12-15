@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Vite plugins run in Node.
+// oxlint-disable effecttsgo/node-builtin-import -- Vite plugins run in Node.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeModule from "node:module";

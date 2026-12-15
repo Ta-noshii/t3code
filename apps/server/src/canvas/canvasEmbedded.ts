@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 /**
  * Reads the scene Excalidraw embeds in exported images when "Embed scene" is
  * on: SVG keeps it in a base64 comment block, PNG in a tEXt chunk. Both hold

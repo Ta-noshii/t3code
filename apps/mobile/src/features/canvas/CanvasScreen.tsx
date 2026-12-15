@@ -5,7 +5,9 @@ import type {
   CanvasHostTheme,
   CanvasSyncStatus,
 } from "@t3tools/contracts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type * as Cause from "effect/Cause";
+import { useMessages } from "gt-react-native";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
@@ -87,6 +89,7 @@ function statusLabel(status: CanvasSyncStatus, readOnly: boolean): string | null
 export function CanvasScreen(props: StaticScreenProps<CanvasRouteParams>) {
   const { environmentId, path, projectId } = props.route.params;
   const navigation = useNavigation();
+  const messages = useMessages();
   const insets = useSafeAreaInsets();
   const { themeAppearance } = useAppearancePreferences();
   const theme: CanvasHostTheme = themeAppearance === "dark" ? "dark" : "light";
@@ -124,6 +127,9 @@ export function CanvasScreen(props: StaticScreenProps<CanvasRouteParams>) {
     [environmentId, path, projectId, read],
   );
 
+  const describeReadError = useEffectEvent((cause: Cause.Cause<unknown>) =>
+    formatEnvironmentQueryError(cause, messages),
+  );
   useEffect(() => {
     let cancelled = false;
     void readDocument().then((result) => {
@@ -134,7 +140,7 @@ export function CanvasScreen(props: StaticScreenProps<CanvasRouteParams>) {
           : {
               kind: "error",
               title: "Couldn't open this canvas",
-              detail: formatEnvironmentQueryError(result.cause),
+              detail: describeReadError(result.cause),
             },
       );
     });

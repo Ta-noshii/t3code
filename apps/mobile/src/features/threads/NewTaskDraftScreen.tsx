@@ -661,6 +661,7 @@ export function NewTaskDraftScreen(props: {
         selectedEnvironmentServerConfig,
         modelSelection,
         selectedProject.id,
+        m,
       );
       Dialog.alert(title, detail);
       return null;
@@ -674,7 +675,7 @@ export function NewTaskDraftScreen(props: {
       return null;
     }
 
-    const contextBlockReason = composerContextSendBlockReason(draft.context);
+    const contextBlockReason = composerContextSendBlockReason(draft.context, m);
     if (contextBlockReason) {
       Dialog.alert(gt`Too much context`, contextBlockReason);
       return null;
@@ -1081,6 +1082,9 @@ export function NewTaskDraftScreen(props: {
     <>
       <ThreadScreenBinding
         environmentId={selectedProject.environmentId}
+        threadRecap={null}
+        onDismissThreadRecap={() => undefined}
+        onEditInNewThread={null}
         header={
           <DraftThreadHeader thread={thread} project={selectedProject} cwd={flow.workspaceCwd} />
         }
@@ -1145,11 +1149,6 @@ export function NewTaskDraftScreen(props: {
         onStopThread={() => {}}
         onResumeQueue={null}
         onSendMessage={handleStart}
-        onSendSuggestedReply={async () => null}
-        onEditInNewThread={async () => {}}
-        promptSuggestion={null}
-        threadRecap={null}
-        onDismissThreadRecap={() => {}}
         offersSideChat={false}
         onSendCommand={async () => null}
         onReconnectEnvironment={() => onReconnectEnvironment(selectedProject.environmentId)}

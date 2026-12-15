@@ -1,11 +1,6 @@
 /**
- * Runs Excalidraw for the server. Excalidraw only runs in a browser, so each
- * call loads the web build's canvas host page (`canvas-host.html`) in T3's
- * headless Chrome and runs one op there: rasterize a crop, turn element
- * skeletons into elements, remeasure text, or shrink an image.
- *
- * Needs the headless browser (installed on first use, like `html_preview`)
- * and the built web app; dev servers without `apps/web/dist` report
+ * Excalidraw only runs in a browser, so each call loads the web build's `canvas-host.html` in
+ * T3's headless Chrome and runs one op there. Without `apps/web/dist` it reports
  * `renderer-missing`.
  */
 import {
@@ -133,7 +128,7 @@ const make = Effect.gen(function* () {
       .readFileString(path.join(root, CANVAS_HOST_PAGE_PATH))
       .pipe(Effect.mapError(rendererMissing));
     const executable = yield* previewBrowser.executable;
-    // @effect-diagnostics-next-line globalJsonInEffect:off - the op is plain JSON data for the page.
+    // oxlint-disable-next-line effecttsgo/global-json-in-effect -- the op is plain JSON data for the page.
     const input = new TextEncoder().encode(JSON.stringify(op));
     const result = yield* browsers.withPermits(1)(
       HeadlessChrome.evaluatePage({

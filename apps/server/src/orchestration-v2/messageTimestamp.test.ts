@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as DateTime from "effect/DateTime";
 
-import {
-  formatMessageTimestamp,
-  stripMessageTimestamp,
-  withMessageTimestamp,
-} from "./messageTimestamp.ts";
+import { stripMessageTimestamp } from "@t3tools/provider-core/server/promptSuggestion";
+
+import { formatMessageTimestamp, withMessageTimestamp } from "./messageTimestamp.ts";
 
 const at = (iso: string) => DateTime.makeUnsafe(iso);
 

@@ -18,9 +18,9 @@ import {
   type HtmlRenderTheme,
 } from "@t3tools/shared/htmlRender";
 import { applyHtmlRenderStateRequest } from "@t3tools/shared/htmlRenderState";
-import { m } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { Storage } from "expo-sqlite/kv-store";
-import { msg, T, useGT } from "gt-react-native";
+import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Platform, Pressable, View, type ColorValue } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
@@ -93,7 +93,7 @@ function readOverflowMessage(message: unknown): Overflow | null {
 
 // A WebView cannot tell whether the reader just tapped the page, so a page's
 // message is sent only once the reader confirms it.
-const confirmSend = (text: string) =>
+const confirmSend = (text: string, m: MessageResolver) =>
   new Promise<boolean>((resolve) => {
     Alert.alert(
       m(msg("Send this message from the page?")),
@@ -147,6 +147,7 @@ export function HtmlRenderWebView(props: {
   const [overflow, setOverflow] = useState(NO_OVERFLOW);
   const [preview, setPreview] = useState<FilePreviewSource | null>(null);
   const webView = useRef<WebView<object>>(null);
+  const m = useMessages();
   const crashes = useRef(0);
   const shownTheme = useRef<HtmlRenderTheme | null>(null);
   const source = { uri: props.uri + htmlRenderThemeFragment(initialTheme) };
@@ -206,7 +207,7 @@ export function HtmlRenderWebView(props: {
       reply(htmlRenderError(request.id, "Messages can't be sent from here."));
       return;
     }
-    void confirmSend(request.text)
+    void confirmSend(request.text, m)
       .then(async (approved) => {
         if (!approved) throw new Error("Declined by the reader.");
         await send(request.text);

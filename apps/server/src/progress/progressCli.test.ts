@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- test fixtures use real files and processes.
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 import * as NodeStream from "node:stream";

@@ -98,7 +98,7 @@ vi.mock("../state/mediaActions", () => ({
 vi.mock("../state/assets", () => ({
   useAssetUrlState: () => ({ _tag: "Success", url: "https://media.example/clip.mp4" }),
   useRefreshAssetUrl: () => mocks.refresh,
-  useRefreshAsset: () => async () => {
+  useRefreshAssetUrlSuccess: () => async () => {
     const url = await mocks.refresh();
     return url === null ? null : { _tag: "Success", url };
   },

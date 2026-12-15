@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-mock-soup-in-tests -- fork suite from before the rule */
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, it } from "@effect/vitest";
 import { ProviderInstanceId, ThreadId, TurnItemId } from "@t3tools/contracts";
@@ -124,7 +125,7 @@ it.effect("shows the card in the thread the credential names and returns the ans
 it.effect("withdraws the card when the command goes away", () =>
   withRoute(({ prompt, withdrawn, shown }) =>
     Effect.gen(function* () {
-      // @effect-diagnostics-next-line abortControllerInEffect:off - stands in for the CLI process going away mid-request.
+      // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- Stands in for the CLI process exiting.
       const controller = new AbortController();
       const running = yield* Effect.forkChild(prompt(["--title", "token"], controller.signal));
       yield* Deferred.await(shown);

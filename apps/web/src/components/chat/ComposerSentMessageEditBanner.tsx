@@ -1,7 +1,7 @@
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 import { PencilIcon } from "lucide-react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
@@ -17,7 +17,7 @@ export function sentMessageEditBannerItem(
     readonly onRestoreFilesChange: (restoreFiles: boolean) => void;
     readonly onCancel: () => void;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ComposerBannerStackItem {
   return {
     id: SENT_MESSAGE_EDIT_BANNER_ID,

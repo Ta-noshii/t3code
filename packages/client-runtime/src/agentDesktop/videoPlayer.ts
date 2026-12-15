@@ -1,4 +1,4 @@
-// @effect-diagnostics globalFetch:off globalTimers:off - This WebView player runs without an Effect runtime.
+// oxlint-disable effecttsgo/global-fetch, effecttsgo/global-timers -- This WebView player runs without an Effect runtime.
 
 import { createCanvasFrameSink } from "../device/frame.ts";
 import { AvccDemuxer, avcCodecString } from "../device/stream.ts";
