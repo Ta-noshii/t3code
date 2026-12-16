@@ -3486,6 +3486,8 @@
     "."
   ],
   "bea831d808c58a30": "Falló la actualización del servidor:",
+  "806f44c2bf6a1aa6": "Herramientas de T3 Code",
+  "4794fd5ae2302a97": ["Siempre permitidas: ", ["count"]],
   "7d58eea9b7b3617b": "No se pudieron sincronizar los datos del entorno.",
   "1f18ce565b54190e": [
     [
@@ -3674,6 +3676,7 @@
     ]
   ],
   "a413c99814db28ad": "Aprobación de hooks de push",
+  "c28f422543af48ca": "Permitir siempre en este proyecto",
   "a27e1df3756e7612": "¿Ejecutar los hooks de push de este repositorio?",
   "cd0fd292769f4198": "Archivo de hook",
   "86fd5e56fce46f08": "Hook configurado",
@@ -8381,7 +8384,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitud de cambios", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "solicitud de cambios",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8390,7 +8397,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitudes de cambios", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "solicitudes de cambios",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -10140,6 +10151,9 @@
     " tokens"
   ],
   "5e304d3afa0b58f1": "Cortado por una redirección",
+  "4e3942af3dfcf2dc": "Sincronizar el minimapa con el audio del sistema",
+  "73b77a70fe8f8de2": "Cuando el minimapa esté visible, seguirá automáticamente todo el audio del dispositivo, incluidas llamadas y alertas. Para empezar se requiere acceso a la pantalla. El vídeo se detiene de inmediato. El audio permanece en el dispositivo y nunca se guarda.",
+  "823d3d690f50920d": "No se pudo iniciar la sincronización con el audio del sistema. Comprueba los permisos de acceso a la pantalla y al audio del sistema.",
   "a060187e70ab99ff": "Modelo nuevo",
   "9c02cb24883723b8": "Nuevo",
   "6be60e9733a1cef6": "Quitar de favoritos",
@@ -13578,7 +13592,17 @@
   "ec4bf0bce12d6b9c": "Vinculando...",
   "3e42814d5a07cf27": "Vincular",
   "2fa87a620c5db1e0": "Vincular pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " quiere fusionar en ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " quiere fusionar en ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "No se pudo guardar el acceso de los mantenedores",
   "0132728080519974": [
     "No se pudo copiar el enlace de la ",
@@ -15228,7 +15252,14 @@
   "90084d8fffa782d8": "Vinculada por ti",
   "d7ed527e069220cf": "Creada desde este hilo",
   "8f6d43742110dd63": "Vinculada por el agente",
-  "a3d03da7c8b9912e": ["vinculada", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "vinculada",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Encontrada en la pila",
   "edd5611a96a67013": "Descartada",
   "3d6039f3e56f6448": "Esperando el estado del host",
@@ -15261,10 +15292,24 @@
   "5f029a6440de2840": "Elementos vinculados no disponibles",
   "f4c3f09d10b451b3": "El entorno del hilo no está disponible.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " vinculada"], "other": [["count"], " vinculadas"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " vinculada"],
+        "other": [["count"], " vinculadas"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " abierta"], "other": [["count"], " abiertas"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " abierta"],
+        "other": [["count"], " abiertas"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Siguiendo: el agente se activa cuando terminan las comprobaciones, alguien comenta o la rama tiene conflictos",
   "15a560968264b0ed": "Abrir",
@@ -15359,6 +15404,7 @@
   "7b11edc242a29002": "Revisando",
   "5fdab46eb9ca236f": "Creadas por mí",
   "bfe64d19a9ab2aa8": "Lista para fusionar",
+  "414c9ade40857df8": "Número",
   "b6edb2d330721604": "Bloqueadas por mí",
   "331f9006b4859f9c": "Más recientes",
   "982b7558f3bba684": "Más antiguas",
@@ -15953,7 +15999,16 @@
   "e05df18a60c4310e": "Política compartida",
   "1a242d5421628927": "Controla si el trabajo en segundo plano puede ejecutarse cuando vence un intervalo suscrito.",
   "77fdf9a4e5c0285d": "Actualiza en segundo plano el estado de las ramas remotas.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "segundo", "other": "segundos" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "segundo",
+        "other": "segundos"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalo de estado de los proveedores",
   "bae66b38e31db722": "Actualiza la disponibilidad, las versiones y el estado de autenticación de los proveedores. Las actualizaciones del catálogo de modelos siguen a las comprobaciones de actualización de proveedores.",
   "4105164e21ea3baf": "Monitor de energía del host",
@@ -17402,6 +17457,7 @@
   "7e162f5e585f704e": "Hilo: detener",
   "fc6b079f314157b8": "Hilo: anterior",
   "1c49865d3474a6fc": "Hilo: siguiente",
+  "30d79ff11cedf981": "Hilo: Alternar entre leído y no leído",
   "f3d8f81de0f3f663": "Hilo: resolver",
   "81af34b9e2bb4ed7": "Hilo: fijar",
   "8298dd9ebe225f36": "Hilo: regenerar título",
@@ -20641,6 +20697,7 @@
   "4a1a459e284d0d3e": "Limita los títulos a unas pocas palabras. Empieza por el tema principal.",
   "66029954dc3532cb": "Servidores MCP",
   "c5f83d20a9dc96d6": "Los servidores MCP se aplican a todo el entorno. Selecciona Todos los proyectos para cambiarlos.",
+  "87fb3f6be3f8e816": ["Revocar la aprobación de ", ["tool"]],
   "f0636125267e255b": ["No se pudo cerrar la sesión en ", ["server"]],
   "7f29049c25857579": ["Sesión cerrada en ", ["server"]],
   "50c4ca8304c74866": ["No se pudo quitar ", ["server"]],
@@ -23564,6 +23621,87 @@
         "stopped": "Se dejó de buscar herramientas de T3"
       }
     ]
+  ],
+  "b4ed5e8267765416": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Configuró un widget de la pantalla de inicio ", ["count"], " vez"],
+        "other": ["Configuró widgets de la pantalla de inicio ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "47aa325158f38dbc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Intentó configurar un widget de la pantalla de inicio ", ["count"], " vez"],
+        "other": ["Intentó configurar widgets de la pantalla de inicio ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "b987a78de71290c0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Listó los widgets de la pantalla de inicio ", ["count"], " vez"],
+        "other": ["Listó los widgets de la pantalla de inicio ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "a08fea400d088350": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Intentó listar los widgets de la pantalla de inicio ", ["count"], " vez"],
+        "other": ["Intentó listar los widgets de la pantalla de inicio ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "08021c171417a26b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Eliminó un widget de la pantalla de inicio ", ["count"], " vez"],
+        "other": ["Eliminó widgets de la pantalla de inicio ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "e80093ecda79faa5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Intentó eliminar un widget de la pantalla de inicio ", ["count"], " vez"],
+        "other": ["Intentó eliminar widgets de la pantalla de inicio ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "c9dfe145a351c5d0": "Widget de la pantalla de inicio",
+  "f50e3d0a2b067ba7": "Los widgets de la pantalla de inicio no son compatibles con esta plataforma. La próxima versión de la app de T3 Code para teléfonos podrá añadir este widget.",
+  "a0a40e4f3b7652dd": ["Entradas del ", ["label"]],
+  "6bfbb7478e35f0f6": "diccionario",
+  "08af79b31299d04c": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " a través de ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "c74449188e96613f": [
     "Subagentes: ",

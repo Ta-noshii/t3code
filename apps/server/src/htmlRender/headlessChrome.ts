@@ -371,7 +371,7 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
           { requestId: paused.requestId, errorReason: "AccessDenied" },
           sessionId,
         );
-        return resources(new URL(url).pathname).pipe(
+        return yield* resources(new URL(url).pathname).pipe(
           Effect.flatMap((resource) =>
             resource === undefined
               ? deny

@@ -185,7 +185,8 @@ import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { projectEnvironment } from "../state/projects";
 import { filesystemEnvironment } from "../state/filesystem";
 import {
-  findAgentDirectoryMatch,
+  findAgentReplyFile,
+  type AgentDirectoryGroup,
   needsWorkspaceBasenameLookup,
   pickProjectLinkMatch,
   pickWorkspaceLinkMatch,
@@ -268,8 +269,11 @@ interface ChatMarkdownProps {
   inline?: boolean;
   text: string;
   cwd: string | undefined;
-  /** Folders the agent worked in before writing `text`, the latest first; read when a link opens. */
-  agentDirectories?: (() => ReadonlyArray<string>) | undefined;
+  /**
+   * Groups of folders the agent's files can be in, searched in order, each the latest first: where
+   * it worked before writing `text`, then its delegates' worktrees. Read when a link opens.
+   */
+  agentDirectories?: (() => ReadonlyArray<AgentDirectoryGroup>) | undefined;
   threadRef?: ScopedThreadRef | undefined;
   pullRequestPanelRef?: ScopedThreadRef | undefined;
   environmentId?: EnvironmentId | undefined;
@@ -962,15 +966,16 @@ function useChatMarkdownState(
     ) {
       return null;
     }
-    const query = workspaceLinkLookupQuery(workspaceRelativePath, cwd);
-    if (query === null) return null;
+    // A `./` path names its file exactly: never searched for, but an agent's folder can have it.
+    const exactPath = workspaceRelativePath.replace(/^(?:\.[\\/]+)+/, "");
+    if (workspaceLinkLookupQuery(exactPath, cwd) === null) return null;
     const basenameLookup = needsWorkspaceBasenameLookup(workspaceRelativePath);
     // Search can be truncated or still scanning, so it cannot rule out the literal
     // path. A path with a folder opens as written whenever it exists.
     if (!basenameLookup) {
       const metadata = await getFilesystemMetadata({
         environmentId,
-        input: { paths: [resolveWorkspaceFilePath(workspaceRelativePath, cwd)] },
+        input: { paths: [resolveWorkspaceFilePath(exactPath, cwd)] },
       });
       if (metadata._tag !== "Success" || metadata.value.entries[0] !== null) return null;
     }
@@ -999,8 +1004,7 @@ function useChatMarkdownState(
         ? [project.workspaceRoot]
         : [],
     );
-    const agentRoots = (agentDirectories?.() ?? []).filter((root) => root !== cwd);
-    if (otherRoots.length === 0 && agentRoots.length === 0) return null;
+    if (otherRoots.length === 0 && !agentDirectories) return null;
     // Another project's file never replaces a thread-local file the search missed.
     if (basenameLookup) {
       const metadata = await getFilesystemMetadata({
@@ -1009,24 +1013,36 @@ function useChatMarkdownState(
       });
       if (metadata._tag !== "Success" || metadata.value.entries[0] !== null) return null;
     }
-    // The folders the agent worked in come before other projects. Several projects can hold a
-    // copy of the same repository (worktrees, a parent folder), which leaves a project search
-    // ambiguous or pointed at the main checkout rather than the worktree the agent used.
-    if (agentRoots.length > 0) {
-      const agentPaths = agentRoots.map((root) =>
-        resolveWorkspaceFilePath(workspaceRelativePath, root),
+    if (agentDirectories) {
+      const groups = agentDirectories().map(
+        (group) => () =>
+          Promise.resolve()
+            .then(group)
+            .then(
+              (roots) => roots.filter((root) => root !== cwd),
+              () => [],
+            ),
       );
-      const metadata = await getFilesystemMetadata({ environmentId, input: { paths: agentPaths } });
-      const literal =
-        metadata._tag === "Success"
-          ? agentPaths.find((_, index) => metadata.value.entries[index]?.kind === "file")
-          : undefined;
-      if (literal !== undefined) return literal;
+      const literalFile = async (roots: ReadonlyArray<string>) => {
+        const paths = roots.map((root) => resolveWorkspaceFilePath(exactPath, root));
+        const metadata = await getFilesystemMetadata({ environmentId, input: { paths } });
+        if (metadata._tag !== "Success") return null;
+        return paths.find((_, index) => metadata.value.entries[index]?.kind === "file") ?? null;
+      };
+      const agentMatch = await findAgentReplyFile(
+        workspaceRelativePath,
+        groups,
+        literalFile,
+        searchRoot,
+      );
+      if (agentMatch !== null) return agentMatch;
     }
-    const projectSearches = await Promise.all(otherRoots.map(searchRoot));
-    const projectMatch = pickProjectLinkMatch(workspaceRelativePath, [own, ...projectSearches]);
-    if (projectMatch !== null || agentRoots.length === 0 || !basenameLookup) return projectMatch;
-    return findAgentDirectoryMatch(workspaceRelativePath, agentRoots, searchRoot);
+    if (otherRoots.length > 0) {
+      const projectSearches = await Promise.all(otherRoots.map(searchRoot));
+      const projectMatch = pickProjectLinkMatch(workspaceRelativePath, [own, ...projectSearches]);
+      if (projectMatch !== null) return projectMatch;
+    }
+    return null;
   };
   const threadPanelRoot = (ref: ScopedThreadRef) => {
     const shell = readThreadShell(ref);
@@ -1504,6 +1520,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       renderContextReference,
       onSendInlineReply,
       onInsertInlineReply,
+      windowsDrivePaths,
     } = use(ChatMarkdownRendererContext);
     const text = use(ChatMarkdownTextContext);
     const citation = href ? parseAssistantCitationHref(href) : null;
@@ -1567,6 +1584,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
         </Link>
       );
     }
+    // Prose is linked by its shape alone. On a host that cannot open drive paths, `C:\x` names a
+    // file on another machine, so it stays text instead of a chip that opens nothing.
+    if (windowsDrivePaths === false && "data-bare-drive-path" in props) return children;
     const normalizedHref = href ? normalizeMarkdownLinkHrefKey(href) : "";
     const fileLinkMeta = normalizedHref
       ? (markdownFileLinkMetaByHref.get(normalizedHref) ??
