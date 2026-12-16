@@ -11,6 +11,7 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import { NO_SYSTEM_BUS } from "../preview/PreviewBrowserHost.ts";
 import { publicProxy } from "./publicProxy.ts";
 
 export class HtmlRenderBrowserError extends Schema.TaggedError<HtmlRenderBrowserError>()(
@@ -21,6 +22,8 @@ export class HtmlRenderBrowserError extends Schema.TaggedError<HtmlRenderBrowser
     output: Schema.optional(Schema.String),
     exitCode: Schema.optional(Schema.Number),
     signal: Schema.optional(Schema.String),
+    /** Chrome's own account of a crash, from `crashReason`. */
+    crash: Schema.optional(Schema.String),
   },
 ) {
   override get message(): string {
@@ -30,11 +33,33 @@ export class HtmlRenderBrowserError extends Schema.TaggedError<HtmlRenderBrowser
         : this.signal !== undefined
           ? ` (signal ${this.signal})`
           : "";
-    return `Headless Chrome could not render the page: ${this.reason}${exit}.`;
+    const crash = this.crash === undefined ? "" : ` Chrome reported: ${this.crash}`;
+    return `Headless Chrome could not render the page: ${this.reason}${exit}.${crash}`;
   }
 }
 
 type BrowserFailure = HtmlRenderBrowserError;
+
+const MAX_CRASH_CHARS = 240;
+const FATAL_LOG = /^\[[^\]]*:FATAL:([^\]]+)\]\s*(.*)$/;
+const LIBRARY_ASSERTION = /^([\w.-]+)\[\d+\]: (.*\bassertion\b.*)$/;
+const URL_OR_ABSOLUTE_PATH = /[a-z][a-z0-9+.-]*:\/\/\S+|(?<![\w.])\/[^\s"':,)]+/gi;
+
+/**
+ * Why Chrome aborted, when a stderr line says so. URLs and absolute paths are removed,
+ * since the text reaches agents and chats.
+ */
+export const crashReason = (line: string): string | undefined => {
+  const fatal = FATAL_LOG.exec(line);
+  const match = fatal ?? LIBRARY_ASSERTION.exec(line);
+  if (!match) return undefined;
+  const text = `${match[1]}: ${match[2]}`
+    .replace(URL_OR_ABSOLUTE_PATH, "…")
+    // oxlint-disable-next-line no-control-regex -- stderr may carry terminal escapes.
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .trim();
+  return text.length > MAX_CRASH_CHARS ? `${text.slice(0, MAX_CRASH_CHARS - 1)}…` : text;
+};
 
 export interface ConsoleMessage {
   readonly level: "log" | "info" | "warning" | "error";
@@ -233,6 +258,8 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
           stdin: "ignore",
           stdout: "ignore",
           stderr: "pipe",
+          env: NO_SYSTEM_BUS,
+          extendEnv: true,
           forceKillAfter: "2 seconds",
           additionalFds: {
             fd3: { type: "input", stream: Stream.fromQueue(outgoing) },
@@ -256,11 +283,17 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
     );
 
   let stderrTail = "";
+  // Kept apart from the tail, which the stack trace after a fatal line can fill.
+  let stderrLine = "";
+  let crash: string | undefined;
   const stderrReader = yield* child.stderr.pipe(
     Stream.decodeText(),
     Stream.runForEach((text) =>
       Effect.sync(() => {
         stderrTail = (stderrTail + text).slice(-2_048);
+        const lines = (stderrLine + text).split("\n");
+        stderrLine = lines.pop()!.slice(0, 2_048);
+        for (const line of lines) crash ??= crashReason(line.trimEnd());
       }),
     ),
     Effect.ignore,
@@ -394,6 +427,7 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
     const error = new HtmlRenderBrowserError({
       reason: "the browser exited unexpectedly",
       output: stderrTail,
+      crash: crash ?? crashReason(stderrLine),
       ...Option.getOrElse(exit, () => ({})),
     });
     disconnected = error;

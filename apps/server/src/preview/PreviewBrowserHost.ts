@@ -14,6 +14,13 @@ const ROOT_SANDBOX_SIGNATURE = "Running as root without --no-sandbox";
 export const sandboxDisabled = (env: Readonly<Record<string, string | undefined>>) =>
   env.T3CODE_SERVER_BROWSER_SANDBOX === "0";
 
+/**
+ * Keeps Chrome off the Linux system bus, which it only uses for Bluetooth, power and
+ * similar device state. Chrome aborts when that bus drops it, as dbus-broker does once any
+ * other process has used up the user's quota.
+ */
+export const NO_SYSTEM_BUS = { DBUS_SYSTEM_BUS_ADDRESS: "disabled:" } as const;
+
 /** Set on Ubuntu 23.10+: unprivileged user namespaces need an AppArmor profile. */
 const USERNS_RESTRICTION = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
 export const APPARMOR_PROFILE_PATH = "/etc/apparmor.d/t3-chrome-headless-shell";

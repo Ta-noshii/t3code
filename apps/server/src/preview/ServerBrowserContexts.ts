@@ -7,7 +7,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import type { Browser, BrowserContext, BrowserType, CDPSession } from "playwright-core";
 
-import { sandboxDisabled } from "./PreviewBrowserHost.ts";
+import { NO_SYSTEM_BUS, sandboxDisabled } from "./PreviewBrowserHost.ts";
 
 // Playwright needs its files on disk. createRequire also resolves it from a Node SEA executable.
 const requirePlaywright = NodeModule.createRequire(import.meta.url);
@@ -163,7 +163,7 @@ export class ServerBrowserContexts {
     const userAgent = chromeUserAgent(this.options.chrome);
     return {
       executable,
-      env,
+      env: { ...env, ...NO_SYSTEM_BUS },
       args: [
         "--disable-gpu",
         "--force-device-scale-factor=2",

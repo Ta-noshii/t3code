@@ -84,6 +84,19 @@ beforeEach(() => {
 });
 
 describe("ServerBrowserContexts", () => {
+  it("starts the browser off the system bus and keeps the rest of the environment", async () => {
+    launches.launch.mockResolvedValueOnce(makeBrowser() as unknown as Browser);
+    const pool = new ServerBrowserContexts({
+      ...options(),
+      env: { DBUS_SYSTEM_BUS_ADDRESS: "unix:path=/run/dbus/system_bus_socket", LANG: "C" },
+    });
+    await pool.contextFor("default", "agent");
+    expect(launches.launch.mock.calls[0]![0]).toMatchObject({
+      env: { DBUS_SYSTEM_BUS_ADDRESS: "disabled:", LANG: "C" },
+      chromiumSandbox: true,
+    });
+  });
+
   it("closes the shared browser only after it holds no context for the idle period", async () => {
     vi.useFakeTimers();
     try {
