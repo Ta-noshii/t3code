@@ -101,14 +101,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     targets.length > 0 &&
     targets.every((candidate) => candidate.settings.defaultModelSelection === null);
   const mixedFallback = useScopedSettingsMixed(["fallbackModelSelection"]);
-  const fallbackSelection = settings.fallbackModelSelection ?? selection;
-  const fallbackEntry = entries.find((entry) => entry.instanceId === fallbackSelection?.instanceId);
-  const fallbackModelOptions = getCustomModelOptionsByInstance(
-    settings,
-    providers,
-    fallbackSelection?.instanceId,
-    fallbackSelection?.model,
-  );
+  const mixedCyberStop = useScopedSettingsMixed(["cyberStopModelSelection"]);
   const mixedPermissions = useScopedSettingsMixed(["defaultRuntimeMode"]);
   const PermissionIcon = runtimeModeConfig[settings.defaultRuntimeMode].icon;
   const mixedWorkspace = useScopedSettingsMixed(["defaultThreadEnvMode"]);
@@ -272,36 +265,55 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     />
   );
 
-  const fallbackRow = !isProjectScope ? (
+  const modelFallbackRow = (input: {
+    readonly key: "fallbackModelSelection" | "cyberStopModelSelection";
+    readonly searchId: "fallback-model" | "cyber-stop-model";
+    readonly description: string;
+    readonly resetLabel: string;
+    readonly triggerLabel: string;
+    readonly notSavedTitle: string;
+  }) => {
+    const key = input.key;
+    const stored = settings[key];
+    const mixed = key === "fallbackModelSelection" ? mixedFallback : mixedCyberStop;
+    const current = stored ?? selection;
+    const currentEntry = entries.find((entry) => entry.instanceId === current?.instanceId);
+    const currentModelOptions = getCustomModelOptionsByInstance(
+      settings,
+      providers,
+      current?.instanceId,
+      current?.model,
+    );
+    return !isProjectScope ? (
     <SettingsRow
       serverScoped
-      settingKeys={["fallbackModelSelection"]}
-      mixed={mixedFallback}
-      {...searchableSetting("fallback-model")}
-      description={gt`Used for new threads when the default model's provider is out of usage.`}
+      settingKeys={[key]}
+      mixed={mixed}
+      {...searchableSetting(input.searchId)}
+      description={input.description}
       resetAction={
-        mixedFallback || settings.fallbackModelSelection !== null ? (
+        mixed || stored !== null ? (
           <SettingResetButton
-            ariaLabel={gt`Reset fallback model to default`}
-            onClick={() => updateSettings({ fallbackModelSelection: null })}
+            ariaLabel={input.resetLabel}
+            onClick={() => updateSettings({ [key]: null })}
           />
         ) : null
       }
       control={
-        fallbackSelection ? (
+        current ? (
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
             <ProviderModelPicker
               environmentId={representative?.environmentId ?? null}
-              activeInstanceId={fallbackSelection.instanceId}
-              model={fallbackSelection.model}
+              activeInstanceId={current.instanceId}
+              model={current.model}
               lockedProvider={null}
               instanceEntries={entries}
-              modelOptionsByInstance={fallbackModelOptions}
+              modelOptionsByInstance={currentModelOptions}
               triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-              triggerAriaLabel={gt`Fallback model`}
-              {...(mixedFallback
+              triggerAriaLabel={input.triggerLabel}
+              {...(mixed
                 ? { triggerLabel: gt({ context: "values differ across targets" })`Mixed` }
-                : settings.fallbackModelSelection === null
+                : stored === null
                   ? { triggerLabel: gt({ context: "no fallback model" })`None` }
                   : {})}
               getModelDisabledReason={modelDisabledReason}
@@ -310,33 +322,29 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                 if (reason) {
                   toastManager.add({
                     type: "error",
-                    title: gt`Fallback model not saved`,
+                    title: input.notSavedTitle,
                     description: reason,
                   });
                   return;
                 }
                 updateSettings({
-                  fallbackModelSelection: pickModelSelection(
-                    mixedFallback ? null : settings.fallbackModelSelection,
-                    instanceId,
-                    model,
-                  ),
+                  [key]: pickModelSelection(mixed ? null : stored, instanceId, model),
                 });
               }}
             />
-            {settings.fallbackModelSelection !== null && fallbackEntry && !mixedFallback ? (
+            {stored !== null && currentEntry && !mixed ? (
               <TraitsPicker
-                provider={fallbackEntry.driverKind}
-                models={fallbackEntry.models}
-                model={fallbackSelection.model}
-                modelOptions={fallbackSelection.options ?? []}
+                provider={currentEntry.driverKind}
+                models={currentEntry.models}
+                model={current.model}
+                modelOptions={current.options ?? []}
                 allowPromptInjectedEffort={false}
                 triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
                 onModelOptionsChange={(options) =>
                   updateSettings({
-                    fallbackModelSelection: createModelSelection(
-                      fallbackSelection.instanceId,
-                      fallbackSelection.model,
+                    [key]: createModelSelection(
+                      current.instanceId,
+                      current.model,
                       options,
                     ),
                   })
@@ -351,7 +359,25 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
         )
       }
     />
-  ) : null;
+    ) : null;
+  };
+
+  const fallbackRow = modelFallbackRow({
+    key: "fallbackModelSelection",
+    searchId: "fallback-model",
+    description: gt`Used for new threads when the default model's provider is out of usage.`,
+    resetLabel: gt`Reset fallback model to default`,
+    triggerLabel: gt`Fallback model`,
+    notSavedTitle: gt`Fallback model not saved`,
+  });
+  const cyberStopRow = modelFallbackRow({
+    key: "cyberStopModelSelection",
+    searchId: "cyber-stop-model",
+    description: gt`When Codex stops a turn for possible cybersecurity risk, the thread switches to this model and continues. With None, the thread stays stopped.`,
+    resetLabel: gt`Reset cyber stop model to default`,
+    triggerLabel: gt`Cyber stop model`,
+    notSavedTitle: gt`Cyber stop model not saved`,
+  });
 
   return (
     <SettingsSection
@@ -362,12 +388,14 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
         <>
           {modelRow}
           {fallbackRow}
+          {cyberStopRow}
           {workspaceRow}
         </>
       ) : category === "general" ? (
         <>
           {modelRow}
           {fallbackRow}
+          {cyberStopRow}
           <SettingsRow
             serverScoped
             settingKeys={["defaultRuntimeMode"]}

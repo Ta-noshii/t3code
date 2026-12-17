@@ -361,6 +361,14 @@ const SETTINGS_SEARCH_ITEMS = [
     environmentOnly: true,
   },
   {
+    id: "cyber-stop-model",
+    title: msg("Cyber stop model"),
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    searchTerms: [msg("codex cyber security policy flagged stopped switch provider continue")],
+    environmentOnly: true,
+  },
+  {
     id: "default-permissions",
     title: msg("Permissions"),
     to: "/settings/threads",
