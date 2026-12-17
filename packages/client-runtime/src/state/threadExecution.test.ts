@@ -5,6 +5,7 @@ import {
   ProviderThreadId,
   ProviderSessionId,
   ProviderDriverKind,
+  ProviderInstanceId,
   ProviderTurnId,
   RunAttemptId,
   RunId,
@@ -26,6 +27,7 @@ import {
   latestPromptSuggestion,
   shouldRecapThread,
   THREAD_RECAP_AWAY_MS,
+  formatSelectedEffort,
   isBackgroundWorkStopPending,
   presentRunStop,
   threadRuntimeHasInterruptibleRun,
@@ -389,6 +391,28 @@ describe("thread execution presentation", () => {
       deriveThreadActivityRun(projection, [{ instanceId, driver, displayName: undefined }])
         ?.providerStartingLabel,
     ).toBe("Starting ACP Registry");
+  });
+});
+
+describe("formatSelectedEffort", () => {
+  const selection = (id: string, value: string) => ({
+    instanceId: ProviderInstanceId.make("pi"),
+    model: "pi-model",
+    options: [{ id, value }],
+  });
+
+  it("shows the picker's label for an explicit effort and keeps unknown values", () => {
+    const descriptors = [
+      {
+        id: "effort",
+        label: "Effort",
+        type: "select" as const,
+        options: [{ id: "xhigh", label: "Extra High" }],
+      },
+    ];
+    expect(formatSelectedEffort(selection("effort", "xhigh"), descriptors)).toBe("Extra High");
+    expect(formatSelectedEffort(selection("effort", "legacy"), descriptors)).toBe("legacy");
+    expect(formatSelectedEffort(selection("thinking", "high"))).toBe("high");
   });
 });
 
