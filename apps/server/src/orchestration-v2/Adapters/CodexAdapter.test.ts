@@ -2667,9 +2667,42 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
         );
         assert.equal(terminal.status, outcome === "Stop" ? "interrupted" : outcome);
         if (outcome === "failed" && terminal.status === "failed") {
-          assert.equal(terminal.failure.message, error.message);
+          assert.match(
+            terminal.failure.message,
+            /^Context compaction failed, so this turn could not continue: Remote item stream disconnected\n.*freshContext/,
+          );
         }
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("keeps a plain connection error when the turn's compaction had succeeded", () =>
+    Effect.gen(function* () {
+      const { thread } = yield* openCodexHarness({
+        scenario: "compaction-then-disconnect",
+        client: {
+          onTurnStart: ({ threadId, turnId, controller }) =>
+            Effect.gen(function* () {
+              const item = { type: "contextCompaction" as const, id: "compaction" };
+              yield* controller.emitItem({ phase: "started", threadId, turnId, atMs: 1, item });
+              yield* controller.emitItem({ phase: "completed", threadId, turnId, atMs: 2, item });
+              yield* controller.completeTurn({
+                threadId,
+                turnId,
+                status: "failed",
+                error: {
+                  message: "stream disconnected",
+                  codexErrorInfo: "other",
+                  additionalDetails: null,
+                },
+              });
+            }),
+        },
+      });
+      const terminal = yield* (yield* thread.startTurn("Continue.")).awaitTerminal();
+      assert.equal(terminal.status, "failed");
+      if (terminal.status === "failed")
+        assert.equal(terminal.failure.message, "stream disconnected");
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
   it.effect.each([

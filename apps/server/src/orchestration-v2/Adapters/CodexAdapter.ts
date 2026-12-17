@@ -1574,6 +1574,13 @@ function failureResetAt(
   );
 }
 
+/**
+ * A turn that dies while compacting reports only a connection error, which invites a plain
+ * retry. That retry starts with the same compaction and can take 20 minutes to fail again.
+ */
+const compactionFailureMessage = (message: string): string =>
+  `Context compaction failed, so this turn could not continue: ${message.slice(0, 3_500)}\nSending another message starts with the same compaction. If it fails again, continue with a fresh context (/clear, or freshContext in t3_thread_send) or a new thread.`;
+
 interface ActiveCodexTurnContext extends CodexSteerState {
   promptPending?: boolean;
   modelOutputSinceLateInterrupt?: true;
@@ -1609,6 +1616,8 @@ interface ActiveCodexTurnContext extends CodexSteerState {
   readonly subagent: CodexSubagentThreadContext | null;
   readonly startedAt: DateTime.Utc;
   readonly runningCompactionItemIds: Set<string>;
+  /** Set when the turn failed while compacting, so its error can say so. */
+  compactionFailed?: true;
   readonly runningWebSearchItems: Map<string, CodexWebSearchItem>;
   // Modern approval requests omit paths; keep the kinds without retaining patch bodies.
   readonly fileChangeKindsByItem: Map<string, CodexFileChangeKinds>;
@@ -6446,6 +6455,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           );
           if (status === "running") context.runningCompactionItemIds.add(nativeItemId);
           else context.runningCompactionItemIds.delete(nativeItemId);
+          if (status === "failed") context.compactionFailed = true;
           yield* emitProviderEvent({
             type: "turn_item.updated",
             driver: CODEX_PROVIDER,
@@ -7748,6 +7758,17 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                     input.failureMessage === notification.nativeMessage))
               ) {
                 failure = { ...failure, class: "transport_error" };
+              }
+              if (
+                input.context.compactionFailed === true &&
+                (failure.class === "transport_error" ||
+                  failure.class === "provider_error" ||
+                  failure.class === "unknown")
+              ) {
+                failure = {
+                  ...failure,
+                  message: compactionFailureMessage(failure.message),
+                };
               }
               const failureItemId = codexFailureItemId(input.context);
               return {
