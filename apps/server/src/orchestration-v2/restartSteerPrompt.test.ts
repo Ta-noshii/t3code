@@ -3,6 +3,7 @@ import type {
   OrchestrationV2ConversationMessage,
   OrchestrationV2RunAttempt,
 } from "@t3tools/contracts";
+import type { ProviderAdapterSessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
@@ -29,7 +30,7 @@ const prompt = (deliveredAfter: "0 seconds" | "1404 seconds") =>
         createdAt: sentAt,
       } as unknown as OrchestrationV2ConversationMessage,
       manualResume: false,
-      supportsReceipts: false,
+      session: {} as ProviderAdapterSessionRuntime,
       serverSettings: yield* ServerSettings.ServerSettingsService,
     });
     return promptText;

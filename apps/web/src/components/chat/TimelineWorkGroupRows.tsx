@@ -1,5 +1,10 @@
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
+import {
+  type WorkEntryIconName,
+  toolGroupSummaryIconName,
+  workEntryIconName,
+} from "@t3tools/client-runtime/work-log/entry-icon";
 import { WorkLogButton, WorkLogList, WorkLogRow } from "./WorkLog";
 import type { WorktreeSetupSnapshot } from "@t3tools/contracts";
 import { type ToolActivityIcon } from "@t3tools/contracts";
@@ -54,7 +59,6 @@ import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts
 import {
   failedToolIconClassName,
   toolIconAcceptsTint,
-  type WorkEntryIconName,
   ToolActivityIconView,
 } from "./TimelineToolActivityIcon";
 import {
@@ -64,12 +68,7 @@ import {
   ReasoningTraceContent,
   SimpleWorkEntryRow,
 } from "./TimelineWorkEntryRow";
-import {
-  sliceThoughtPreviewSource,
-  thoughtPreviewMarkdown,
-  toolGroupSummaryIconName,
-  workEntryIconName,
-} from "./TimelineWorkEntryRow.logic";
+import { sliceThoughtPreviewSource, thoughtPreviewMarkdown } from "./TimelineWorkEntryRow.logic";
 import { formatWorkingTimerNow } from "./TimelineWorkGroupRows.logic";
 import { useMcpServerIcon } from "./McpServerIconsContext";
 
@@ -777,7 +776,7 @@ export function LiveWorkEntryTimelineRow({
               label
             )
           }
-          iconName={workEntryIconName(row.entry, m)}
+          iconName={workEntryIconName(row.entry)}
           toolIcon={row.entry.toolIcon ?? row.entry.toolSource?.icon ?? serverIcon}
           failed={failed}
           active={row.active}
@@ -876,11 +875,10 @@ function ActivityTrailTool({
   onClick: () => void;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const { entry, live } = step;
   const serverIcon = useMcpServerIcon(entry.toolSource?.key);
   const failed = workEntryDisplayIndicatesToolFailure(entry);
-  const iconName = workEntryIconName(entry, m);
+  const iconName = workEntryIconName(entry);
   const action = liveWorkEntryLabel(entry, workspaceRoot, live);
   const target = workEntryDisplayLabel(entry, workspaceRoot);
   const showTarget = target.length > 0 && target !== action && !action.includes(target);
