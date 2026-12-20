@@ -526,7 +526,7 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
         liveAnswerPreview ??
         gt`Thinking`
       }
-      iconName="brain"
+      iconName={row.label === undefined ? "brain" : "bot"}
       iconNode={
         providerStarting === null ? undefined : (
           <ProviderStartingIcon

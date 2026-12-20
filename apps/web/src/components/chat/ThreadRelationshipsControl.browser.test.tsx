@@ -85,6 +85,7 @@ vi.mock(import("../../state/entities"), () => ({
   useProjects: (() => []) as never,
   useHiddenThreadKeys: (() => new Set()) as never,
   useAnyEnvironmentHiding: (() => false) as never,
+  useThreadHasSubagents: (() => false) as never,
   waitForThreadShell: (async () => true) as never,
 }));
 vi.mock(import("../../state/session"), async (original) => ({
