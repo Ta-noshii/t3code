@@ -29,8 +29,12 @@ function messageRow(
   } as unknown as MessagesTimelineRow;
 }
 
-const fromAgent = (id: string, text: string) =>
-  messageRow(id, "user", text, { createdBy: "agent", creationSource: "client" });
+const fromAgent = (id: string, text: string, senderThreadId?: string) =>
+  messageRow(id, "user", text, {
+    createdBy: "agent",
+    creationSource: "client",
+    ...(senderThreadId === undefined ? {} : { senderThreadId }),
+  });
 const fold = (id: string, expanded = false): MessagesTimelineRow =>
   ({
     kind: "turn-fold",
@@ -61,7 +65,33 @@ describe("foldThreadExchanges", () => {
     });
   });
 
-  it("joins back-to-back folded exchanges into one box", () => {
+  it("folds back-to-back exchanges into one group line", () => {
+    const rows = [
+      fromAgent("in-1", "first", "sender-a"),
+      fold("run-1"),
+      hiddenReply("out-1", "ok"),
+      fromAgent("in-2", "second", "sender-b"),
+      hiddenReply("out-2", "ok"),
+    ];
+    const folded = foldThreadExchanges(rows, new Set(), false);
+    expect(folded.map((row) => row.threadExchange?.role)).toEqual([
+      "group",
+      "member",
+      "member",
+      "member",
+      "member",
+    ]);
+    expect(folded[0]?.threadExchange).toMatchObject({
+      group: {
+        id: "thread-exchange-group:in-1",
+        count: 2,
+        senders: [{ senderThreadId: "sender-a" }, { senderThreadId: "sender-b" }],
+      },
+    });
+    expect(folded.every((row) => row.threadExchange?.expanded === false)).toBe(true);
+  });
+
+  it("lists each exchange on its own joined line once the group is opened", () => {
     const rows = [
       fromAgent("in-1", "first"),
       fold("run-1"),
@@ -69,9 +99,34 @@ describe("foldThreadExchanges", () => {
       fromAgent("in-2", "second"),
       hiddenReply("out-2", "ok"),
     ];
+    const folded = foldThreadExchanges(rows, new Set(["thread-exchange-group:in-1"]), false);
+    expect(folded[0]?.threadExchange).toMatchObject({
+      role: "head",
+      expanded: false,
+      joinsPrevious: true,
+      joinsNext: true,
+      group: { expanded: true, count: 2 },
+    });
+    expect(folded[3]?.threadExchange).toMatchObject({
+      role: "head",
+      joinsPrevious: true,
+      joinsNext: false,
+    });
+    expect(folded[3]?.threadExchange).not.toHaveProperty("group");
+  });
+
+  it("keeps a lone exchange out of any group", () => {
+    const rows = [
+      fromAgent("in-1", "first"),
+      hiddenReply("out-1", "ok"),
+      messageRow("mine", "user", "my own message"),
+      fromAgent("in-2", "second"),
+      hiddenReply("out-2", "ok"),
+    ];
     const folded = foldThreadExchanges(rows, new Set(), false);
-    expect(folded[0]?.threadExchange).toMatchObject({ joinsPrevious: false, joinsNext: true });
-    expect(folded[3]?.threadExchange).toMatchObject({ joinsPrevious: true, joinsNext: false });
+    expect(folded[0]?.threadExchange?.role).toBe("head");
+    expect(folded[3]?.threadExchange?.role).toBe("head");
+    expect(folded[0]?.threadExchange).not.toHaveProperty("group");
   });
 
   it("opens an exchange the user opened, and every exchange while find is open", () => {

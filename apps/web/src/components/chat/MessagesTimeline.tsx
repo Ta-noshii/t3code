@@ -151,7 +151,11 @@ import {
   WorkGroupToggleTimelineRow,
 } from "./TimelineWorkGroupRows";
 import { ViewedImagesTimelineRow } from "./TimelineWorkEntryRow";
-import { ThreadExchangeHeader, UserMessageRow } from "./TimelineUserMessageRow";
+import {
+  ThreadExchangeGroupLine,
+  ThreadExchangeHeader,
+  UserMessageRow,
+} from "./TimelineUserMessageRow";
 import {
   AssistantTimelineRow,
   AssistantMetaTimelineRow,
@@ -2225,13 +2229,22 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
     // The head row draws the folded exchange; its run and reply keep their rows but draw nothing.
     return (
       <div
-        className={cn(exchange.role === "head" && !exchange.joinsNext && "pb-2")}
+        className={cn(
+          (exchange.role === "group" || (exchange.role === "head" && !exchange.joinsNext)) &&
+            "pb-2",
+        )}
         data-timeline-row-id={row.id}
         data-timeline-row-kind={row.kind}
         data-message-id={
           row.kind === "message" || row.kind === "assistant-meta" ? row.message.id : undefined
         }
       >
+        {exchange.role === "group" ? (
+          <ThreadExchangeGroupLine group={exchange.group} anchorKey={row.id} joinsNext={false} />
+        ) : null}
+        {exchange.role === "head" && exchange.group !== undefined ? (
+          <ThreadExchangeGroupLine group={exchange.group} anchorKey={row.id} joinsNext />
+        ) : null}
         {exchange.role === "head" && row.kind === "message" ? (
           <ThreadExchangeHeader row={row} exchange={exchange} />
         ) : null}
@@ -2240,6 +2253,9 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
   }
   return (
     <ThreadExchangeOpenContext value={exchange !== undefined}>
+      {exchange?.role === "head" && exchange.group !== undefined ? (
+        <ThreadExchangeGroupLine group={exchange.group} anchorKey={row.id} joinsNext={false} />
+      ) : null}
       {exchange?.role === "head" && row.kind === "message" ? (
         <ThreadExchangeHeader row={row} exchange={exchange} />
       ) : null}
