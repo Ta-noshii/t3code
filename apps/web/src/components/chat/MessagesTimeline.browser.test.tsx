@@ -1811,7 +1811,16 @@ describe("MessagesTimeline agent messages", () => {
     const exchange = (n: number) => [
       message(
         `QA observation ${n} for your backlog.\n\nRustudio failed before opening a slot.`,
-        { createdBy: "agent", senderThreadId: SENDER_THREAD_ID },
+        n === 1
+          ? { createdBy: "agent", senderThreadId: SENDER_THREAD_ID }
+          : {
+              createdBy: "agent",
+              linkedSender: {
+                environmentId: EnvironmentId.make("environment-linked"),
+                threadId: ThreadId.make("linked-qa"),
+                title: "Save slots QA",
+              },
+            },
         `message-in-${n}`,
       ),
       message(
@@ -1821,6 +1830,11 @@ describe("MessagesTimeline agent messages", () => {
       ),
     ];
     await using screen = await renderTimeline([...exchange(1), ...exchange(2)]);
+    // Back-to-back exchanges fold together into one line until it is opened.
+    expect(screen.buttons(/QA observation/)).toHaveLength(0);
+    expect(screen.text()).not.toContain("Noted 1");
+    expect(screen.button(/2 exchanges with other threads/).textContent).toContain("Save slots QA");
+    await click(screen.button(/2 exchanges with other threads/));
     const rows = screen.buttons(/QA observation/);
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toContain("Noted 1 for the Rustudio backlog.");
@@ -1832,6 +1846,9 @@ describe("MessagesTimeline agent messages", () => {
 
     await click(screen.buttons(/QA observation 1/)[0]!);
     expect(screen.text()).not.toContain("Title bypass logged.");
+
+    await click(screen.button(/2 exchanges with other threads/));
+    expect(screen.buttons(/QA observation/)).toHaveLength(0);
   });
 
   it("truncates a right-to-left folded preview from its end", async () => {
