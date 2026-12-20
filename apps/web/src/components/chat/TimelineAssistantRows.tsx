@@ -49,10 +49,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   const parsed = parseSuggestedReplies(liveText ?? row.message.text);
   const suggested = { ...parsed, text: normalizeInlineReplyLinks(parsed.text) };
   const readAloudId = `${ctx.routeThreadKey}:${row.message.id}`;
+  const emptyResponse = !row.message.streaming && suggested.text.trim().length === 0;
   const messageText =
-    !row.message.streaming && !row.suppressEmptyResponse && suggested.text.trim().length === 0
-      ? gt`(empty response)`
-      : suggested.text;
+    emptyResponse && !row.suppressEmptyResponse ? gt`(empty response)` : suggested.text;
   const showSuggestedReplies =
     suggested.replies.length > 0 &&
     suggestedRepliesMessageId === row.message.id &&
@@ -83,6 +82,8 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           >
             <ChatMarkdown
               text={messageText}
+              // Adding offsets only at completion replaces static list HTML and clears selections.
+              speechOffsets={ctx.readAloudEnabled && !emptyResponse}
               renderInsights
               previewMarkdownFences
               cwd={ctx.markdownCwd}

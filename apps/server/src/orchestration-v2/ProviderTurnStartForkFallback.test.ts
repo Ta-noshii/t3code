@@ -312,7 +312,12 @@ function makeNativeForkFallbackHarness() {
     (input: RunExecutionService.RunExecutionServiceV2StartRootRunInput) => Effect.Effect<void>
   >(() => Effect.void);
   const turnStartContext = () =>
-    Effect.succeed({ ...projection, hasConversation: true, routableSubagents: [] });
+    Effect.succeed({
+      ...projection,
+      omittedCompletedRuns: false,
+      hasConversation: true,
+      routableSubagents: [],
+    });
   const layer = ProviderTurnStart.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
