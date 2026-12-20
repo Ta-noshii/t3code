@@ -1770,6 +1770,34 @@ describe("MessagesTimeline agent messages", () => {
     expect(screen.buttons("Open thread")).toHaveLength(0);
   });
 
+  it("folds an agent's message and the hidden reply it got into one line", async () => {
+    setup();
+    const exchange = (n: number) => [
+      message(
+        `QA observation ${n} for your backlog.\n\nRustudio failed before opening a slot.`,
+        { createdBy: "agent", senderThreadId: SENDER_THREAD_ID },
+        `message-in-${n}`,
+      ),
+      message(
+        `Noted ${n} for the Rustudio backlog.\n\nTitle bypass logged.\n\n\`\`\`t3-hidden\n\`\`\``,
+        { role: "assistant" },
+        `message-out-${n}`,
+      ),
+    ];
+    await using screen = await renderTimeline([...exchange(1), ...exchange(2)]);
+    const rows = screen.buttons(/QA observation/);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.textContent).toContain("Noted 1 for the Rustudio backlog.");
+    expect(screen.text()).not.toContain("Title bypass logged.");
+
+    await click(rows[0]!);
+    expect(screen.text()).toContain("Title bypass logged.");
+    expect(screen.text()).toContain("Rustudio failed before opening a slot.");
+
+    await click(screen.buttons(/QA observation 1/)[0]!);
+    expect(screen.text()).not.toContain("Title bypass logged.");
+  });
+
   it("reveals a find match inside a folded agent message", async () => {
     setup();
     const text = `${"Checked the next file.\n\n".repeat(16)}The migration drops the index.`;

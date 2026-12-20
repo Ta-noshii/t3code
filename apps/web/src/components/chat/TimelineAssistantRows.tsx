@@ -29,6 +29,7 @@ import { SuggestedReplies } from "./SuggestedReplies";
 import { normalizeInlineReplyLinks, parseTrailingT3Blocks } from "@t3tools/shared/suggestedReplies";
 import { findRevealRef } from "./markdownFindContext";
 import { FoldedMessageHeader } from "./TimelineUserMessageRow";
+import { ThreadExchangeOpenContext } from "./threadExchangeFold";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
@@ -52,7 +53,8 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   const suggested = { ...parsed, text: normalizeInlineReplyLinks(parsed.text) };
   // An agent marks a reply that only answers another thread; it stays folded until opened.
   const folded = parsed.hidden;
-  const [expanded, setExpanded] = useState(false);
+  const inExchange = use(ThreadExchangeOpenContext);
+  const [expanded, setExpanded] = useState(inExchange);
   const revealFoldRef = findRevealRef(() => setExpanded(true));
   const foldSummary = folded
     ? (parsed.text
@@ -78,7 +80,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     <>
       <div className="relative min-w-0 px-1 py-0.5">
         <MessageAuthorHeading>T3 Code</MessageAuthorHeading>
-        {folded ? (
+        {folded && !inExchange ? (
           <div className="-mx-1 rounded-2xl border border-border/60">
             <FoldedMessageHeader
               icon={EyeOffIcon}
@@ -101,7 +103,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             };
           }}
           hidden={folded && !expanded && !ctx.findActive}
-          className={cn(folded && "mt-2")}
+          className={cn(folded && !inExchange && "mt-2")}
           onMouseMove={(event) => hoverReadAloudWord(readAloudId, event.nativeEvent)}
           onMouseLeave={() => clearReadAloudHover(readAloudId)}
           onClick={(event) => {

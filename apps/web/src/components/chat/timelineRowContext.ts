@@ -109,6 +109,8 @@ export interface TimelineRowSharedState {
   /** Opens a new thread with the history before this user message and the message in its composer. Absent hides the button. */
   onEditInNewThread: ((messageId: MessageId) => Promise<void>) | undefined;
   onToggleTurnFold: (runId: RunId) => void;
+  /** Opens or closes a folded exchange with another thread; the anchor is its head row. */
+  onToggleThreadExchange: (exchangeId: string, anchorKey: string) => void;
   onToggleAttemptFold: (attemptId: RunAttemptId) => void;
   onFileOpen: (attachment: ChatFileAttachment) => void;
   onFileDownload: (attachment: ChatFileAttachment) => void;

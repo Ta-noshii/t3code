@@ -11,6 +11,7 @@ import {
   worktreeSetupSettledTurn,
 } from "@t3tools/client-runtime/worktree-setup";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import type { ThreadExchangeFold } from "./threadExchangeFold";
 import { messageCarriesMedia } from "@t3tools/client-runtime/markdown-images";
 import {
   isLiveSubagentTurnItem,
@@ -701,6 +702,8 @@ const LIVE_ACTIVITY_ROW_ID = "live-activity-row";
 export type MessagesTimelineRow = MessagesTimelineRowContent & {
   readonly continuesWorkLog?: boolean;
   readonly historyEndOrdinal?: number | undefined;
+  /** Set by foldThreadExchanges after rows are built. */
+  readonly threadExchange?: ThreadExchangeFold;
 };
 
 export function timelineRowHistoryEndOrdinal(row: MessagesTimelineRow): number | undefined {

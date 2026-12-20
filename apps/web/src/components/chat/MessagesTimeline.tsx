@@ -151,7 +151,7 @@ import {
   WorkGroupToggleTimelineRow,
 } from "./TimelineWorkGroupRows";
 import { ViewedImagesTimelineRow } from "./TimelineWorkEntryRow";
-import { UserMessageRow } from "./TimelineUserMessageRow";
+import { ThreadExchangeHeader, UserMessageRow } from "./TimelineUserMessageRow";
 import {
   AssistantTimelineRow,
   AssistantMetaTimelineRow,
@@ -178,6 +178,7 @@ import {
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
+import { foldThreadExchanges, ThreadExchangeOpenContext } from "./threadExchangeFold";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
@@ -543,6 +544,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const [expandedAttemptIds, setExpandedAttemptIds] = useState<ReadonlySet<RunAttemptId>>(
     () => listState.rememberedPosition?.disclosures?.attempts ?? new Set(),
   );
+  const [expandedExchangeIds, setExpandedExchangeIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   // A list that opens on a thread with find open takes the opening step below,
   // so the restore runs and releases follow once for find.
   const [positionedThreadKey, setPositionedThreadKey] = useState<string | null>(() =>
@@ -584,6 +588,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setExpandedRunIds(paintedExpandedRunIds);
     setExpandedWorkGroupIds(paintedExpandedWorkGroupIds);
     setExpandedAttemptIds(paintedExpandedAttemptIds);
+    setExpandedExchangeIds(new Set());
   }
   const citationThreadRef = parseScopedThreadKey(routeThreadKey);
   const openPullRequest = useOpenPrLink(citationThreadRef ?? undefined);
@@ -608,6 +613,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
         next.delete(runId);
       } else {
         next.add(runId);
+      }
+      return next;
+    });
+  };
+  const onToggleThreadExchange = (exchangeId: string, anchorKey: string) => {
+    preserveDisclosurePosition(anchorKey, true);
+    setExpandedExchangeIds((existing) => {
+      const next = new Set(existing);
+      if (next.has(exchangeId)) {
+        next.delete(exchangeId);
+      } else {
+        next.add(exchangeId);
       }
       return next;
     });
@@ -805,7 +822,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const rows = useStableRows(rawRows, listIdentityKey);
+  const rows = foldThreadExchanges(
+    useStableRows(rawRows, listIdentityKey),
+    expandedExchangeIds,
+    findActive,
+  );
   // A long turn can page its user message out; that thread opens at the end like any other.
   const anchorLastUserMessage =
     openAtLastUserMessage &&
@@ -1586,6 +1607,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onForkFromRun,
     onEditInNewThread,
     onToggleTurnFold,
+    onToggleThreadExchange,
     onToggleAttemptFold,
     onToggleWorkGroup,
     onToggleWorkEntry: (anchorKey) => preserveDisclosurePosition(anchorKey, true),
@@ -2198,6 +2220,35 @@ function getItemType(item: MessagesTimelineRow) {
 }
 
 const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
+  const exchange = row.threadExchange;
+  if (exchange !== undefined && !exchange.expanded) {
+    // The head row draws the folded exchange; its run and reply keep their rows but draw nothing.
+    return (
+      <div
+        className={cn(exchange.role === "head" && !exchange.joinsNext && "pb-2")}
+        data-timeline-row-id={row.id}
+        data-timeline-row-kind={row.kind}
+        data-message-id={
+          row.kind === "message" || row.kind === "assistant-meta" ? row.message.id : undefined
+        }
+      >
+        {exchange.role === "head" && row.kind === "message" ? (
+          <ThreadExchangeHeader row={row} exchange={exchange} />
+        ) : null}
+      </div>
+    );
+  }
+  return (
+    <ThreadExchangeOpenContext value={exchange !== undefined}>
+      {exchange?.role === "head" && row.kind === "message" ? (
+        <ThreadExchangeHeader row={row} exchange={exchange} />
+      ) : null}
+      <TimelineRowBody row={row} />
+    </ThreadExchangeOpenContext>
+  );
+});
+
+function TimelineRowBody({ row }: { row: TimelineRow }) {
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isWorkLogEvent =
     row.kind === "event" &&
@@ -2290,7 +2341,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "event" ? <V2EventTimelineRow row={row} /> : null}
     </div>
   );
-});
+}
 
 function WorktreeSetupTimelineRow({
   row,

@@ -6,6 +6,7 @@ import { voiceMessageDuration } from "@t3tools/shared/speech";
 import type { MarkdownExtensions } from "~/markdown/wordsHast";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { findRevealRef } from "./markdownFindContext";
+import { ThreadExchangeOpenContext, type ThreadExchangeFold } from "./threadExchangeFold";
 import {
   type EnvironmentId,
   isThreadMoveMessage,
@@ -44,6 +45,7 @@ import {
   ArrowRightIcon,
   CalendarClockIcon,
   ChevronDownIcon,
+  CornerDownRightIcon,
   DownloadIcon,
   EyeIcon,
   type LucideIcon,
@@ -585,6 +587,63 @@ export function useScheduledTaskTitle(
   return tasksQuery.data?.tasks.find((task) => task.id === scheduledTaskId)?.title;
 }
 
+/** One line for an agent's message from another thread and the hidden reply it got. */
+export function ThreadExchangeHeader({
+  row,
+  exchange,
+}: {
+  row: Extract<TimelineRow, { kind: "message" }>;
+  exchange: Extract<ThreadExchangeFold, { role: "head" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const gt = useGT();
+  const senderRef =
+    row.message.linkedSender ??
+    (row.message.senderThreadId === undefined
+      ? null
+      : scopeThreadRef(ctx.activeThreadEnvironmentId, row.message.senderThreadId));
+  const senderTitle =
+    useQuietThreadShellSelector(senderRef, selectShellTitle) ||
+    row.message.linkedSender?.title.trim();
+  const senderLabel =
+    senderTitle || gt({ context: "sender of a message from another agent" })`Agent`;
+  return (
+    <div
+      className={cn(
+        "border border-border/60",
+        exchange.joinsPrevious ? "border-t-0" : "rounded-t-2xl",
+        exchange.joinsNext ? "" : "rounded-b-2xl",
+        exchange.expanded && "mb-2",
+      )}
+    >
+      <button
+        type="button"
+        aria-expanded={exchange.expanded}
+        data-scroll-anchor-ignore
+        onClick={() => ctx.onToggleThreadExchange(exchange.id, row.id)}
+        className="flex w-full min-w-0 items-center gap-1.5 rounded-2xl px-3 py-1.5 text-left text-sm focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <MessagesSquareIcon className="size-4 shrink-0 stroke-2 text-muted-foreground" />
+        <span className="max-w-1/4 shrink-0 truncate text-muted-foreground">{senderLabel}</span>
+        <span className="min-w-0 flex-1 truncate">{exchange.incoming.normalize("NFC")}</span>
+        <CornerDownRightIcon
+          aria-label={gt`Reply`}
+          className="size-3.5 shrink-0 text-muted-foreground"
+        />
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+          {exchange.reply.normalize("NFC")}
+        </span>
+        <ChevronDownIcon
+          className={cn(
+            "size-3.5 shrink-0 text-muted-foreground transition-transform",
+            exchange.expanded && "rotate-180",
+          )}
+        />
+      </button>
+    </div>
+  );
+}
+
 export function FoldedMessageHeader(props: {
   icon: LucideIcon;
   label: string;
@@ -692,7 +751,9 @@ function UserTimelineRow({
   const author = userMessage.attribution === "t3code" ? "T3 Code" : ownerAuthor;
   // Messages from other agents fold to one line so the user's own messages stay easy to find.
   const folded = userMessage.attribution === "agent";
-  const [expanded, setExpanded] = useState(false);
+  // Inside an opened exchange its header already names the sender, so the body shows as is.
+  const inExchange = use(ThreadExchangeOpenContext);
+  const [expanded, setExpanded] = useState(inExchange);
   const revealFoldRef = findRevealRef(() => setExpanded(true));
   const senderShellTitle = useQuietThreadShellSelector(folded ? senderRef : null, selectShellTitle);
   const senderTitle = senderShellTitle || row.message.linkedSender?.title.trim();
@@ -1209,7 +1270,7 @@ function UserTimelineRow({
                 : gt`${{ name: userMessage.guestName }} (guest)`}
           </MessageAuthorHeading>
         )}
-        {folded ? (
+        {folded && !inExchange ? (
           <FoldedMessageHeader
             icon={MessagesSquareIcon}
             label={senderLabel}
@@ -1538,6 +1599,7 @@ function EditInNewThreadButton({
   readonly messageId: MessageId;
 }) {
   const ctx = use(TimelineRowCtx);
+  const gt = useGT();
   const activity = use(TimelineRowActivityCtx);
   const [busy, setBusy] = useState(false);
   const support = useV2ItemSupport({
@@ -1560,7 +1622,7 @@ function EditInNewThreadButton({
 
   return (
     <SharedTooltipTrigger
-      label="Edit in new thread"
+      label={gt`Edit in new thread`}
       side="top"
       render={
         <Button
@@ -1572,7 +1634,7 @@ function EditInNewThreadButton({
             setBusy(true);
             void onEditInNewThread(messageId).finally(() => setBusy(false));
           }}
-          aria-label="Edit in new thread"
+          aria-label={gt`Edit in new thread`}
         />
       }
     >
