@@ -24,7 +24,8 @@ import { useRightPanelStore } from "~/rightPanelStore";
 import { canvasEnvironment } from "~/state/canvas";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { useMessages } from "gt-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import {
@@ -405,6 +406,7 @@ function CanvasRow(props: {
   onDelete: () => void;
 }) {
   const { canvas } = props;
+  const messages = useMessages();
   const current = groupOf(canvas);
   const targets = [...new Set(["", ...props.groups])].filter((group) => group !== current);
   return (
@@ -417,7 +419,7 @@ function CanvasRow(props: {
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate text-sm">{canvas.title}</span>
           <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
-            {formatRelativeTimeLabel(canvas.modifiedAt)}
+            {formatRelativeTimeLabel(canvas.modifiedAt, messages)}
           </span>
         </span>
         <span className="flex min-w-0 items-baseline gap-2 text-2xs text-muted-foreground">
