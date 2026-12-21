@@ -15,7 +15,8 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { AppBar } from "../../components/ui/AppBar";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { cn } from "../../lib/cn";
-import { relativeTime } from "../../lib/time";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
+import { useMessages } from "gt-react-native";
 import { canvasEnvironment, useCanvasEvents } from "../../state/canvas";
 import { useProject } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
@@ -69,6 +70,7 @@ function CanvasRow(props: {
   readonly onAction: (action: string) => void;
 }) {
   const { canvas } = props;
+  const messages = useMessages();
   const detail = [
     canvas.elementCount === 1 ? "1 shape" : `${canvas.elementCount} shapes`,
     canvas.readOnly ? "read-only" : null,
@@ -78,7 +80,7 @@ function CanvasRow(props: {
   const row = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${canvas.title}, edited ${relativeTime(canvas.modifiedAt)} ago`}
+      accessibilityLabel={`${canvas.title}, edited ${formatCompactRelativeTime(canvas.modifiedAt, messages)} ago`}
       accessibilityHint={props.canEdit ? "Touch and hold to rename, move, or delete." : undefined}
       onPress={props.onOpen}
       className="flex-row items-center gap-3 bg-grouped-card px-4 active:bg-row-hover"
@@ -105,7 +107,7 @@ function CanvasRow(props: {
         </View>
         <View className="items-end gap-0.5">
           <Text className="text-sm tabular-nums text-foreground-muted">
-            {relativeTime(canvas.modifiedAt)}
+            {formatCompactRelativeTime(canvas.modifiedAt, messages)}
           </Text>
           <Text className="text-2xs text-foreground-tertiary">{detail}</Text>
         </View>
