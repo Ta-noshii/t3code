@@ -94,6 +94,20 @@ describe("CloudAuthProvider relay account isolation", () => {
 });
 
 describe("cloudAccountService", () => {
+  it("sets the relay session even if setting up notifications throws", async () => {
+    const { clerk, emit } = fakeClerk();
+    using _detach = { [Symbol.dispose]: cloudAccountService.attach(clerk) };
+    vi.mocked(setAgentAwarenessRelayTokenProvider).mockImplementationOnce(() => {
+      throw new Error("Push token listener unavailable");
+    });
+
+    emit("account-1");
+
+    await vi.waitFor(() =>
+      expect(appAtomRegistry.get(managedRelaySessionAtom)?.accountId).toBe("account-1"),
+    );
+  });
+
   it("activates the signed-in account once its drafts are restored", async () => {
     const { clerk, emit } = fakeClerk();
     using _detach = { [Symbol.dispose]: cloudAccountService.attach(clerk) };
