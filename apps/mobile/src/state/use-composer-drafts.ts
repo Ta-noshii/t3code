@@ -84,6 +84,8 @@ import {
 const COMPOSER_DRAFTS_SCHEMA_VERSION = 1;
 const COMPOSER_DRAFTS_DIRECTORY = "composer-drafts";
 const COMPOSER_DRAFTS_FILE = "drafts.json";
+// Persisted until Connect has removed the routes and queues that might belong to another account.
+const UNVERIFIED_DRAFT_OWNER = "t3:unverified-draft-owner";
 const PERSIST_DEBOUNCE_MS = 200;
 
 export const composerContextImportsAtom = Atom.make<Record<string, boolean>>({}).pipe(
@@ -490,7 +492,16 @@ function draftWithInsertedContext(
 export class ComposerDraftPersistenceError extends Schema.TaggedError<ComposerDraftPersistenceError>()(
   "ComposerDraftPersistenceError",
   {
-    operation: Schema.Literals(["open", "read", "parse", "decode", "encode", "write", "hydrate"]),
+    operation: Schema.Literals([
+      "open",
+      "read",
+      "parse",
+      "backup",
+      "decode",
+      "encode",
+      "write",
+      "hydrate",
+    ]),
     directory: Schema.String,
     fileName: Schema.String,
     cause: Schema.Defect(),
@@ -908,7 +919,30 @@ async function loadPersistedComposerState(): Promise<
     operation = "read";
     const raw = await file.text();
     operation = "parse";
-    document = JSON.parse(raw) as unknown;
+    try {
+      document = JSON.parse(raw.replace(/^\uFEFF/, "")) as unknown;
+    } catch (cause) {
+      if (!(cause instanceof SyntaxError)) throw cause;
+      operation = "backup";
+      const { File } = await import("expo-file-system");
+      const backupName = `drafts-unreadable-${file.modificationTime ?? "unknown"}-${file.size}`;
+      let backup = new File(file.parentDirectory, `${backupName}.json`);
+      if (backup.exists && (backup.size !== file.size || (await backup.text()) !== raw)) {
+        backup = new File(file.parentDirectory, `${backupName}-${newDraftId()}.json`);
+      }
+      if (!backup.exists) await file.copy(backup);
+      if (!backup.exists || backup.size !== file.size || (await backup.text()) !== raw) {
+        throw new Error("Could not verify the unreadable drafts backup.", { cause });
+      }
+      document = {
+        schemaVersion: COMPOSER_DRAFTS_SCHEMA_VERSION,
+        drafts: {},
+        cloudAccountId: UNVERIFIED_DRAFT_OWNER,
+        signedOutDrafts: { [UNVERIFIED_DRAFT_OWNER]: { drafts: {}, queuedMessages: [] } },
+      };
+      operation = "write";
+      await writeFileAtomically(file, JSON.stringify(document));
+    }
     operation = "decode";
     return decodePersistedComposerState(document);
   } catch (cause) {
@@ -1101,6 +1135,8 @@ export async function releaseUnusedComposerAttachmentFiles(
 
   // Hydrate before scanning references; cold-start atoms would otherwise mark owned files unused.
   await waitForComposerDraftsLoaded();
+  // The unreadable backup may still reference files or uploads that could not be enumerated.
+  if (appAtomRegistry.get(composerCloudDraftsAtom).signedOut[UNVERIFIED_DRAFT_OWNER]) return;
   await flushComposerDrafts();
   if (!(await threadOutboxManager.load())) {
     // Unreadable outbox stores may still own files; do not treat them as empty.
@@ -1299,7 +1335,8 @@ export async function archiveCloudComposerDrafts(
     throw new Error((await getMessages())(msg("Could not preserve queued messages.")));
   await flushThreadOutbox();
   const cloud = appAtomRegistry.get(composerCloudDraftsAtom);
-  const owner = accountId ?? cloud.accountId;
+  const recovering = cloud.accountId === UNVERIFIED_DRAFT_OWNER;
+  const owner = recovering ? UNVERIFIED_DRAFT_OWNER : (accountId ?? cloud.accountId);
   if (owner === null) return;
   const queued = Object.values(
     appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom),
@@ -1307,9 +1344,12 @@ export async function archiveCloudComposerDrafts(
   const current = appAtomRegistry.get(composerDraftsAtom);
   const remaining = { ...current };
   const savedDrafts = { ...cloud.signedOut[owner]?.drafts };
+  const knownIds = new Set(knownEnvironmentIds);
+  const shouldArchive = (environmentId: EnvironmentId) =>
+    environmentIds.has(environmentId) || (recovering && !knownIds.has(environmentId));
   for (const [key, draft] of Object.entries(current)) {
-    const environmentId = composerDraftEnvironmentId(key, knownEnvironmentIds, queued, draft);
-    if (environmentId !== null && environmentIds.has(environmentId)) {
+    const environmentId = composerDraftEnvironmentId(key, knownIds, queued, draft);
+    if (environmentId !== null && shouldArchive(environmentId)) {
       savedDrafts[key] = draft;
       delete remaining[key];
     }
@@ -1317,8 +1357,12 @@ export async function archiveCloudComposerDrafts(
   const savedMessages = new Map(
     (cloud.signedOut[owner]?.queuedMessages ?? []).map((message) => [message.messageId, message]),
   );
+  const queueIds = new Set<EnvironmentId>();
   for (const message of queued) {
-    if (environmentIds.has(message.environmentId)) savedMessages.set(message.messageId, message);
+    if (shouldArchive(message.environmentId)) {
+      savedMessages.set(message.messageId, message);
+      queueIds.add(message.environmentId);
+    }
   }
   appAtomRegistry.set(composerDraftsAtom, remaining);
   appAtomRegistry.set(composerCloudDraftsAtom, {
@@ -1331,6 +1375,17 @@ export async function archiveCloudComposerDrafts(
   });
   schedulePersistComposerState();
   await flushComposerDrafts();
+  if (recovering) {
+    for (const environmentId of queueIds) {
+      await threadOutboxManager.clearEnvironment(environmentId);
+    }
+    const remainingQueuedMessages = Object.values(
+      appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom),
+    ).flat();
+    if (remainingQueuedMessages.some((message) => shouldArchive(message.environmentId))) {
+      throw new Error("Could not isolate queued messages from the unreadable drafts account.");
+    }
+  }
 }
 
 function sameDraftAttachmentIds(
@@ -1424,6 +1479,8 @@ export async function removeDeliveredCloudQueuedMessage(
 }
 
 export async function restoreCloudComposerDrafts(accountId: string): Promise<void> {
+  if (accountId === UNVERIFIED_DRAFT_OWNER)
+    throw new Error("Cannot restore drafts with an unverified owner.");
   await waitForComposerDraftsLoaded();
   const cloud = appAtomRegistry.get(composerCloudDraftsAtom);
   const saved = cloud.signedOut[accountId];

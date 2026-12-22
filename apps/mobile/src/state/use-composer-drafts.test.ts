@@ -35,11 +35,13 @@ const composerDraftFileMocks = vi.hoisted(() => {
   let document = JSON.stringify({ schemaVersion: 1, drafts: {} });
   let readError: Error | null = null;
   let writeError: Error | null = null;
+  let copyError: Error | null = null;
   let releaseRead: (() => void) | null = null;
   let readBarrier = Promise.resolve();
   let nextWriteBarrier: Promise<void> | null = null;
   let onWrite: (() => void) | null = null;
   const writes: string[] = [];
+  const backups = new Map<string, string>();
   const readImage = vi.fn(async () => "YWJj");
 
   return {
@@ -68,6 +70,15 @@ const composerDraftFileMocks = vi.hoisted(() => {
     setWriteError(error: Error | null) {
       writeError = error;
     },
+    setCopyError(error: Error | null) {
+      copyError = error;
+    },
+    getBackups() {
+      return [...backups.values()];
+    },
+    resetBackups() {
+      backups.clear();
+    },
     setNextWriteBarrier(barrier: Promise<void> | null) {
       nextWriteBarrier = barrier;
     },
@@ -88,21 +99,33 @@ const composerDraftFileMocks = vi.hoisted(() => {
       }
     },
     File: class {
-      exists = true;
+      readonly name: string;
       size = 3;
       parentDirectory = null;
       uri = "file:///documents/attachment.png";
 
+      constructor(_parent?: unknown, name = "") {
+        this.name = name;
+      }
+
+      get exists() {
+        return !this.name.startsWith("drafts-unreadable-") || backups.has(this.name);
+      }
+
       create() {}
 
-      async copy() {}
+      async copy(destination: { readonly name: string }) {
+        if (copyError) throw copyError;
+        if (destination.name.startsWith("drafts-unreadable-"))
+          backups.set(destination.name, document);
+      }
 
       moveSync() {}
 
       async text() {
         await readBarrier;
         if (readError) throw readError;
-        return document;
+        return backups.get(this.name) ?? document;
       }
 
       async base64() {
@@ -242,6 +265,8 @@ afterEach(() => {
   composerDraftFileMocks.setDocument({ schemaVersion: 1, drafts: {} });
   composerDraftFileMocks.setReadError(null);
   composerDraftFileMocks.setWriteError(null);
+  composerDraftFileMocks.setCopyError(null);
+  composerDraftFileMocks.resetBackups();
   composerDraftFileMocks.setNextWriteBarrier(null);
   composerDraftFileMocks.setOnWrite(null);
   composerDraftFileMocks.resetWrites();
@@ -290,13 +315,93 @@ describe("restoring the Connect account's drafts", () => {
     expect(composerDraftFileMocks.getWrites()).toEqual([]);
   });
 
-  it("keeps Connect gated when an incomplete JSON file cannot prove ownership", async () => {
-    composerDraftFileMocks.setRawDocument('{"schemaVersion":1,"cloudAccountId":"same","drafts":');
+  it("preserves truncated JSON and records that previous account data must be isolated", async () => {
+    const raw = '{"schemaVersion":1,"cloudAccountId":"same","drafts":';
+    composerDraftFileMocks.setRawDocument(raw);
+
+    const recovery = await readComposerCloudDraftOwnership("same");
+
+    expect(recovery).toEqual({ accountId: "t3:unverified-draft-owner", draftsLoaded: true });
+    expect(composerDraftFileMocks.getBackups()).toEqual([raw]);
+    expect(JSON.parse(composerDraftFileMocks.getDocument())).toMatchObject({
+      cloudAccountId: recovery.accountId,
+      drafts: {},
+    });
+    resetComposerDraftsLoadState();
+    await expect(readComposerCloudDraftOwnership("different")).resolves.toEqual(recovery);
+  });
+
+  it("does not replace malformed drafts when the original cannot be backed up", async () => {
+    const raw = '{"drafts":';
+    composerDraftFileMocks.setRawDocument(raw);
+    composerDraftFileMocks.setCopyError(new Error("Backup storage unavailable"));
 
     await expect(readComposerCloudDraftOwnership("same")).rejects.toMatchObject({
-      operation: "parse",
+      operation: "backup",
     });
+    expect(composerDraftFileMocks.getDocument()).toBe(raw);
     expect(composerDraftFileMocks.getWrites()).toEqual([]);
+  });
+
+  it("reuses the verified backup if writing the replacement fails and is retried", async () => {
+    const raw = '{"drafts":';
+    composerDraftFileMocks.setRawDocument(raw);
+    composerDraftFileMocks.setWriteError(new Error("Draft storage unavailable"));
+
+    await expect(readComposerCloudDraftOwnership("same")).rejects.toMatchObject({
+      operation: "write",
+    });
+    expect(composerDraftFileMocks.getDocument()).toBe(raw);
+    composerDraftFileMocks.setWriteError(null);
+    await expect(readComposerCloudDraftOwnership("same")).resolves.toMatchObject({
+      draftsLoaded: true,
+    });
+    expect(composerDraftFileMocks.getBackups()).toEqual([raw]);
+  });
+
+  it("preserves queued cloud work before isolating it and keeps direct work available", async () => {
+    composerDraftFileMocks.setRawDocument('{"drafts":');
+    const recovery = await readComposerCloudDraftOwnership("same");
+    const relay = EnvironmentId.make("relay");
+    const orphan = EnvironmentId.make("orphan");
+    const direct = EnvironmentId.make("direct");
+    const messages = [relay, orphan, direct].map((environmentId) => ({
+      environmentId,
+      threadId: ThreadId.make("thread"),
+      messageId: MessageId.make(environmentId),
+      commandId: CommandId.make(environmentId),
+      text: environmentId,
+      attachments: [],
+      createdAt: "2026-12-22T12:00:00.000Z",
+    }));
+    const queuedAtom = threadOutboxManager.queuedMessagesByThreadKeyAtom;
+    appAtomRegistry.set(queuedAtom, { queue: messages });
+    const clear = vi.spyOn(threadOutboxManager, "clearEnvironment").mockResolvedValue([]);
+    onTestFinished(() => clear.mockRestore());
+
+    await expect(
+      archiveCloudComposerDrafts(recovery.accountId, new Set([relay]), [relay, direct]),
+    ).rejects.toThrow("Could not isolate queued messages");
+    expect(
+      JSON.parse(composerDraftFileMocks.getDocument()).signedOutDrafts[recovery.accountId!]
+        .queuedMessages,
+    ).toEqual([
+      expect.objectContaining({ environmentId: relay }),
+      expect.objectContaining({ environmentId: orphan }),
+    ]);
+
+    clear.mockImplementation(async (environmentId) => {
+      const current = Object.values(appAtomRegistry.get(queuedAtom)).flat();
+      appAtomRegistry.set(queuedAtom, {
+        queue: current.filter((entry) => entry.environmentId !== environmentId),
+      });
+      return current.filter((entry) => entry.environmentId === environmentId);
+    });
+    await archiveCloudComposerDrafts(recovery.accountId, new Set([relay]), [relay, direct]);
+    await restoreCloudComposerDrafts("same");
+
+    expect(Object.values(appAtomRegistry.get(queuedAtom)).flat()).toEqual([messages[2]]);
+    expect(appAtomRegistry.get(composerCloudDraftsAtom).accountId).toBe("same");
   });
 
   it("does not write drafts on startup when the stored owner is already signed in", async () => {
