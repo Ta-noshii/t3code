@@ -11,6 +11,10 @@ on:
         description: Merge the latest upstream before building
         type: boolean
         default: false
+      artifact_only:
+        description: Build a signed APK from the selected ref without publishing a release
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -37,13 +41,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: nowbar
+          ref: ${{ inputs.artifact_only && github.sha || 'nowbar' }}
           fetch-depth: 0
 
       - name: Merge upstream without discarding fork changes
         id: source
         env:
-          SYNC: ${{ github.event_name == 'schedule' || inputs.sync_upstream == true }}
+          SYNC: ${{ !inputs.artifact_only && (github.event_name == 'schedule' || inputs.sync_upstream == true) }}
         run: |
           git config user.name 'T3 Now Bar updates'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -181,7 +185,7 @@ jobs:
           path: release/
 
       - name: Publish verified build and advance synced branch
-        if: steps.source.outputs.build == 'true'
+        if: steps.source.outputs.build == 'true' && !inputs.artifact_only
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
