@@ -255,6 +255,30 @@ afterEach(() => {
   incomingShareStorageMocks.load.mockResolvedValue([]);
 });
 
+describe("restoring the Connect account's drafts", () => {
+  it("does not write drafts on startup when the stored owner is already signed in", async () => {
+    composerDraftFileMocks.setDocument({ schemaVersion: 1, drafts: {}, cloudAccountId: "same" });
+    composerDraftFileMocks.setWriteError(new Error("Draft storage unavailable"));
+
+    await restoreCloudComposerDrafts("same");
+
+    expect(composerDraftFileMocks.getWrites()).toEqual([]);
+  });
+
+  it("retries persisting a new draft owner after a write failure", async () => {
+    composerDraftFileMocks.setWriteError(new Error("Draft storage unavailable"));
+
+    await expect(restoreCloudComposerDrafts("new")).rejects.toMatchObject({ operation: "write" });
+    await expect(restoreCloudComposerDrafts("new")).rejects.toMatchObject({ operation: "write" });
+    composerDraftFileMocks.setWriteError(null);
+    await restoreCloudComposerDrafts("new");
+
+    expect(JSON.parse(composerDraftFileMocks.getDocument())).toMatchObject({
+      cloudAccountId: "new",
+    });
+  });
+});
+
 function modelReconciliationHarness(
   environmentId: EnvironmentId,
   threadId: ThreadId,

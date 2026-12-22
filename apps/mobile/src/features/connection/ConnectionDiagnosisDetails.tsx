@@ -20,6 +20,7 @@ import { Button } from "../../components/ui/Button";
 import { environmentCatalog } from "../../connection/catalog";
 import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { cloudAccountDiagnostic } from "../cloud/cloudAccountService";
 
 const HOP_MARK = { ok: "✓", failed: "✕", unchecked: "–" } as const;
 
@@ -94,9 +95,16 @@ export function ConnectionDiagnosisDetails(props: {
         label={gt`Copy diagnostics`}
         icon="doc.on.doc"
         onPress={() => {
-          copyTextWithHaptic(connectionDiagnosisText(props.hostLabel, diagnosis), {
-            target: "connection-diagnostics",
-          });
+          const text = connectionDiagnosisText(props.hostLabel, diagnosis);
+          const deviceFailed = diagnosis.hops.some(
+            ({ hop, result }) => hop === "device" && result === "failed",
+          );
+          copyTextWithHaptic(
+            deviceFailed ? `${text}\n\nConnect account: ${cloudAccountDiagnostic()}` : text,
+            {
+              target: "connection-diagnostics",
+            },
+          );
         }}
       />
       {moreInfoUrl ? (

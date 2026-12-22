@@ -4,12 +4,16 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { appAtomRegistry } from "../../state/atom-registry";
 import {
   activateCloudRelayAccount,
+  cloudAccountDiagnostic,
   cloudAccountService,
   deactivateCloudRelayAccount,
 } from "./cloudAccountService";
 import { setAgentAwarenessRelayTokenProvider } from "../agent-awareness/remoteRegistration";
 import { requestConnectOnboarding } from "./connectOnboarding";
-import { restoreCloudComposerDrafts } from "../../state/use-composer-drafts";
+import {
+  getComposerCloudAccountId,
+  restoreCloudComposerDrafts,
+} from "../../state/use-composer-drafts";
 
 vi.mock("@clerk/expo", () => ({
   ClerkProvider: vi.fn(),
@@ -94,6 +98,18 @@ describe("CloudAuthProvider relay account isolation", () => {
 });
 
 describe("cloudAccountService", () => {
+  it("distinguishes a draft ownership failure from waiting for Clerk", async () => {
+    const { clerk, emit } = fakeClerk();
+    using _detach = { [Symbol.dispose]: cloudAccountService.attach(clerk) };
+    vi.mocked(getComposerCloudAccountId).mockRejectedValueOnce(new Error("Unreadable draft file"));
+
+    expect(cloudAccountDiagnostic()).toBe("Unobserved");
+    emit("account-1");
+
+    await vi.waitFor(() => expect(cloudAccountDiagnostic()).toBe("Failed/read-draft-owner"));
+    expect(appAtomRegistry.get(managedRelaySessionAtom)).toBeNull();
+  });
+
   it("sets the relay session even if setting up notifications throws", async () => {
     const { clerk, emit } = fakeClerk();
     using _detach = { [Symbol.dispose]: cloudAccountService.attach(clerk) };

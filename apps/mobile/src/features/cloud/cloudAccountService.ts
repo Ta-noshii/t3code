@@ -29,6 +29,21 @@ import { resolveRelayClerkTokenOptions } from "./publicConfig";
 
 type ClerkInstance = ReturnType<typeof getClerkInstance>;
 
+let preparation: {
+  readonly accountId: string;
+  readonly step: "read-draft-owner" | "preserve-previous-account" | "restore-drafts";
+} | null = null;
+
+export function cloudAccountDiagnostic(): string {
+  const state = cloudAccountService.getState();
+  if (state._tag === "Activating" || state._tag === "Failed") {
+    if (preparation?.accountId === state.accountId) {
+      return `${state._tag}/${preparation.step}`;
+    }
+  }
+  return state._tag;
+}
+
 export function deactivateCloudRelayAccount(): void {
   setAgentAwarenessRelayTokenProvider(null);
   setManagedRelaySession(appAtomRegistry, null);
@@ -97,11 +112,14 @@ export const cloudAccountService = createCloudAccountService<ClerkInstance>({
   onSignOutTransition: clearConnectOnboardingRequest,
   cleanUp: ({ source, accountId, wasActive }) => cleanUpCloudAccount(source, accountId, wasActive),
   prepare: async ({ source, accountId, isCurrent }) => {
+    preparation = { accountId, step: "read-draft-owner" };
     const storedAccount = await getComposerCloudAccountId();
     if (storedAccount !== null && storedAccount !== accountId) {
+      preparation = { accountId, step: "preserve-previous-account" };
       await cleanUpCloudAccount(source, storedAccount, false);
     }
     if (!isCurrent()) return;
+    preparation = { accountId, step: "restore-drafts" };
     await restoreCloudComposerDrafts(accountId);
   },
   activate: ({ source, accountId, isAccountTransition }) => {
