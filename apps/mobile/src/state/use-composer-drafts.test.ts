@@ -59,6 +59,9 @@ const composerDraftFileMocks = vi.hoisted(() => {
     setDocument(value: unknown) {
       document = JSON.stringify(value);
     },
+    setRawDocument(value: string) {
+      document = value;
+    },
     setReadError(error: Error | null) {
       readError = error;
     },
@@ -206,6 +209,7 @@ import {
   mergeComposerDraftContentState,
   migrateLegacyNewTaskDraft,
   modelOptionMemoryAtom,
+  readComposerCloudDraftOwnership,
   releaseUnusedComposerAttachmentFiles,
   removeComposerDraftsForEnvironment,
   replaceComposerDraftAttachments,
@@ -256,6 +260,45 @@ afterEach(() => {
 });
 
 describe("restoring the Connect account's drafts", () => {
+  it("confirms the signed-in owner without replacing drafts that fail to decode", async () => {
+    const original = {
+      schemaVersion: 1,
+      cloudAccountId: "same",
+      drafts: { thread: { text: "Keep me" } },
+    };
+    composerDraftFileMocks.setDocument(original);
+
+    await expect(readComposerCloudDraftOwnership("same")).resolves.toEqual({
+      accountId: "same",
+      draftsLoaded: false,
+    });
+    await expect(flushComposerDrafts()).rejects.toMatchObject({ operation: "decode" });
+    expect(composerDraftFileMocks.getDocument()).toBe(JSON.stringify(original));
+    expect(composerDraftFileMocks.getWrites()).toEqual([]);
+  });
+
+  it("keeps Connect gated when the unreadable drafts belong to another account", async () => {
+    composerDraftFileMocks.setDocument({
+      schemaVersion: 1,
+      cloudAccountId: "previous",
+      drafts: null,
+    });
+
+    await expect(readComposerCloudDraftOwnership("next")).rejects.toMatchObject({
+      operation: "decode",
+    });
+    expect(composerDraftFileMocks.getWrites()).toEqual([]);
+  });
+
+  it("keeps Connect gated when an incomplete JSON file cannot prove ownership", async () => {
+    composerDraftFileMocks.setRawDocument('{"schemaVersion":1,"cloudAccountId":"same","drafts":');
+
+    await expect(readComposerCloudDraftOwnership("same")).rejects.toMatchObject({
+      operation: "parse",
+    });
+    expect(composerDraftFileMocks.getWrites()).toEqual([]);
+  });
+
   it("does not write drafts on startup when the stored owner is already signed in", async () => {
     composerDraftFileMocks.setDocument({ schemaVersion: 1, drafts: {}, cloudAccountId: "same" });
     composerDraftFileMocks.setWriteError(new Error("Draft storage unavailable"));

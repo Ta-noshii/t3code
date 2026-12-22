@@ -11,7 +11,7 @@ import {
 import { setAgentAwarenessRelayTokenProvider } from "../agent-awareness/remoteRegistration";
 import { requestConnectOnboarding } from "./connectOnboarding";
 import {
-  getComposerCloudAccountId,
+  readComposerCloudDraftOwnership,
   restoreCloudComposerDrafts,
 } from "../../state/use-composer-drafts";
 
@@ -42,7 +42,8 @@ vi.mock("./connectOnboarding", () => ({
   requestConnectOnboarding: vi.fn(),
 }));
 vi.mock("../../state/use-composer-drafts", () => ({
-  getComposerCloudAccountId: vi.fn(async () => null),
+  isComposerDraftPersistenceError: vi.fn(() => false),
+  readComposerCloudDraftOwnership: vi.fn(async () => ({ accountId: null, draftsLoaded: true })),
   restoreCloudComposerDrafts: vi.fn(async () => undefined),
 }));
 
@@ -101,13 +102,31 @@ describe("cloudAccountService", () => {
   it("distinguishes a draft ownership failure from waiting for Clerk", async () => {
     const { clerk, emit } = fakeClerk();
     using _detach = { [Symbol.dispose]: cloudAccountService.attach(clerk) };
-    vi.mocked(getComposerCloudAccountId).mockRejectedValueOnce(new Error("Unreadable draft file"));
+    vi.mocked(readComposerCloudDraftOwnership).mockRejectedValueOnce(
+      new Error("Unreadable draft file"),
+    );
 
     expect(cloudAccountDiagnostic()).toBe("Unobserved");
     emit("account-1");
 
     await vi.waitFor(() => expect(cloudAccountDiagnostic()).toBe("Failed/read-draft-owner"));
     expect(appAtomRegistry.get(managedRelaySessionAtom)).toBeNull();
+  });
+
+  it("activates for a confirmed owner even when drafts cannot be restored", async () => {
+    const { clerk, emit } = fakeClerk();
+    using _detach = { [Symbol.dispose]: cloudAccountService.attach(clerk) };
+    vi.mocked(readComposerCloudDraftOwnership).mockResolvedValueOnce({
+      accountId: "account-1",
+      draftsLoaded: false,
+    });
+
+    emit("account-1");
+
+    await vi.waitFor(() =>
+      expect(appAtomRegistry.get(managedRelaySessionAtom)?.accountId).toBe("account-1"),
+    );
+    expect(restoreCloudComposerDrafts).not.toHaveBeenCalled();
   });
 
   it("sets the relay session even if setting up notifications throws", async () => {

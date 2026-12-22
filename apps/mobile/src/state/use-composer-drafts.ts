@@ -490,7 +490,7 @@ function draftWithInsertedContext(
 export class ComposerDraftPersistenceError extends Schema.TaggedError<ComposerDraftPersistenceError>()(
   "ComposerDraftPersistenceError",
   {
-    operation: Schema.Literals(["open", "read", "decode", "encode", "write", "hydrate"]),
+    operation: Schema.Literals(["open", "read", "parse", "decode", "encode", "write", "hydrate"]),
     directory: Schema.String,
     fileName: Schema.String,
     cause: Schema.Defect(),
@@ -501,7 +501,8 @@ export class ComposerDraftPersistenceError extends Schema.TaggedError<ComposerDr
   }
 }
 
-const isComposerDraftPersistenceError = Schema.is(ComposerDraftPersistenceError);
+export const isComposerDraftPersistenceError = Schema.is(ComposerDraftPersistenceError);
+const draftOwnerByLoadError = new WeakMap<ComposerDraftPersistenceError, string>();
 
 export interface ComposerDraft {
   readonly text: string;
@@ -618,6 +619,12 @@ const PersistedComposerDraftsSchema = Schema.Struct({
 
 const decodePersistedComposerDraftsDocument = Schema.decodeUnknownSync(
   PersistedComposerDraftsSchema,
+);
+const decodePersistedComposerDraftOwner = Schema.decodeUnknownOption(
+  Schema.Struct({
+    schemaVersion: Schema.Literal(COMPOSER_DRAFTS_SCHEMA_VERSION),
+    cloudAccountId: Schema.String.check(Schema.isNonEmpty()),
+  }),
 );
 
 const EMPTY_DRAFT: ComposerDraft = {
@@ -887,6 +894,7 @@ async function loadPersistedComposerState(): Promise<
   ReturnType<typeof decodePersistedComposerState>
 > {
   let operation: ComposerDraftPersistenceError["operation"] = "open";
+  let document: unknown;
   try {
     const file = await getComposerDraftsFile();
     if (!file.exists) {
@@ -899,15 +907,22 @@ async function loadPersistedComposerState(): Promise<
     }
     operation = "read";
     const raw = await file.text();
+    operation = "parse";
+    document = JSON.parse(raw) as unknown;
     operation = "decode";
-    return decodePersistedComposerState(JSON.parse(raw) as unknown);
+    return decodePersistedComposerState(document);
   } catch (cause) {
-    throw new ComposerDraftPersistenceError({
+    const error = new ComposerDraftPersistenceError({
       operation,
       directory: COMPOSER_DRAFTS_DIRECTORY,
       fileName: COMPOSER_DRAFTS_FILE,
       cause,
     });
+    if (operation === "decode") {
+      const owner = decodePersistedComposerDraftOwner(document);
+      if (Option.isSome(owner)) draftOwnerByLoadError.set(error, owner.value.cloudAccountId);
+    }
+    throw error;
   }
 }
 
@@ -1256,9 +1271,22 @@ export async function waitForComposerDraftsLoaded(): Promise<void> {
   }
 }
 
-export async function getComposerCloudAccountId(): Promise<string | null> {
-  await waitForComposerDraftsLoaded();
-  return appAtomRegistry.get(composerCloudDraftsAtom).accountId;
+export async function readComposerCloudDraftOwnership(
+  signedInAccountId: string,
+): Promise<{ readonly accountId: string | null; readonly draftsLoaded: boolean }> {
+  try {
+    await waitForComposerDraftsLoaded();
+  } catch (error) {
+    // Keep hydration failed so writes cannot replace the original. Only the recorded owner can connect.
+    if (
+      isComposerDraftPersistenceError(error) &&
+      draftOwnerByLoadError.get(error) === signedInAccountId
+    ) {
+      return { accountId: signedInAccountId, draftsLoaded: false };
+    }
+    throw error;
+  }
+  return { accountId: appAtomRegistry.get(composerCloudDraftsAtom).accountId, draftsLoaded: true };
 }
 
 export async function archiveCloudComposerDrafts(

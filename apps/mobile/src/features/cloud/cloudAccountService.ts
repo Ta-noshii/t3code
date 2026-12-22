@@ -15,7 +15,8 @@ import * as Effect from "effect/Effect";
 import { runtime } from "../../lib/runtime";
 import { appAtomRegistry } from "../../state/atom-registry";
 import {
-  getComposerCloudAccountId,
+  isComposerDraftPersistenceError,
+  readComposerCloudDraftOwnership,
   restoreCloudComposerDrafts,
 } from "../../state/use-composer-drafts";
 import {
@@ -32,13 +33,17 @@ type ClerkInstance = ReturnType<typeof getClerkInstance>;
 let preparation: {
   readonly accountId: string;
   readonly step: "read-draft-owner" | "preserve-previous-account" | "restore-drafts";
+  readonly storageOperation?: string;
 } | null = null;
 
 export function cloudAccountDiagnostic(): string {
   const state = cloudAccountService.getState();
   if (state._tag === "Activating" || state._tag === "Failed") {
     if (preparation?.accountId === state.accountId) {
-      return `${state._tag}/${preparation.step}`;
+      const { step, storageOperation } = preparation;
+      return storageOperation
+        ? `${state._tag}/${step}/${storageOperation}`
+        : `${state._tag}/${step}`;
     }
   }
   return state._tag;
@@ -112,15 +117,27 @@ export const cloudAccountService = createCloudAccountService<ClerkInstance>({
   onSignOutTransition: clearConnectOnboardingRequest,
   cleanUp: ({ source, accountId, wasActive }) => cleanUpCloudAccount(source, accountId, wasActive),
   prepare: async ({ source, accountId, isCurrent }) => {
-    preparation = { accountId, step: "read-draft-owner" };
-    const storedAccount = await getComposerCloudAccountId();
-    if (storedAccount !== null && storedAccount !== accountId) {
-      preparation = { accountId, step: "preserve-previous-account" };
-      await cleanUpCloudAccount(source, storedAccount, false);
+    let step: NonNullable<typeof preparation>["step"] = "read-draft-owner";
+    preparation = { accountId, step };
+    try {
+      const { accountId: storedAccount, draftsLoaded } =
+        await readComposerCloudDraftOwnership(accountId);
+      if (!isCurrent() || !draftsLoaded) return;
+      if (storedAccount !== null && storedAccount !== accountId) {
+        step = "preserve-previous-account";
+        preparation = { accountId, step };
+        await cleanUpCloudAccount(source, storedAccount, false);
+      }
+      if (!isCurrent()) return;
+      step = "restore-drafts";
+      preparation = { accountId, step };
+      await restoreCloudComposerDrafts(accountId);
+    } catch (error) {
+      if (isCurrent() && isComposerDraftPersistenceError(error)) {
+        preparation = { accountId, step, storageOperation: error.operation };
+      }
+      throw error;
     }
-    if (!isCurrent()) return;
-    preparation = { accountId, step: "restore-drafts" };
-    await restoreCloudComposerDrafts(accountId);
   },
   activate: ({ source, accountId, isAccountTransition }) => {
     activateCloudRelayAccount(accountId, clerkTokenReader(source));
