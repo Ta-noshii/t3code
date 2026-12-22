@@ -38,11 +38,15 @@ export function activateCloudRelayAccount(
   accountId: string,
   tokenProvider: () => Promise<string | null>,
 ): void {
-  setAgentAwarenessRelayTokenProvider(tokenProvider, accountId);
   setManagedRelaySession(appAtomRegistry, {
     accountId,
     readClerkToken: tokenProvider,
   });
+  try {
+    setAgentAwarenessRelayTokenProvider(tokenProvider, accountId);
+  } catch (error) {
+    console.warn("[cloud-account] Could not set up agent notifications", error);
+  }
 }
 
 function clerkTokenReader(clerk: ClerkInstance): () => Promise<string | null> {
