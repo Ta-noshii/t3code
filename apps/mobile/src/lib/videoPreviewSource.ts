@@ -6,7 +6,7 @@ import {
 } from "@t3tools/contracts";
 import { videoMimeType } from "@t3tools/shared/video";
 
-import { assetImageCacheKey } from "./assetImageSource";
+import { assetImageCacheKey } from "@t3tools/client-runtime/state/asset-image-cache-key";
 import type { DraftComposerFileAttachment } from "./composerImages";
 import type { MediaVideoPlayback } from "./mediaVideoPlayback";
 import type { MediaActionsSource } from "./mediaActionsSource";

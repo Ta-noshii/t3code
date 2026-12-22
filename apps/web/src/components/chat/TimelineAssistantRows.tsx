@@ -321,6 +321,7 @@ function AssistantMessageMeta({
         <ReadAloudButton
           id={`${ctx.routeThreadKey}:${message.id}`}
           text={normalizeInlineReplyLinks(parseSuggestedReplies(message.text).text)}
+          windowsDrivePaths={ctx.windowsDrivePaths}
         />
       )}
       {!message.streaming && (
