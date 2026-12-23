@@ -1,5 +1,4 @@
 import { NowBarSettings } from "../nowbar/NowBarSettings";
-import { useAtomValue } from "@effect/atom-react";
 import { userStatus } from "../../state/userStatus";
 import { overflowNavigationTabs } from "../layout/workspace/navigation-tab-order";
 import {
@@ -18,6 +17,7 @@ import {
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useAuth, useUser } from "@clerk/expo";
+import { useAtomValue } from "@effect/atom-react";
 import { useNavigationState } from "@react-navigation/native";
 import { Fragment, use, type ComponentProps } from "react";
 import { Platform, View } from "react-native";
@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
+import { mcpFailuresByEnvironmentAtom } from "../../state/presentation";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { useServerConfigs } from "../../state/entities";
 import { SettingsRow } from "./components/SettingsRow";
@@ -240,6 +241,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
   );
   const currentUserStatus = useAtomValue(userStatus.status);
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
+  const mcpFailures = useAtomValue(mcpFailuresByEnvironmentAtom);
   const noServerTargets = selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const scopedProjectMembers =
@@ -295,8 +297,12 @@ function useSettingsIndexSections(): SettingsListSection[] {
         ...(servesAgentDesktops
           ? [page("SettingsAgentDesktops", "desktopcomputer", gt`Agent desktops`)]
           : []),
-        // As on web, only once an environment has MCP servers or the Labs gateway on.
-        ...(selectedTargets.some((target) => hasToolsSettings(target.serverConfig.settings))
+        // As on web, only once an environment has MCP servers, one that failed, or the gateway on.
+        ...(selectedTargets.some(
+          (target) =>
+            hasToolsSettings(target.serverConfig.settings) ||
+            mcpFailures.some((entry) => entry.environmentId === target.environmentId),
+        )
           ? [serverPage("SettingsTools", "wrench.and.screwdriver", gt`Tools`)]
           : []),
       ],

@@ -352,7 +352,7 @@ function makeNativeForkFallbackHarness() {
         Layer.mock(ProjectStore.ProjectStoreV2)({ get: () => Effect.succeedNone }),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
           getForkSourceRunIds: () => Effect.succeed([sourceRun.id]),
-          getHandoffItems: (_threadId, runIds) =>
+          getBoundedHandoffItems: (_threadId, runIds) =>
             Effect.succeed(sourceItems.filter((item) => !runIds || runIds.includes(item.runId))),
           getInheritedBackgroundTurnItems: () => Effect.succeed([]),
           getTurnStartContext: turnStartContext,
