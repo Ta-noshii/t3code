@@ -4,6 +4,7 @@ import {
   AuthSessionId,
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -24,6 +25,7 @@ import * as AgentDesktopHost from "./AgentDesktopHost.ts";
 import * as AgentDesktopHttp from "./AgentDesktopHttp.ts";
 import * as AgentDesktops from "./AgentDesktops.ts";
 import { encodeAvccChunk, makeFlvVideoParser } from "./flvVideo.ts";
+import * as RustudioSlots from "./RustudioSlots.ts";
 
 const entry = (name: string, thread: string | null = null): AgentDesktopHost.AgentDesktopEntry => ({
   name,
@@ -82,6 +84,48 @@ describe("parseAgentDesktopList", () => {
           threadProject: "",
           apps: [{ className: "studio", title: "Studio" }],
         },
+      ]);
+    }),
+  );
+});
+
+describe("parseRustudioList", () => {
+  it.effect("lists running slots under their own names and drops malformed ones", () =>
+    Effect.gen(function* () {
+      const generation = "0123456789abcdef";
+      const slots = yield* RustudioSlots.parseRustudioList(
+        JSON.stringify([
+          {
+            name: "shiny4-1",
+            generation,
+            created: 1700000000,
+            thread: "root-thread",
+            threadTitle: "Shiny",
+            players: 2,
+            parentThread: "ignored",
+          },
+          { name: "bare", generation },
+          { name: "--slot", generation },
+          { name: "old", generation: "not-hex" },
+        ]),
+      );
+      expect(slots).toEqual([
+        {
+          name: "rustudio.shiny4-1",
+          socket: "",
+          instance: "",
+          rustudio: { name: "shiny4-1", generation },
+          createdAt: 1700000000_000,
+          thread: "root-thread",
+          threadTitle: "Shiny",
+          threadProject: "",
+          apps: [{ className: "rustudio", title: "Rustudio (2 players)" }],
+        },
+        expect.objectContaining({
+          name: "rustudio.bare",
+          thread: null,
+          apps: [{ className: "rustudio", title: "Rustudio" }],
+        }),
       ]);
     }),
   );
@@ -219,6 +263,74 @@ describe("AgentDesktopHost", () => {
       expect(counts.codec).toBe("libx264");
       yield* Fiber.interrupt(viewer);
     }).pipe(Effect.ensuring(Deferred.succeed(cleanup, undefined)), Effect.provide(layer));
+  });
+});
+
+describe("AgentDesktopHost.list", () => {
+  const desktops = JSON.stringify([{ name: "one", instance: "abc", socket: "wayland-2" }]);
+  const slots = JSON.stringify([{ name: "slot", generation: "0123456789abcdef" }]);
+  const answer = (stdout: string, code = 0) =>
+    Effect.succeed({ ...PROBE_OK, stdout, code: ChildProcessSpawner.ExitCode(code) });
+  type Run = ReturnType<ProcessRunner.ProcessRunner["Service"]["run"]>;
+  const missing = (command: string): Run =>
+    Effect.fail(
+      new ProcessRunner.ProcessSpawnError({ command, argumentCount: 2, cause: "ENOENT" }),
+    );
+  const late = (command: string): Run =>
+    Effect.fail(
+      new ProcessRunner.ProcessTimeoutError({ command, argumentCount: 2, timeoutMs: 3_000 }),
+    );
+  const names = (run: (command: string) => Run) =>
+    Effect.gen(function* () {
+      const host = yield* AgentDesktopHost.AgentDesktopHost;
+      return (yield* host.list)?.map((entry) => entry.name) ?? null;
+    }).pipe(
+      Effect.provide(hostWithProbe((input) => run(input.command)).layer),
+      Effect.provideService(HostProcess.Platform, "linux"),
+    );
+
+  it.effect("lists Rustudio playtests after the desktops", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* names((command) => answer(command === "pbf-rustudio" ? slots : desktops)),
+      ).toEqual(["one", "rustudio.slot"]);
+    }),
+  );
+
+  it.effect("needs only one of the two tools", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* names((command) => (command === "pbf-rustudio" ? answer(slots) : missing(command))),
+      ).toEqual(["rustudio.slot"]);
+      expect(yield* names(missing)).toBeNull();
+    }),
+  );
+
+  it.effect("keeps the desktops when Rustudio cannot list", () =>
+    Effect.gen(function* () {
+      for (const broken of [answer("", 2), answer("not json"), missing("pbf-rustudio")]) {
+        expect(
+          yield* names((command) => (command === "pbf-rustudio" ? broken : answer(desktops))),
+        ).toEqual(["one"]);
+      }
+    }),
+  );
+
+  it.effect("keeps the last playtests while a busy machine answers late", () => {
+    let calls = 0;
+    const { layer } = hostWithProbe(({ command }) =>
+      Effect.suspend(() => {
+        if (command !== "pbf-rustudio") return answer(desktops);
+        calls += 1;
+        return calls === 1 ? answer(slots) : late(command);
+      }),
+    );
+    return Effect.gen(function* () {
+      const host = yield* AgentDesktopHost.AgentDesktopHost;
+      yield* host.list;
+      expect((yield* host.list)?.map((entry) => entry.name)).toEqual(["one", "rustudio.slot"]);
+      expect(calls).toBe(2);
+    }).pipe(Effect.provide(layer), Effect.provideService(HostProcess.Platform, "linux"));
   });
 });
 

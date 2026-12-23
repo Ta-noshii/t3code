@@ -1,7 +1,7 @@
 /**
  * The process boundary for agent desktops: the `agent-desktop` tool lists them, `grim` captures
- * them, and ffmpeg encodes video. Everything here spawns processes; sharing and lifetimes live in
- * `AgentDesktops`.
+ * them, and ffmpeg encodes video. Rustudio playtests join the list through `RustudioSlots`.
+ * Everything here spawns processes; sharing and lifetimes live in `AgentDesktops`.
  */
 import {
   AGENT_DESKTOP_VIDEO_STEPS,
@@ -21,11 +21,14 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProcessRunner from "../processRunner.ts";
+import * as RustudioSlots from "./RustudioSlots.ts";
 
 export interface AgentDesktopEntry {
   readonly name: string;
   readonly socket: string;
   readonly instance: string;
+  /** Set for a Rustudio playtest, which has no Wayland socket of its own. */
+  readonly rustudio?: RustudioSlots.RustudioSlot;
   readonly createdAt: number;
   readonly thread: string | null;
   readonly threadTitle: string;
@@ -79,7 +82,7 @@ export class AgentDesktopHostError extends Schema.TaggedError<AgentDesktopHostEr
 export class AgentDesktopHost extends Context.Service<
   AgentDesktopHost,
   {
-    /** Null when this host has no `agent-desktop` tool. */
+    /** Null when this host has neither the `agent-desktop` nor the `pbf-rustudio` tool. */
     readonly list: Effect.Effect<ReadonlyArray<AgentDesktopEntry> | null, AgentDesktopHostError>;
     readonly still: (
       desktop: AgentDesktopEntry,
@@ -221,8 +224,7 @@ const make = Effect.gen(function* () {
     DISPLAY: undefined,
   });
 
-  const list = Effect.gen(function* () {
-    if (platform !== "linux") return null;
+  const listDesktops = Effect.gen(function* () {
     const result = yield* runner
       .run({ command: "agent-desktop", args: ["list", "--json"], timeout: "10 seconds" })
       .pipe(
@@ -240,19 +242,64 @@ const make = Effect.gen(function* () {
     return yield* parseAgentDesktopList(result.value.stdout).pipe(
       Effect.mapError((cause) => new AgentDesktopHostError({ operation: "list", cause })),
     );
+  });
+
+  let lastRustudio: ReadonlyArray<AgentDesktopEntry> = [];
+  // Never fails: a broken or outdated `pbf-rustudio` must not hide the agent desktops.
+  const listRustudio = runner
+    .run({ command: "pbf-rustudio", args: ["list", "--json"], timeout: "3 seconds" })
+    .pipe(
+      Effect.flatMap((result) =>
+        result.code === 0
+          ? RustudioSlots.parseRustudioList(result.stdout)
+          : Effect.succeed<ReadonlyArray<AgentDesktopEntry>>([]),
+      ),
+      Effect.tap((slots) =>
+        Effect.sync(() => {
+          lastRustudio = slots;
+        }),
+      ),
+      Effect.catchTags({
+        ProcessSpawnError: () => Effect.succeed(null),
+        // A loaded machine answers late; an empty list would tell viewers their playtest closed.
+        ProcessTimeoutError: () => Effect.sync(() => lastRustudio),
+      }),
+      Effect.catchCause((cause) =>
+        Effect.logDebug("rustudio list failed", { cause }).pipe(
+          Effect.as<ReadonlyArray<AgentDesktopEntry>>([]),
+        ),
+      ),
+    );
+
+  const list = Effect.gen(function* () {
+    if (platform !== "linux") return null;
+    const [desktops, rustudio] = yield* Effect.all([listDesktops, listRustudio], {
+      concurrency: 2,
+    });
+    if (desktops === null && rustudio === null) return null;
+    return [...(desktops ?? []), ...(rustudio ?? [])];
   }).pipe(Effect.withSpan("AgentDesktopHost.list"));
 
   const still = Effect.fn("AgentDesktopHost.still")(
     function* (desktop: AgentDesktopEntry) {
+      const options = {
+        extendEnv: true,
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "ignore",
+        forceKillAfter: "1 second",
+      } as const;
       const child = yield* spawner.spawn(
-        ChildProcess.make("grim", ["-t", "jpeg", "-q", "60", "-s", "0.3", "-"], {
-          env: desktopEnv(desktop),
-          extendEnv: true,
-          stdin: "ignore",
-          stdout: "pipe",
-          stderr: "ignore",
-          forceKillAfter: "1 second",
-        }),
+        desktop.rustudio === undefined
+          ? ChildProcess.make("grim", ["-t", "jpeg", "-q", "60", "-s", "0.3", "-"], {
+              ...options,
+              env: desktopEnv(desktop),
+            })
+          : ChildProcess.make(
+              "bash",
+              RustudioSlots.rustudioStillArguments(desktop.rustudio),
+              options,
+            ),
       );
       const chunks: Array<Uint8Array> = [];
       let size = 0;
@@ -309,26 +356,41 @@ const make = Effect.gen(function* () {
     Stream.unwrap(
       Effect.gen(function* () {
         const encoder = yield* nvencProbe;
+        const options = {
+          extendEnv: true,
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+          forceKillAfter: "1 second",
+        } as const;
+        const rustudioProfile = {
+          ...profile,
+          fps: Math.min(profile.fps, RustudioSlots.RUSTUDIO_MAX_FPS),
+        };
         const child = yield* spawner.spawn(
-          ChildProcess.make(
-            "bash",
-            [
-              "-c",
-              VIDEO_SCRIPT,
-              "agent-desktop-video",
-              String(profile.fps),
-              videoFilter(profile),
-              ...encoderArguments(encoder, profile),
-            ],
-            {
-              env: desktopEnv(desktop),
-              extendEnv: true,
-              stdin: "ignore",
-              stdout: "pipe",
-              stderr: "pipe",
-              forceKillAfter: "1 second",
-            },
-          ),
+          desktop.rustudio === undefined
+            ? ChildProcess.make(
+                "bash",
+                [
+                  "-c",
+                  VIDEO_SCRIPT,
+                  "agent-desktop-video",
+                  String(profile.fps),
+                  videoFilter(profile),
+                  ...encoderArguments(encoder, profile),
+                ],
+                { ...options, env: desktopEnv(desktop) },
+              )
+            : ChildProcess.make(
+                "bash",
+                RustudioSlots.rustudioVideoArguments(
+                  desktop.rustudio,
+                  rustudioProfile.fps,
+                  videoFilter(profile),
+                  encoderArguments(encoder, rustudioProfile),
+                ),
+                options,
+              ),
         );
         const stderr = yield* child.stderr.pipe(
           Stream.decodeText(),
