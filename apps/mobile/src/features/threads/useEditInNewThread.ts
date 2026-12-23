@@ -16,7 +16,7 @@ import {
   updateComposerDraftSettings,
   waitForComposerDraftsLoaded,
 } from "../../state/use-composer-drafts";
-import { useSelectedThreadVisibleTurnItems } from "../../state/use-thread-detail";
+import { useTimelineVisibleTurnItems } from "../../state/use-thread-detail";
 import { threadEnvironment } from "../../state/threads";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -43,7 +43,9 @@ export function useEditInNewThread(input: {
   readonly hasEarlierHistory: boolean;
 }): (messageId: MessageId) => Promise<void> {
   const { thread, busy, hasEarlierHistory } = input;
-  const visibleTurnItems = useSelectedThreadVisibleTurnItems();
+  const visibleTurnItems = useTimelineVisibleTurnItems(
+    thread === null ? null : scopeThreadRef(thread.environmentId, thread.id),
+  );
   const forkFromRun = useAtomCommand(threadEnvironment.forkFromRun, "edit in new thread");
   const navigation = useNavigation();
 

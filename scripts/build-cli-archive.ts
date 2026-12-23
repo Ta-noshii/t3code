@@ -25,6 +25,7 @@ import {
   assertStagedPathWithinStageDir,
   createStagePatchedDependencies,
   createStageWorkspaceConfig,
+  pruneCursorSdkBuilds,
   pruneOnnxBindings,
   resolveFffNativeDependencies,
   STAGE_INSTALL_ARGS,
@@ -216,6 +217,7 @@ export const stageRuntimeExternals = Effect.fn("stageRuntimeExternals")(function
   );
 
   yield* pruneOnnxBindings(input.stageDir, input.platform, input.arch);
+  yield* pruneCursorSdkBuilds(input.stageDir);
   const platformKey = cliArchivePlatformKey(input.platform, input.arch);
   const prebuildsDir = path.join(input.stageDir, "node_modules/node-pty/prebuilds");
   const foreignPrebuilds = (yield* fs

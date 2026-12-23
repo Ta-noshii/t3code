@@ -1253,7 +1253,7 @@ function RightPanelTab(
                 className={cn("truncate", isPreviewFileSurface(surface) && "italic")}
                 dir={
                   sideChatTitle === null && surface.kind !== "device"
-                    ? undefined
+                    ? "auto"
                     : textDirection(title)
                 }
               >
