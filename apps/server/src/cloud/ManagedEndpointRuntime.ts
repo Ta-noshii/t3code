@@ -122,6 +122,9 @@ const isRotatingFileSinkError = Schema.is(RotatingFileSinkError);
 const RELAY_RESTART_STABLE_UPTIME_MS = 30_000;
 const RELAY_RESTART_BACKOFF_BASE_MS = 1_000;
 const RELAY_RESTART_BACKOFF_MAX_MS = 60_000;
+// A connector that ran this long without registering was dialing an unreachable edge, not crashing.
+// cloudflared paces those attempts itself, so a long wait here only delays the return from an outage.
+const RELAY_RESTART_OFFLINE_DELAY_MAX_MS = 5_000;
 // Newly created tunnels can fail authorization briefly while Cloudflare propagates their token.
 const TUNNEL_AUTHORIZATION_FAILURES_BEFORE_RECOVERY = 4;
 // Unknown rejection wording can leave a dead tunnel unconnected; periodically request recovery.
@@ -557,11 +560,13 @@ export const make = Effect.gen(function* () {
         if (stable) {
           return [0, RELAY_RESTART_BACKOFF_BASE_MS];
         }
+        const maxDelay =
+          uptimeMillis >= RELAY_RESTART_STABLE_UPTIME_MS
+            ? RELAY_RESTART_OFFLINE_DELAY_MAX_MS
+            : RELAY_RESTART_BACKOFF_MAX_MS;
         return [
-          current,
-          current === 0
-            ? RELAY_RESTART_BACKOFF_BASE_MS
-            : Math.min(current * 2, RELAY_RESTART_BACKOFF_MAX_MS),
+          Math.min(current, maxDelay),
+          current === 0 ? RELAY_RESTART_BACKOFF_BASE_MS : Math.min(current * 2, maxDelay),
         ];
       });
       if (restartDelayMillis > 0) {

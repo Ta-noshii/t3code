@@ -1077,6 +1077,22 @@ describe("CloudManagedEndpointRuntime", () => {
     }),
   );
 
+  it.effect("retries within seconds when the edge stays unreachable", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeTransportSpawner();
+      const runtime = yield* buildCloudManagedEndpointRuntime(fixture.spawner);
+      yield* runtime.applyConfig(tunnelConfig);
+      for (let attempt = 0; attempt < 9; attempt++) {
+        expect(yield* Queue.take(fixture.started)).toBe(attempt);
+        // Offline, cloudflared dials for about 30 seconds and then exits.
+        yield* TestClock.adjust(Duration.seconds(31));
+        yield* Deferred.succeed(fixture.exits[attempt]!, ChildProcessSpawner.ExitCode(1));
+        yield* TestClock.adjust(Duration.seconds(5));
+      }
+      expect(yield* Queue.take(fixture.started)).toBe(9);
+    }),
+  );
+
   it.effect("does not restart a connector that exits after the server receives SIGINT", () =>
     Effect.gen(function* () {
       const spawned: Array<number> = [];
