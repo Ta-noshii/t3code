@@ -111,5 +111,5 @@ function NativeFilePreview(props: FilePreviewViewerProps) {
 
 /** Shows images, PDFs and documents full screen in the native viewer (Android: FilePreviewModal.android.tsx). */
 export function FilePreviewModal(props: FilePreviewModalProps) {
-  return <FilePreviewSession {...props} progressiveGallery Viewer={NativeFilePreview} />;
+  return <FilePreviewSession {...props} showsKnownImages={false} Viewer={NativeFilePreview} />;
 }

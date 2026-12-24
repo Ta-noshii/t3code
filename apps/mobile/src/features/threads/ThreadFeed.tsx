@@ -199,11 +199,12 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
-import { Image as ExpoImage } from "expo-image";
+import { Image as ExpoImage, type ImageSource } from "expo-image";
 import { useResolveClassNames } from "uniwind";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import { useFilePreviewGallery, FilePreviewGallery } from "../../components/ui/FilePreviewGallery";
 import { assetImageSource } from "../../lib/assetImageSource";
+import { useTrackedImageLoad } from "../../lib/imageLoads";
 import {
   filePreviewSourceIdentifier,
   remoteAttachmentImageSource,
@@ -818,12 +819,15 @@ function MessageAttachmentImage(props: {
   const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource);
   const retriedImage = useRef(false);
   const { handoff } = props;
-  const source =
+  const source: ImageSource | null =
     uri !== null
       ? assetImageSource(props.environmentId, resource, uri)
       : handoff !== undefined
         ? { uri: handoff.uri }
         : null;
+  const loadKey = source?.cacheKey ?? source?.uri;
+  const [settledKey, setSettledKey] = useState<string>();
+  useTrackedImageLoad(loadKey, settledKey !== loadKey);
 
   if (source === null) {
     return (
@@ -855,10 +859,12 @@ function MessageAttachmentImage(props: {
         onPress={() => props.onPressPreview(withGallery({ ...previewSource, sourceIdentifier }))}
         onLoad={(size) => {
           retriedImage.current = false;
+          setSettledKey(loadKey);
           if (handoff)
             props.onImageLoad?.({ uri: handoff.uri, aspectRatio: size.width / size.height });
         }}
         onError={() => {
+          setSettledKey(loadKey);
           if (retriedImage.current) return;
           retriedImage.current = true;
           void refreshAssetUrl();

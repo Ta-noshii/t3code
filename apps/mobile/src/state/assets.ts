@@ -1,5 +1,6 @@
 import { useAtomMount, useAtomSubscribe, useAtomValue } from "@effect/atom-react";
 import { MarkedText, messageFromError, translatableMessage } from "@t3tools/client-runtime/errors";
+import { assetImageCacheKey } from "@t3tools/client-runtime/state/asset-image-cache-key";
 import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
 import {
   assetUrlStateFromResult,
@@ -10,6 +11,7 @@ import {
   makeRevisionedAssetUrlFamily,
   type OpenAssetUrl,
   retainLoadedAssetUrl,
+  resolveAssetUrl,
   retainShownAssetUrl,
   type ShownAssetUrl,
 } from "@t3tools/client-runtime/state/assets";
@@ -184,6 +186,43 @@ export async function refreshAssetUrl(
   if (connection._tag === "None") return null;
   const state = assetUrlStateFromResult(result, connection.value.httpBaseUrl);
   return state._tag === "Success" ? state.url : null;
+}
+
+const KNOWN_URL_MIN_LIFE_MS = 60_000;
+
+export interface KnownAssetImage {
+  readonly uri?: string;
+  /** Whether `uri` will still be served; one about to expire is only good for finding a copy. */
+  readonly isCurrent?: boolean;
+  readonly cacheKey?: string;
+}
+
+/**
+ * What already identifies an image, without asking the server: enough to find a cached copy, also
+ * while the environment is unreachable.
+ */
+export function knownAssetImage(
+  environmentId: EnvironmentId,
+  resource: AssetResource,
+): KnownAssetImage {
+  const connection = appAtomRegistry.get(
+    environmentSession.preparedConnectionValueAtom(environmentId),
+  );
+  const answered = AsyncResult.value(
+    appAtomRegistry.get(assetEnvironment.createUrl({ environmentId, input: { resource } })),
+  );
+  const asset = answered._tag === "Some" ? answered.value : null;
+  const uri =
+    asset !== null && connection._tag === "Some"
+      ? resolveAssetUrl(connection.value.httpBaseUrl, asset.relativeUrl)
+      : null;
+  const cacheKey = assetImageCacheKey(environmentId, resource, asset?.fileRevision);
+  return {
+    ...(uri === null || asset === null
+      ? {}
+      : { uri, isCurrent: asset.expiresAt - Date.now() > KNOWN_URL_MIN_LIFE_MS }),
+    ...(cacheKey === undefined ? {} : { cacheKey }),
+  };
 }
 
 export interface AuthorizedAssetUrl {

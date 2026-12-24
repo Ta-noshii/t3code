@@ -1,6 +1,7 @@
 import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 
 import type { FileBackedComposerAttachment } from "../../lib/composerImages";
+import type { KnownAssetImage } from "../../state/assets";
 import type { AttachPreviewFile, MediaActionsSource } from "../../lib/mediaActionsSource";
 
 interface FilePreviewMetadata {
@@ -32,6 +33,8 @@ export interface ResolvedFilePreviewDocument extends FilePreviewMetadata {
 export interface FilePreviewImage extends FilePreviewMetadata {
   readonly uri?: string;
   readonly failed?: boolean;
+  /** Where a copy the app already loaded is cached, for viewers that show it first. */
+  readonly known?: KnownAssetImage;
 }
 
 /** Opens before every URL resolves; images keep their slot as URLs arrive. */

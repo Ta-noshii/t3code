@@ -8,6 +8,7 @@ import ImageViewing from "react-native-image-viewing";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { openAttachmentInViewer } from "../../lib/attachmentDownload";
+import { waitForImageLoad } from "../../lib/imageLoads";
 import { nativeSvgPreviewUri } from "../../lib/svgDataUrl";
 import { useRefreshAssetUrl } from "../../state/assets";
 import { useMediaActions } from "../../state/mediaActions";
@@ -195,21 +196,30 @@ function ImagePreviewPageHeader(header: { readonly imageIndex: number }) {
   );
 }
 
-// Images still resolving show the viewer's loading page, and remount by key once their URL arrives.
-function imageViewingProps(source: FilePreviewImages) {
+// Our patch takes `cacheKey`, `waitForLoad` and `unavailable`, shown once no other URL will come, and keeps a page's zoom while its URL is replaced.
+function imageViewingProps(source: FilePreviewImages, unavailable: string) {
   return {
-    images: source.images.map(({ uri }) => (uri ? { uri: nativeSvgPreviewUri(uri) } : {})),
-    keyExtractor: (_: unknown, index: number) => source.images[index]?.uri ?? `pending:${index}`,
+    images: source.images.map(({ uri: resolvedUri, known, failed }) => {
+      const uri = resolvedUri ?? known?.uri;
+      return {
+        ...(uri === undefined ? {} : { uri: nativeSvgPreviewUri(uri) }),
+        ...(known?.cacheKey === undefined ? {} : { cacheKey: known.cacheKey }),
+        ...(resolvedUri || failed ? { unavailable } : {}),
+        waitForLoad: waitForImageLoad,
+      };
+    }),
+    keyExtractor: (_: unknown, index: number) => String(index),
     // Stays fixed: react-native-image-viewing remounts the Modal and replays its fade when it changes.
     imageIndex: source.selectedIndex,
   };
 }
 
 function ImagePreview(props: ImagePreviewProps) {
+  const gt = useGT();
   return (
     <ImagePreviewContext value={props}>
       <ImageViewing
-        {...imageViewingProps(props.source)}
+        {...imageViewingProps(props.source, gt`Image unavailable`)}
         visible
         presentationStyle="fullScreen"
         onRequestClose={props.onRequestClose}
@@ -223,22 +233,21 @@ function ImagePreview(props: ImagePreviewProps) {
 
 function AndroidFilePreview(props: FilePreviewViewerProps) {
   const { source } = props;
+  const gt = useGT();
   if (source.kind === "pdf") return <PdfDocumentPreview {...props} source={source} />;
   if (source.kind !== "image") return <DocumentPreview {...props} source={source} />;
   const selected = source.images[source.selectedIndex]!;
-  const images = source.images.filter((image) => !image.failed);
-  const gallery = { ...source, images, selectedIndex: images.indexOf(selected) };
   if (selected.actionsSource)
     return (
       <ImagePreview
-        source={gallery}
+        source={source}
         onRequestClose={props.onRequestClose}
         onAttachFile={props.onAttachFile}
       />
     );
   return (
     <ImageViewing
-      {...imageViewingProps(gallery)}
+      {...imageViewingProps(source, gt`Image unavailable`)}
       visible
       onRequestClose={props.onRequestClose}
       swipeToCloseEnabled={false}
@@ -249,5 +258,5 @@ function AndroidFilePreview(props: FilePreviewViewerProps) {
 
 /** Shows images, PDFs and documents full screen. */
 export function FilePreviewModal(props: FilePreviewModalProps) {
-  return <FilePreviewSession {...props} progressiveGallery={false} Viewer={AndroidFilePreview} />;
+  return <FilePreviewSession {...props} showsKnownImages Viewer={AndroidFilePreview} />;
 }

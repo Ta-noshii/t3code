@@ -16,7 +16,7 @@ import {
 } from "../../lib/attachmentDownload";
 import { usePreviewPresentation } from "../../lib/previewPresentation";
 import { translatableError } from "@t3tools/client-runtime/errors";
-import { refreshAssetUrl } from "../../state/assets";
+import { knownAssetImage, type KnownAssetImage, refreshAssetUrl } from "../../state/assets";
 import {
   filePreviewGallery,
   filePreviewKey,
@@ -33,8 +33,8 @@ import type {
 } from "./FilePreviewModal.types";
 
 interface FilePreviewSessionOptions {
-  /** Opens before every image resolves; the viewer takes later URLs as they arrive. */
-  readonly progressiveGallery: boolean;
+  /** The viewer shows `known` copies, so an image that has one stays open when its URL fails. */
+  readonly showsKnownImages: boolean;
   readonly Viewer: ComponentType<FilePreviewViewerProps>;
 }
 
@@ -100,6 +100,13 @@ async function resolvePreviewUri(
   return { uri: url + (item.srcFragment ?? "") };
 }
 
+// An SVG fragment picks a view of the file, which its cache key does not tell apart.
+function knownImage(item: FilePreviewItem): KnownAssetImage | undefined {
+  return item.kind === "image" && "resource" in item && item.srcFragment === undefined
+    ? knownAssetImage(item.environmentId, item.resource)
+    : undefined;
+}
+
 // Shares from the unresolved item so remote URLs refresh and draft files take their own lease.
 function pdfActionsSource(item: FilePreviewItem): MediaActionsSource {
   const metadata = {
@@ -124,14 +131,23 @@ function ResolvedFilePreview(
   const m = useMessages();
   const readMessages = useEffectEvent(() => m);
   const gt = useGT();
-  const { progressiveGallery, Viewer } = props;
+  const { showsKnownImages, Viewer } = props;
   // Freeze the group at opening; streaming messages and URL refreshes must not reopen the viewer.
   const [items] = useState(() => filePreviewGallery(props.source, []));
   const selectedKey = filePreviewKey(props.source);
   const selectedIndex = items.findIndex((item) => filePreviewKey(item) === selectedKey);
+  const [known, setKnown] = useState(() =>
+    items.map((item) => (showsKnownImages ? knownImage(item) : undefined)),
+  );
   // Undefined while resolving, null once it cannot be.
   const [uris, setUris] = useState<readonly (string | null | undefined)[]>(() =>
-    items.map((item) => ("uri" in item ? item.uri : undefined)),
+    items.map((item, index) =>
+      "uri" in item ? item.uri : known[index]?.isCurrent ? known[index].uri : undefined,
+    ),
+  );
+  const hasCurrentUrl = useEffectEvent((index: number) => known[index]?.isCurrent === true);
+  const hasKnownCopy = useEffectEvent(
+    (index: number) => known[index]?.uri !== undefined || known[index]?.cacheKey !== undefined,
   );
   const onResolutionError = useEffectEvent((error: PreviewResolutionError) => {
     if (props.onOpenError) props.onOpenError(error.cause);
@@ -143,10 +159,17 @@ function ResolvedFilePreview(
   useEffect(() => {
     const controller = new AbortController();
     const leases: (() => void)[] = [];
-    const settle = (index: number, uri: string | null) =>
+    const settle = (index: number, uri: string | null) => {
       setUris((current) => current.map((value, at) => (at === index ? uri : value)));
+      // The answer carries the file's current revision, and with it the copy's cache key.
+      if (showsKnownImages && uri !== null) {
+        const image = knownImage(items[index]!);
+        setKnown((current) => current.map((value, at) => (at === index ? image : value)));
+      }
+    };
     items.forEach((item, index) => {
-      if ("uri" in item) return;
+      // Renewing a URL the chat still uses would restart the downloads it has running.
+      if ("uri" in item || hasCurrentUrl(index)) return;
       void resolvePreviewUri(item, controller.signal).then(
         (resolved) => {
           if (controller.signal.aborted) return resolved?.dispose?.();
@@ -155,7 +178,8 @@ function ResolvedFilePreview(
         },
         (error: unknown) => {
           if (controller.signal.aborted) return;
-          if (index !== selectedIndex) return settle(index, null);
+          const gone = isPreviewResolutionError(error) && isAssetNotFoundError(error.cause);
+          if (index !== selectedIndex || (hasKnownCopy(index) && !gone)) return settle(index, null);
           controller.abort();
           onResolutionError(
             isPreviewResolutionError(error)
@@ -172,17 +196,16 @@ function ResolvedFilePreview(
       controller.abort();
       for (const dispose of leases) dispose();
     };
-  }, [items, selectedIndex]);
+  }, [items, selectedIndex, showsKnownImages]);
   const selected = { ...items[selectedIndex]!, name: filePreviewName(items[selectedIndex]!) };
   if (selected.kind === "image") {
-    // A viewer that resets image gestures when its sources change waits for every image.
-    if (!progressiveGallery && uris.some((uri) => uri === undefined)) return null;
     const images = items.map((item, index) => {
       const uri = uris[index];
       return {
         ...item,
         name: filePreviewName(item),
         sourceIdentifier: filePreviewSourceIdentifier(item),
+        ...(known[index] ? { known: known[index] } : {}),
         ...(uri ? { uri } : uri === null ? { failed: true } : {}),
       };
     });
@@ -289,7 +312,7 @@ export function FilePreviewSession(props: FilePreviewModalProps & FilePreviewSes
       key={`${opening.count}:${filePreviewKey(source)}`}
       source={source}
       onRequestClose={props.onRequestClose}
-      progressiveGallery={props.progressiveGallery}
+      showsKnownImages={props.showsKnownImages}
       Viewer={props.Viewer}
       onAttachFile={props.onAttachFile}
       onPresent={onPresent}

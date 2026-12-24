@@ -2,6 +2,7 @@ import { act, useEffect, useState, type ComponentType, type ReactNode } from "re
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 import {
+  AssetWorkspaceAssetNotFoundError,
   AuthFilesystemReadScope,
   EnvironmentId,
   SOURCE_CONTROL_MEDIA_ASSET,
@@ -15,6 +16,12 @@ import type { useMediaActions } from "../../state/mediaActions";
 const harness = vi.hoisted(() => ({
   refreshAssetUrl:
     vi.fn<(environmentId: string, resource: { url: string }) => Promise<string | null>>(),
+  knownAssetImage: vi.fn<
+    (
+      environmentId: string,
+      resource: { url: string },
+    ) => { uri?: string; cacheKey?: string; isCurrent?: boolean }
+  >(() => ({})),
   alert: vi.fn(),
   share: vi.fn<typeof downloadAndShareAttachment>(),
   download: vi.fn<typeof downloadAttachmentForPreview>(),
@@ -27,6 +34,7 @@ const harness = vi.hoisted(() => ({
 
 vi.mock("../../state/assets", () => ({
   refreshAssetUrl: harness.refreshAssetUrl,
+  knownAssetImage: harness.knownAssetImage,
   useRefreshAssetUrl: (environmentId: string, resource: { url: string }) => () =>
     harness.refreshAssetUrl(environmentId, resource),
 }));
@@ -159,7 +167,7 @@ const image = (url: string): FilePreviewItem => ({
 async function openGallery(
   selected: FilePreviewItem,
   gallery: readonly FilePreviewItem[],
-  progressiveGallery: boolean,
+  native: boolean,
 ) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   harness.previews.length = 0;
@@ -171,11 +179,11 @@ async function openGallery(
   const source = { ...selected, gallery };
   await act(async () =>
     root.render(
-      progressiveGallery ? (
+      native ? (
         <FilePreviewSession
           source={source}
           onRequestClose={onRequestClose}
-          progressiveGallery
+          showsKnownImages={false}
           Viewer={Viewer}
         />
       ) : (
@@ -231,8 +239,8 @@ it("keeps saving the previous Android gallery image after a swipe", async () => 
 });
 
 it.each([true, false])(
-  "keeps the gallery stable while a sibling is still resolving (progressive: %s)",
-  async (progressiveGallery) => {
+  "keeps the gallery stable while a sibling is still resolving (native: %s)",
+  async (native) => {
     const slow = Promise.withResolvers<string>();
     harness.refreshAssetUrl.mockImplementation(async (_environmentId, resource) =>
       resource.url.endsWith("slow.png") ? slow.promise : "https://signed.test/a.png",
@@ -241,21 +249,17 @@ it.each([true, false])(
     await using _preview = await openGallery(
       selected,
       [image("https://github.com/slow.png"), selected],
-      progressiveGallery,
+      native,
     );
 
-    if (progressiveGallery) {
-      expect(harness.previews.at(-1)).toMatchObject({
-        kind: "image",
-        selectedIndex: 1,
-        images: [
-          expect.not.objectContaining({ uri: expect.anything() }),
-          { uri: "https://signed.test/a.png" },
-        ],
-      });
-    } else {
-      expect(harness.previews).toEqual([]);
-    }
+    expect(harness.previews.at(-1)).toMatchObject({
+      kind: "image",
+      selectedIndex: 1,
+      images: [
+        expect.not.objectContaining({ uri: expect.anything() }),
+        { uri: "https://signed.test/a.png" },
+      ],
+    });
     await act(async () => slow.resolve("https://signed.test/slow.png"));
     expect(harness.previews.at(-1)).toMatchObject({
       selectedIndex: 1,
@@ -266,36 +270,32 @@ it.each([true, false])(
 );
 
 it.each([
-  // The progressive viewer already gave the missing image a page; a viewer that waits opens without it.
-  [
-    true,
-    1,
-    [{ failed: true }, { uri: "https://signed.test/a.png" }, { uri: "https://signed.test/c.png" }],
-  ],
-  [false, 0, [{ uri: "https://signed.test/a.png" }, { uri: "https://signed.test/c.png" }]],
-])(
-  "opens the gallery when a sibling cannot be resolved (progressive: %s)",
-  async (progressiveGallery, selectedIndex, images) => {
-    harness.refreshAssetUrl.mockImplementation(async (_environmentId, resource) => {
-      if (resource.url.endsWith("missing.png")) throw new Error("not found");
-      return `https://signed.test/${resource.url.split("/").pop()}`;
-    });
-    const selected = image("https://github.com/a.png");
-    await using preview = await openGallery(
-      selected,
-      [image("https://github.com/missing.png"), selected, image("https://github.com/c.png")],
-      progressiveGallery,
-    );
+  [true, { failed: true }],
+  [false, { unavailable: "Image unavailable" }],
+])("opens the gallery when a sibling cannot be resolved (native: %s)", async (native, missing) => {
+  harness.refreshAssetUrl.mockImplementation(async (_environmentId, resource) => {
+    if (resource.url.endsWith("missing.png")) throw new Error("not found");
+    return `https://signed.test/${resource.url.split("/").pop()}`;
+  });
+  const selected = image("https://github.com/a.png");
+  await using preview = await openGallery(
+    selected,
+    [image("https://github.com/missing.png"), selected, image("https://github.com/c.png")],
+    native,
+  );
 
-    expect(preview.onRequestClose).not.toHaveBeenCalled();
-    expect(harness.alert).not.toHaveBeenCalled();
-    expect(harness.previews.at(-1)).toEqual({
-      kind: "image",
-      selectedIndex,
-      images: images.map((page) => expect.objectContaining(page)),
-    });
-  },
-);
+  expect(preview.onRequestClose).not.toHaveBeenCalled();
+  expect(harness.alert).not.toHaveBeenCalled();
+  expect(harness.previews.at(-1)).toEqual({
+    kind: "image",
+    selectedIndex: 1,
+    images: [
+      expect.objectContaining(missing),
+      expect.objectContaining({ uri: "https://signed.test/a.png" }),
+      expect.objectContaining({ uri: "https://signed.test/c.png" }),
+    ],
+  });
+});
 
 it("closes the preview when the selected image cannot be resolved", async () => {
   harness.refreshAssetUrl.mockImplementation(async (_environmentId, resource) => {
@@ -311,6 +311,71 @@ it("closes the preview when the selected image cannot be resolved", async () => 
 
   expect(preview.onRequestClose).toHaveBeenCalledOnce();
   expect(harness.alert).toHaveBeenCalledOnce();
+});
+
+const cachedCopy = { uri: "https://signed.test/old.png", cacheKey: "a" };
+
+it("opens Android images on their cached copy without waiting for a URL", async () => {
+  const signed = Promise.withResolvers<string>();
+  harness.refreshAssetUrl.mockImplementation(() => signed.promise);
+  harness.knownAssetImage.mockReturnValue(cachedCopy);
+  try {
+    const selected = image("https://github.com/a.png");
+    await using _preview = await openGallery(selected, [selected], false);
+
+    expect(harness.previews.at(-1)).toMatchObject({ images: [cachedCopy] });
+    await act(async () => signed.resolve("https://signed.test/new.png"));
+    expect(harness.previews.at(-1)).toMatchObject({
+      images: [{ uri: "https://signed.test/new.png", cacheKey: "a" }],
+    });
+    expect(harness.mounts).toBe(1);
+  } finally {
+    harness.knownAssetImage.mockReturnValue({});
+  }
+});
+
+it("does not renew an Android image URL that is still valid", async () => {
+  harness.refreshAssetUrl.mockClear();
+  harness.knownAssetImage.mockReturnValue({ ...cachedCopy, isCurrent: true });
+  try {
+    const selected = image("https://github.com/a.png");
+    await using _preview = await openGallery(
+      selected,
+      [selected, image("https://github.com/b.png")],
+      false,
+    );
+
+    expect(harness.previews.at(-1)).toMatchObject({ images: [cachedCopy, cachedCopy] });
+    expect(harness.refreshAssetUrl).not.toHaveBeenCalled();
+  } finally {
+    harness.knownAssetImage.mockReturnValue({});
+  }
+});
+
+it.each([
+  ["stays open when the environment is unreachable", null, false],
+  [
+    "closes when the file is gone",
+    new AssetWorkspaceAssetNotFoundError({
+      resource: { _tag: "media-file", threadId: ThreadId.make("thread"), path: "/a.png" },
+    }),
+    true,
+  ],
+])("an Android image with a cached copy %s", async (_name, failure, closes) => {
+  harness.refreshAssetUrl.mockImplementation(async () => {
+    if (failure) throw failure;
+    return null;
+  });
+  harness.knownAssetImage.mockReturnValue(cachedCopy);
+  try {
+    const selected = image("https://github.com/a.png");
+    await using preview = await openGallery(selected, [selected], false);
+
+    expect(preview.onRequestClose).toHaveBeenCalledTimes(closes ? 1 : 0);
+    expect(harness.alert).toHaveBeenCalledTimes(closes ? 1 : 0);
+  } finally {
+    harness.knownAssetImage.mockReturnValue({});
+  }
 });
 
 it("loads a workspace PDF when retried after reconnecting through a new address", async () => {

@@ -22,6 +22,7 @@ import type { MediaActionsSource } from "../../lib/mediaActionsSource";
 import { useImageAssetUrlState } from "../../state/assets";
 import { WorkspaceMutationIdContext } from "./workspaceMutationIdContext";
 import { ZoomableImagePressable } from "./ZoomableImagePressable";
+import { useTrackedImageLoad } from "../../lib/imageLoads";
 import { filePreviewSourceIdentifier } from "../../lib/filePreviewGallery";
 import {
   decodeDataUriComponent,
@@ -269,6 +270,7 @@ function ThreadMarkdownImageRequest(props: {
   readonly onError: () => void;
 }) {
   const [loaded, setLoaded] = useState(false);
+  useTrackedImageLoad(props.cacheKey ?? props.uri, !loaded);
 
   return (
     <>

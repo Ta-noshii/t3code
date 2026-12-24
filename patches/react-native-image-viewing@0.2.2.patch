@@ -82,17 +82,17 @@ index 0b1aa96dce0f1f9336934be1f44c4e30687454e5..cba7d2d28e1435f37d4287e20c4d02f3
 +declare const _default: React.MemoExoticComponent<({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPress, swipeToCloseEnabled, doubleTapToZoomEnabled, onTap, }: Props) => JSX.Element>;
  export default _default;
 diff --git a/dist/components/ImageItem/ImageItem.android.js b/dist/components/ImageItem/ImageItem.android.js
-index 5fcaa9f9a7d893817fee89b85186ee3936118e69..9e449400e042b4ece61f9a0262700e8c9b50df5e 100644
+index 5fcaa9f9a7d893817fee89b85186ee3936118e69..eddf94c7aa55acaa39ac7495a38dfdf7df4a4e94 100644
 --- a/dist/components/ImageItem/ImageItem.android.js
 +++ b/dist/components/ImageItem/ImageItem.android.js
-@@ -5,20 +5,42 @@
+@@ -5,33 +5,55 @@
   * LICENSE file in the root directory of this source tree.
   *
   */
 -import React, { useCallback, useRef, useState } from "react";
 -import { Animated, ScrollView, Dimensions, StyleSheet, } from "react-native";
-+import React, { useCallback, useEffect, useRef, useState } from "react";
-+import { Animated, ScrollView, Dimensions, View, } from "react-native";
++import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
++import { Animated, ScrollView, Dimensions, StyleSheet, Text, View, } from "react-native";
 +import { Image as ExpoImage } from "expo-image";
  import useImageDimensions from "../../hooks/useImageDimensions";
  import usePanResponder from "../../hooks/usePanResponder";
@@ -105,7 +105,7 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..9e449400e042b4ece61f9a0262700e8c
 -const SCREEN_HEIGHT = SCREEN.height;
 -const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPress, swipeToCloseEnabled = true, doubleTapToZoomEnabled = true, }) => {
 +const AnimatedExpoImage = Animated.createAnimatedComponent(ExpoImage);
-+const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPress, swipeToCloseEnabled = true, doubleTapToZoomEnabled = true, onTap, }) => {
++const FullImage = React.memo(({ imageSrc, fallbackSrc, onDisplayed, showLoading, onZoom, onRequestClose, onLongPress, delayLongPress, swipeToCloseEnabled = true, doubleTapToZoomEnabled = true, onTap, }) => {
 +    const SCREEN = Dimensions.get("window");
 +    const SCREEN_WIDTH = SCREEN.width;
 +    const SCREEN_HEIGHT = SCREEN.height;
@@ -118,7 +118,7 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..9e449400e042b4ece61f9a0262700e8c
 +    useEffect(() => {
 +        if (!fallbackUri) return;
 +        let live = true;
-+        ExpoImage.loadAsync(imageSrc).then((image) => live ? setFallback({ image }) : image.release(), () => live && setFallback({ failed: true }));
++        ExpoImage.loadAsync(fallbackSrc).then((image) => live ? setFallback({ image }) : image.release(), () => live && setFallback({ failed: true }));
 +        return () => { live = false; };
 +    }, [fallbackUri]);
 +    useEffect(() => {
@@ -135,7 +135,10 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..9e449400e042b4ece61f9a0262700e8c
      const [translate, scale] = getImageTransform(imageDimensions, SCREEN);
      const scrollValueY = new Animated.Value(0);
      const [isLoaded, setLoadEnd] = useState(false);
-@@ -28,10 +50,10 @@ const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPre
+-    const onLoaded = useCallback(() => setLoadEnd(true), []);
++    const onLoaded = useCallback(() => { setLoadEnd(true); onDisplayed(); }, [onDisplayed]);
+     const onZoomPerformed = useCallback((isZoomed) => {
+         var _a;
          onZoom(isZoomed);
          if ((_a = imageContainer) === null || _a === void 0 ? void 0 : _a.current) {
              imageContainer.current.setNativeProps({
@@ -156,7 +159,7 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..9e449400e042b4ece61f9a0262700e8c
      });
      const imagesStyles = getImageStyles(imageDimensions, translateValue, scaleValue);
      const imageOpacity = scrollValueY.interpolate({
-@@ -64,21 +87,15 @@ const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPre
+@@ -64,21 +87,76 @@ const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPre
          const offsetY = (_c = (_b = (_a = nativeEvent) === null || _a === void 0 ? void 0 : _a.contentOffset) === null || _b === void 0 ? void 0 : _b.y, (_c !== null && _c !== void 0 ? _c : 0));
          scrollValueY.setValue(offsetY);
      };
@@ -169,11 +172,11 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..9e449400e042b4ece61f9a0262700e8c
 -      {(!isLoaded || !imageDimensions) && <ImageLoading />}
 +      {/* Pinch from anywhere on screen, not only on the fitted image. */}
 +      <View {...panHandlers} pointerEvents={isLoaded && imageDimensions ? "auto" : "none"} style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT }}>
-+        {fallbackUri ? (fallback?.image && <AnimatedExpoImage source={fallback.image} style={imageStylesWithOpacity} onLoad={onLoaded}/>) : (sizedDimensions && <Animated.Image source={imageSrc} resizeMethod={fullResolution ? "none" : "auto"} style={imageStylesWithOpacity} onLoad={onLoaded}/>)}
-+        {(!isLoaded || !imageDimensions) && !fallback?.failed && <ImageLoading />}
++        {fallbackUri ? (fallback?.image && <AnimatedExpoImage source={fallback.image} style={imageStylesWithOpacity} onLoad={onLoaded}/>) : (sizedDimensions && <Animated.Image source={imageSrc} resizeMethod={fullResolution ? "none" : "auto"} fadeDuration={0} style={imageStylesWithOpacity} onLoad={onLoaded}/>)}
++        {showLoading && (!isLoaded || !imageDimensions) && !fallback?.failed && <ImageLoading />}
 +      </View>
      </ScrollView>);
- };
+-};
 -const styles = StyleSheet.create({
 -    listItem: {
 -        width: SCREEN_WIDTH,
@@ -182,8 +185,70 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..9e449400e042b4ece61f9a0262700e8c
 -    imageScrollContainer: {
 -        height: SCREEN_HEIGHT * 2,
 -    },
--});
- export default React.memo(ImageItem);
+ });
+-export default React.memo(ImageItem);
++const isRemote = (uri) => /^https?:/i.test(uri);
++// Resolves to the original file expo-image keeps on disk, which React Native's decoder can read.
++const cachedFile = (source) => ExpoImage.getCachePathAsync(source.cacheKey ?? source.uri).then((path) => path && `file://${path}`, () => null);
++/**
++ * Shows the copy expo-image already cached for the app, fitted to the screen, until the full
++ * resolution is decoded over it. Signed URLs change on every mint, so `cacheKey` names the image.
++ * `waitForLoad` lets a download the app already has running finish instead of starting a second.
++ */
++const ImageItem = (props) => {
++    const { imageSrc } = props;
++    const { width, height } = Dimensions.get("window");
++    // A re-signed URL for the same image must not reload it or reset its zoom.
++    const [shown, setShown] = useState({ source: imageSrc, failed: false });
++    const isNewImage = imageSrc.cacheKey !== shown.source.cacheKey;
++    if (imageSrc.uri && imageSrc.uri !== shown.source.uri && (isNewImage || shown.failed || !shown.source.uri)) {
++        setShown({ source: imageSrc, failed: false });
++    }
++    const { source } = shown;
++    const { uri, cacheKey } = source;
++    const key = cacheKey ?? uri;
++    const local = uri && !isRemote(uri) ? uri : null;
++    // Each belongs to the image it names, so a new image starts over.
++    const [full, setFull] = useState(null);
++    const [requested, setRequested] = useState(null);
++    const [previewed, setPreviewed] = useState(null);
++    const [displayed, setDisplayed] = useState(null);
++    useEffect(() => {
++        if (local || !key) return;
++        let live = true;
++        (async () => {
++            let file = await cachedFile(source);
++            if (!file && live && imageSrc.waitForLoad) {
++                await imageSrc.waitForLoad(key);
++                file = await cachedFile(source);
++            }
++            if (!live) return;
++            if (file) setFull((current) => current?.key === key ? current : { key, uri: file });
++            setRequested(key);
++        })();
++        return () => { live = false; };
++    }, [local, uri, key]);
++    const onPreviewLoad = useCallback(() => {
++        setPreviewed(key);
++        cachedFile(source).then((file) => setFull((current) => current?.key === key ? current : { key, uri: file ?? uri }));
++    }, [uri, key]);
++    const onPreviewError = useCallback(() => setShown((current) => current.source === source ? { ...current, failed: true } : current), [source]);
++    const fullUri = local ?? (full?.key === key ? full.uri : null);
++    const onDisplayed = useCallback(() => setDisplayed(fullUri), [fullUri]);
++    const fullSrc = useMemo(() => ({ uri: fullUri }), [fullUri]);
++    const isPreviewed = previewed !== null && previewed === key;
++    const isDisplayed = displayed !== null && displayed === fullUri;
++    const failed = !fullUri && !isPreviewed && imageSrc.unavailable && (shown.failed || (!uri && (!key || requested === key)));
++    return (<View style={{ width, height }}>
++      {!local && uri && requested === key && !isDisplayed && <ExpoImage source={{ uri, cacheKey }} contentFit="contain" cachePolicy="memory-disk" accessible={false} style={StyleSheet.absoluteFill} onLoad={onPreviewLoad} onError={onPreviewError}/>}
++      {fullUri && <FullImage {...props} key={fullUri} imageSrc={fullSrc} fallbackSrc={uri ? source : fullSrc} onDisplayed={onDisplayed} showLoading={!isPreviewed}/>}
++      {!fullUri && !isPreviewed && !failed && <ImageLoading />}
++      {failed && <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]}><Text style={{ color: "#FFF" }}>{imageSrc.unavailable}</Text></View>}
++    </View>);
++};
++const sameImage = (a, b) => a === b || (a.uri === b.uri && a.cacheKey === b.cacheKey && a.unavailable === b.unavailable);
++// The app rebuilds its sources as URLs arrive; only the page whose own source changed renders.
++export default React.memo(ImageItem, (previous, next) => Object.keys({ ...previous, ...next }).every((key) => key === "imageSrc" ? sameImage(previous.imageSrc, next.imageSrc) : previous[key] === next[key]));
 diff --git a/dist/components/ImageItem/ImageLoading.js b/dist/components/ImageItem/ImageLoading.js
 index 9770f7db158a2fb2b1c69a49e5fcbc89d8624603..995fab7524bb8673258d44e5eda361c62dae0324 100644
 --- a/dist/components/ImageItem/ImageLoading.js
