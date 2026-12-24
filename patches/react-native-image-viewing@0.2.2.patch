@@ -233,7 +233,7 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..eddf94c7aa55acaa39ac7495a38dfdf7
 +        cachedFile(source).then((file) => setFull((current) => current?.key === key ? current : { key, uri: file ?? uri }));
 +    }, [uri, key]);
 +    const onPreviewError = useCallback(() => setShown((current) => current.source === source ? { ...current, failed: true } : current), [source]);
-+    const fullUri = local ?? (full?.key === key ? full.uri : null);
++    const fullUri = local ?? (full && full.key === key ? full.uri : null);
 +    const onDisplayed = useCallback(() => setDisplayed(fullUri), [fullUri]);
 +    const fullSrc = useMemo(() => ({ uri: fullUri }), [fullUri]);
 +    const isPreviewed = previewed !== null && previewed === key;
