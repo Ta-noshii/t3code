@@ -2062,6 +2062,106 @@ it.effect.each(["completed", "stalled"] as const)(
     }),
 );
 
+it.effect.each([
+  { delivery: "delivered", live: false },
+  { delivery: "claimed", live: true },
+] as const)(
+  "ProviderSessionManagerV2 keeps a delegated child's ready compaction only until its result is delivered ($delivery)",
+  ({ delivery, live }) =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      yield* Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const now = yield* DateTime.now;
+        const parentThreadId = ThreadId.make("thread-compaction-parent");
+        const parentRunId = idAllocator.derive.run({ threadId: parentThreadId, ordinal: 1 });
+        const threadId = ThreadId.make("thread-compaction-child");
+        const taskId = idAllocator.derive.rootNode({
+          runId: idAllocator.derive.run({ threadId, ordinal: 1 }),
+        });
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        const providerThread = makeProviderThread({
+          idAllocator,
+          threadId,
+          providerSessionId,
+          now,
+        });
+        const childCreated = yield* makeThreadCreatedEvent({
+          idAllocator,
+          threadId,
+          now,
+          delegatedBy: parentThreadId,
+        });
+        yield* eventSink.write({
+          events: [
+            yield* makeThreadCreatedEvent({ idAllocator, threadId: parentThreadId, now }),
+            {
+              ...childCreated,
+              payload: { ...childCreated.payload, forkedFrom: { type: "node", nodeId: taskId } },
+            },
+            {
+              id: yield* idAllocator.allocate.event({ threadId: parentThreadId }),
+              type: "subagent.updated",
+              threadId: parentThreadId,
+              nodeId: taskId,
+              providerInstanceId: modelSelection.instanceId,
+              occurredAt: now,
+              payload: {
+                id: taskId,
+                threadId: parentThreadId,
+                runId: parentRunId,
+                parentNodeId: idAllocator.derive.rootNode({ runId: parentRunId }),
+                origin: "app_owned",
+                createdBy: "agent",
+                driver: CODEX_DRIVER,
+                providerInstanceId: modelSelection.instanceId,
+                providerThreadId: providerThread.id,
+                childThreadId: threadId,
+                nativeTaskRef: null,
+                prompt: "Delegated work",
+                title: null,
+                model: null,
+                completionDelivery: { state: delivery, observedByRunId: null },
+                status: "completed",
+                result: "Done.",
+                startedAt: now,
+                completedAt: now,
+                updatedAt: now,
+              },
+            },
+          ],
+        });
+        const runtime = yield* manager.open({
+          threadId,
+          providerSessionId,
+          modelSelection,
+          runtimePolicy,
+        });
+        yield* runtime.prepareCompaction!({ providerThread, modelSelection }).pipe(Effect.scoped);
+        yield* TestClock.adjust("2 minutes");
+        assert.equal(yield* manager.isLive(providerSessionId), live);
+      }).pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            capabilities: ExclusiveCapabilities,
+            prepareCompaction: () =>
+              Effect.succeed({
+                nativeThreadId: "copy",
+                sourceNativeThreadId: "native-thread",
+                cutPoint: "cut",
+              }),
+          }),
+        ),
+      );
+    }),
+);
+
 it.effect.each(["completed", "interrupted"] as const)(
   "ProviderSessionManagerV2 keeps a session while its baseline waits, then releases it (%s)",
   (outcome) =>

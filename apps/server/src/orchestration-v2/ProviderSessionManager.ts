@@ -438,11 +438,8 @@ function sessionKey(providerSessionId: ProviderSessionId): string {
 }
 
 /**
- * Runtime requests with no provider turn belong to the live session itself.
- * Their node and transcript item are runless too, so they bypass the normal
- * per-run subscriber and are persisted by the session event pump. A prompt
- * suggestion arrives after its turn ended, when the run's subscriber may be
- * gone, so the session pump persists it as well.
+ * Runless requests and prompt suggestions, which can arrive after the run's subscriber
+ * is gone, are persisted by the session event pump.
  */
 function sessionScopedArtifactThreadId(
   event: ProviderAdapter.ProviderAdapterEvent,
@@ -2077,8 +2074,10 @@ export const layerWithOptions = (
             hasPendingRuntimeWork ||
             hasListeningAgentServer ||
             // Releasing the session drops its background copies, while preparing and once ready.
-            (yield* Ref.get(entry.preparingCompactions)) > 0 ||
-            (yield* Ref.get(entry.readyCompactions)).size > 0 ||
+            // A child whose parent has the result seldom continues, so its copy is not worth a process.
+            (((yield* Ref.get(entry.preparingCompactions)) > 0 ||
+              (yield* Ref.get(entry.readyCompactions)).size > 0) &&
+              !(yield* servesOnlyDeliveredChildren(entry.attachedThreadIds))) ||
             // Closing now would skip the archive of a child whose parent has not taken its result.
             Option.isSome(
               yield* Effect.findFirst(entry.idleThreadUnloads.values(), ({ threadId }) =>
@@ -2653,6 +2652,13 @@ export const layerWithOptions = (
         },
         (effect) => effect.pipe(Effect.orElseSucceed(() => undefined)),
       );
+
+      const servesOnlyDeliveredChildren = (threadIds: ReadonlySet<ThreadId>) =>
+        threadIds.size === 0
+          ? Effect.succeed(false)
+          : Effect.forEach(threadIds, delegatedChildArchive).pipe(
+              Effect.map((children) => children.every((child) => child === "ready")),
+            );
 
       // The projection includes native children owned by other app threads;
       // lock each owner so an attached child stays loaded and later attaches wait.
