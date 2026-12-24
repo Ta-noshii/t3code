@@ -5,6 +5,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 export class CheckoutCloneError extends Schema.TaggedError<CheckoutCloneError>()(
   "CheckoutCloneError",
@@ -31,11 +32,39 @@ export const CheckoutCloner = Context.Reference<
 // A single-executable server resolves packages on disk only through `require`.
 const requireForFfi = NodeModule.createRequire(import.meta.url);
 
-/** macOS `clonefile(2)`, which clones a folder hierarchy in the kernel; elsewhere nothing. */
+/**
+ * GNU `cp` sharing every data block, as Btrfs and XFS allow. It fails rather than copy where the
+ * filesystem cannot share, and keeps modification times, which the checkout cache compares.
+ */
+export const makeReflinkCloner = Effect.gen(function* () {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  return Effect.fn("CheckoutCloner.reflink")(function* (source: string, destination: string) {
+    const exitCode = yield* spawner
+      .exitCode(
+        ChildProcess.make(
+          "cp",
+          ["-a", "--reflink=always", "--no-target-directory", "--", source, destination],
+          { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
+        ),
+      )
+      .pipe(Effect.mapError((cause) => new CheckoutCloneError({ source, destination, cause })));
+    if (exitCode !== 0) {
+      return yield* new CheckoutCloneError({
+        source,
+        destination,
+        cause: new Error(`cp exited with code ${exitCode}`),
+      });
+    }
+  });
+});
+
+/** macOS `clonefile(2)`, which clones a folder hierarchy in the kernel; `cp` on Linux. */
 export const layer = Layer.effect(
   CheckoutCloner,
   Effect.gen(function* () {
-    if ((yield* HostProcess.Platform) !== "darwin") return undefined;
+    const platform = yield* HostProcess.Platform;
+    if (platform === "linux") return yield* makeReflinkCloner;
+    if (platform !== "darwin") return undefined;
     const loadClonefile = yield* Effect.cached(
       Effect.try({
         try: () => {

@@ -1474,7 +1474,7 @@
   "84629ebbe25ce4a5": ["Informacje zwrotne agentów · ", ["label"]],
   "7f4410b72f4ab572": ["Beta: ", ["feature"]],
   "eaa192350a5a77de": "Szybki checkout worktree",
-  "852caba091be79ab": "Na Macu klonuj nowe worktree z checkoutu zapisanego w pamięci podręcznej w folderze domowym T3 zamiast zapisywać każdy plik. Używa normalnego checkoutu Gita, gdy się nie da. Wyłączenie usuwa pamięć podręczną.",
+  "c5ad7fd4c06e3321": "Na Macu lub w Linuksie z Btrfs albo XFS klonuj nowe worktree z checkoutu zapisanego w pamięci podręcznej w folderze domowym T3 zamiast zapisywać każdy plik. Używa normalnego checkoutu Gita, gdy się nie da. Wyłączenie usuwa pamięć podręczną.",
   "5d4bc25be26e6736": "Usuwaj stare wywołania narzędzi",
   "770555c758a61386": "Trwale usuwa wywołania narzędzi i rozumowanie, gdy subagent jest nieaktywny przez 2 dni, a inny wątek przez 30 dni, oraz długie dane wejściowe i wyjściowe narzędzi sprzed kompaktowania po 2 dniach. Wiadomości i odpowiedzi pozostają. Działa tylko wtedy, gdy baza danych przekracza 1 GiB.",
   "bfe8496c33b2169d": "Kompaktowanie w tle",
@@ -7475,16 +7475,7 @@
       }
     ]
   ],
-  "15d953ca7b8f98ab": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " earlier step"],
-        "other": [["count"], " earlier steps"]
-      }
-    ]
-  ],
+  "15d953ca7b8f98ab": [["count", "plural", { "one": [["count"], " earlier step"], "other": [["count"], " earlier steps"] }]],
   "f6d3932712b66fe8": [["label"], ", tool call failed"],
   "e7588632064e0364": "Skopiowano",
   "83be7aade7ff6360": "Zalogowano",
@@ -8193,73 +8184,16 @@
   "35191466396e93e0": ["+", ["percent"], "% teraz"],
   "eb1790e015a8b351": ["+", ["percent"], "% resetuje się za chwilę"],
   "8e371011c030c973": ["+", ["percent"], "% za ", ["duration"]],
-  "49af81fe572734b1": [
-    ["label"],
-    " · ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " wiadomość"],
-        "few": [["count"], " wiadomości"],
-        "many": [["count"], " wiadomości"],
-        "other": [["count"], " wiadomości"]
-      }
-    ]
-  ],
+  "49af81fe572734b1": [["label"], " · ", ["count", "plural", { "one": [["count"], " wiadomość"], "few": [["count"], " wiadomości"], "many": [["count"], " wiadomości"], "other": [["count"], " wiadomości"] }]],
   "b3b64259d6648e1d": "Odrzuć",
   "7dc765ff166f71e4": "Wklej tutaj",
   "d55d22637221a2df": "Wysyłane tylko do oczekującego polecenia, nigdy nie jest zapisywane ani pokazywane agentowi",
   "b48b34226e740a9f": "Wysłano do oczekującego polecenia",
   "9c3dbc6f7042f4bc": "Odmówiono",
-  "43e6257f8029e7af": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Użyto narzędzi kanwy ", ["count"], " razy"],
-        "many": ["Użyto narzędzi kanwy ", ["count"], " razy"],
-        "one": ["Użyto narzędzi kanwy ", ["count"], " raz"],
-        "other": ["Użyto narzędzi kanwy ", ["count"], " razy"]
-      }
-    ]
-  ],
-  "cd4bf7696fd9c750": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Próbowano użyć narzędzi kanwy ", ["count"], " razy"],
-        "many": ["Próbowano użyć narzędzi kanwy ", ["count"], " razy"],
-        "one": ["Próbowano użyć narzędzi kanwy ", ["count"], " raz"],
-        "other": ["Próbowano użyć narzędzi kanwy ", ["count"], " razy"]
-      }
-    ]
-  ],
-  "dbd4babec148652c": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Zaktualizowano postęp ", ["count"], " razy"],
-        "many": ["Zaktualizowano postęp ", ["count"], " razy"],
-        "one": ["Zaktualizowano postęp ", ["count"], " raz"],
-        "other": ["Zaktualizowano postęp ", ["count"], " razy"]
-      }
-    ]
-  ],
-  "05920a1c23acab19": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Próbowano zaktualizować postęp ", ["count"], " razy"],
-        "many": ["Próbowano zaktualizować postęp ", ["count"], " razy"],
-        "one": ["Próbowano zaktualizować postęp ", ["count"], " raz"],
-        "other": ["Próbowano zaktualizować postęp ", ["count"], " razy"]
-      }
-    ]
-  ],
+  "43e6257f8029e7af": [["count", "plural", { "few": ["Użyto narzędzi kanwy ", ["count"], " razy"], "many": ["Użyto narzędzi kanwy ", ["count"], " razy"], "one": ["Użyto narzędzi kanwy ", ["count"], " raz"], "other": ["Użyto narzędzi kanwy ", ["count"], " razy"] }]],
+  "cd4bf7696fd9c750": [["count", "plural", { "few": ["Próbowano użyć narzędzi kanwy ", ["count"], " razy"], "many": ["Próbowano użyć narzędzi kanwy ", ["count"], " razy"], "one": ["Próbowano użyć narzędzi kanwy ", ["count"], " raz"], "other": ["Próbowano użyć narzędzi kanwy ", ["count"], " razy"] }]],
+  "dbd4babec148652c": [["count", "plural", { "few": ["Zaktualizowano postęp ", ["count"], " razy"], "many": ["Zaktualizowano postęp ", ["count"], " razy"], "one": ["Zaktualizowano postęp ", ["count"], " raz"], "other": ["Zaktualizowano postęp ", ["count"], " razy"] }]],
+  "05920a1c23acab19": [["count", "plural", { "few": ["Próbowano zaktualizować postęp ", ["count"], " razy"], "many": ["Próbowano zaktualizować postęp ", ["count"], " razy"], "one": ["Próbowano zaktualizować postęp ", ["count"], " raz"], "other": ["Próbowano zaktualizować postęp ", ["count"], " razy"] }]],
   "0272056f26c442b1": "Oznaczono jako wymagające odpowiedzi",
   "d8727b9fe7698aaa": "Próbowano oznaczyć jako wymagające odpowiedzi",
   "c00d58819d27c203": "Oryginał",
@@ -8267,27 +8201,14 @@
   "635ffab8cf340ec3": "Średnia",
   "44dba9cfdc88dd00": "Oszczędzanie danych",
   "b822a2c7800b2ebe": ["Pełny rozmiar, do ", ["fps"], " kl./s, do ", ["megabits"], " Mbit/s"],
-  "bf5c951c3a6a8574": [
-    ["width"],
-    " px szerokości, ",
-    ["fps"],
-    " kl./s, do ",
-    ["megabits"],
-    " Mbit/s"
-  ],
+  "bf5c951c3a6a8574": [["width"], " px szerokości, ", ["fps"], " kl./s, do ", ["megabits"], " Mbit/s"],
   "7a7b9874d10a9bd6": "Twój status",
   "b9bf41549c41e2f3": "To urządzenie nie może odtworzyć wideo z pulpitu.",
   "2544d65e060397b9": ["Nie udało się wczytać wideo z pulpitu (HTTP ", ["status"], ")."],
   "028a35201af44dfd": "Utracono połączenie z pulpitem.",
   "03004458f843ef8d": "Ten pulpit został zamknięty.",
   "8ac7383058617d75": "Dostępny",
-  "56887f5f0910f499": [
-    "Zapisano na ",
-    ["saved"],
-    " z ",
-    ["total"],
-    " serwerów. Pozostałe otrzymają to po ponownym połączeniu."
-  ],
+  "56887f5f0910f499": ["Zapisano na ", ["saved"], " z ", ["total"], " serwerów. Pozostałe otrzymają to po ponownym połączeniu."],
   "9bd836962df8fce4": "Zapisano.",
   "d791038f92be356a": "Odpowiadam na pytania",
   "aea7dcde4007a6d2": "Notatka dla agentów",
@@ -8303,21 +8224,7 @@
   "2dbc609510718299": "Wpisz hasło, aby uruchomić jako root:",
   "2af6c1fcd0686afd": "Schowek jest pusty. Najpierw skopiuj wartość.",
   "777314d3e1466190": "Skopiuj wartość, a potem wklej ją tutaj.",
-  "89e00f73e6833b00": [
-    "Wklejone znaki: ",
-    ["count"],
-    ", w ",
-    [
-      "lines",
-      "plural",
-      {
-        "few": [["lines"], " wierszach"],
-        "many": [["lines"], " wierszach"],
-        "one": [["lines"], " wierszu"],
-        "other": [["lines"], " wiersza"]
-      }
-    ]
-  ],
+  "89e00f73e6833b00": ["Wklejone znaki: ", ["count"], ", w ", ["lines", "plural", { "few": [["lines"], " wierszach"], "many": [["lines"], " wierszach"], "one": [["lines"], " wierszu"], "other": [["lines"], " wiersza"] }]],
   "e210444d674a40d1": "Wklej",
   "6a7ba6b76fa8ef8c": "Recenzent",
   "f2c896914bf2ce48": "Edytuj w nowym wątku",
@@ -8334,28 +8241,10 @@
   "b5c0c51599bf6fe6": "Nie ma otwartych pulpitów agentów.",
   "3a504c434a1e4800": "Ta maszyna nie może pokazywać pulpitów agentów. Potrzebny jest Linux i narzędzie agent-desktop.",
   "0001ea9fbc7099c9": ["Oglądaj ", ["desktop"]],
-  "5c74c47acedd4468": [
-    [
-      "count",
-      "plural",
-      {
-        "=1": "Oglądaj pulpit agenta",
-        "other": ["Oglądaj pulpity agentów (", ["count"], ")"]
-      }
-    ]
-  ],
+  "5c74c47acedd4468": [["count", "plural", { "=1": "Oglądaj pulpit agenta", "other": ["Oglądaj pulpity agentów (", ["count"], ")"] }]],
   "e460abeab4b9f9cc": "Pokazuje pulpity otwarte przez agentów tego wątku",
   "7cd727c187e21e68": "Tylko gdy pełny",
-  "3b8ec573a967948e": [
-    ["title"],
-    ": ",
-    ["finished"],
-    " z ",
-    ["total"],
-    " ukończono, ",
-    ["failed"],
-    " nieudanych"
-  ],
+  "3b8ec573a967948e": [["title"], ": ", ["finished"], " z ", ["total"], " ukończono, ", ["failed"], " nieudanych"],
   "578106867b3a4868": "Nie można zaktualizować kompaktowania",
   "1e5217f3d7cd4a72": "Gdy Claude zdecyduje",
   "2a3621c27a6755b7": "Między turami",

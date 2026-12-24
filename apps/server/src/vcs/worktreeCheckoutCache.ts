@@ -94,7 +94,7 @@ interface CacheEntry {
 }
 
 /**
- * Clones a private, Git-written checkout with APFS copy-on-write, then rewrites the index's stat
+ * Clones a private, Git-written checkout copy-on-write (APFS, Btrfs, XFS), then rewrites the index's stat
  * data so Git trusts the clones without re-reading them. An older cached checkout is moved to the
  * requested tree with `read-tree -m -u`. Undefined where the platform cannot clone a folder.
  */
@@ -768,6 +768,13 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
       );
 
     yield* Effect.gen(function* () {
+      // Without block sharing no worktree could be cloned from the checkout about to be written.
+      const probe = path.join(staging, "probe");
+      yield* fileSystem.writeFileString(probe, "probe");
+      yield* clone(probe, `${probe}-clone`);
+      yield* Effect.forEach([probe, `${probe}-clone`], (file) => fileSystem.remove(file), {
+        discard: true,
+      });
       let built = false;
       if (base !== undefined && (yield* directoriesUnchanged(base))) {
         const from = base;

@@ -9,6 +9,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -25,7 +26,10 @@ const layerTest = ServerConfig.layerTest(process.cwd(), {
 
 // macOS clones for real; elsewhere `cp -a` stands in, keeping mtimes like a clone does.
 const testCloner = Effect.gen(function* () {
-  const native = yield* CheckoutCloner.CheckoutCloner.pipe(Effect.provide(CheckoutCloner.layer));
+  const native =
+    (yield* HostProcess.Platform) === "darwin"
+      ? yield* CheckoutCloner.CheckoutCloner.pipe(Effect.provide(CheckoutCloner.layer))
+      : undefined;
   return (
     native ??
     ((source: string, destination: string) =>
@@ -44,7 +48,9 @@ const sh = (cwd: string, args: ReadonlyArray<string>) =>
     env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
   }).replace(/\r?\n$/u, "");
 
-const setup = Effect.gen(function* () {
+const makeSetup = Effect.fn("makeSetup")(function* (input?: {
+  readonly clone: Effect.Success<typeof testCloner>;
+}) {
   const fileSystem = yield* FileSystem.FileSystem;
   const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "worktree-checkout-cache-" });
   const repo = NodePath.join(root, "repo");
@@ -72,7 +78,7 @@ const setup = Effect.gen(function* () {
     if (ChildProcess.isStandardCommand(command)) spawned.push(command.args.map(String));
     return delegate.spawn(command);
   });
-  const clone = yield* testCloner;
+  const clone = input?.clone ?? (yield* testCloner);
   const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
       Effect.provideService(CheckoutCloner.CheckoutCloner, clone),
@@ -112,6 +118,8 @@ const setup = Effect.gen(function* () {
     build: (worktreePath: string) => provide(cache.build(worktreePath, 0, "0")),
   };
 });
+
+const setup = makeSetup();
 
 // Every tracked file and its type, mode and contents, so two checkouts can be compared.
 const snapshot = (worktreePath: string) =>
@@ -240,6 +248,21 @@ describe.skipIf(!symlinksSupported)("worktree checkout cache", () => {
       assert.isFalse(fixture.checkedOutWithGit("fast"));
       const commit = sh(fixture.repo, ["rev-parse", "main"]);
       assert.equal(NodeFS.readFileSync(marker, "utf8").trim(), `${"0".repeat(40)} ${commit} 1`);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("keeps nothing cached where the filesystem cannot share blocks", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeSetup({
+        clone: (source, destination) =>
+          Effect.fail(new CheckoutCloner.CheckoutCloneError({ source, destination })),
+      });
+      const stock = yield* fixture.create("stock", "main", false);
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(fixture.build(stock))));
+      const [bucket] = NodeFS.readdirSync(fixture.cacheDir);
+      assert.deepEqual(NodeFS.readdirSync(NodePath.join(fixture.cacheDir, bucket!)), []);
+      yield* fixture.create("next");
+      assert.isTrue(fixture.checkedOutWithGit("next"));
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
