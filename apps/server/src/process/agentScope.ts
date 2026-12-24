@@ -50,6 +50,12 @@ function agentSliceMemoryLimits(totalBytes: number, hasSwap: boolean) {
   };
 }
 
+/**
+ * One agent and its tools get 60% of RAM. The desktop and other agents need the rest, so a
+ * runaway tool dies here before the whole machine runs out of memory and stalls.
+ */
+const agentScopeMemoryMax = (totalBytes: number) => Math.floor(totalBytes * 0.6);
+
 export interface ScopeState {
   readonly loadState: string;
   readonly activeState: string;
@@ -687,6 +693,10 @@ export const make = Effect.gen(function* () {
           ...SCOPE_OPTIONS,
           ...(scope.supportsOomPolicy
             ? [`--property=OOMPolicy=${continuing ? "continue" : "stop"}`]
+            : []),
+          // Only where the kill spares the agent, and never for a scope that serves other threads.
+          ...(owned && continuing
+            ? [`--property=MemoryMax=${agentScopeMemoryMax(totalMemoryBytes())}`]
             : []),
           ...(owned ? [] : ["--collect"]),
         ],

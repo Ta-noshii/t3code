@@ -438,6 +438,32 @@ describe("AgentScope service", () => {
       ),
   );
 
+  it.effect.each([{ oomPolicy: true }, { oomPolicy: false }])(
+    "limits memory only for a scope whose agent outlives the kill (OOM policy $oomPolicy)",
+    ({ oomPolicy }) =>
+      withFakeSystemd(
+        ({ scope, memory }) =>
+          Effect.gen(function* () {
+            memory.total = 20 * GiB;
+            const limited = (args: ReadonlyArray<unknown>) =>
+              args.map(String).filter((arg) => arg.startsWith("--property=MemoryMax="));
+            const agent = yield* scope.wrap({
+              command: "agent",
+              args: [],
+              name: "t",
+              threadId: "a",
+            });
+            expect(limited(agent.args)).toEqual(
+              oomPolicy ? [`--property=MemoryMax=${12 * GiB}`] : [],
+            );
+            expect(limited((yield* launchCodex(scope, "b")).args)).toEqual([]);
+            const terminal = yield* scope.wrap({ command: "agent", args: [], name: "terminal" });
+            expect(limited(terminal.args)).toEqual([]);
+          }),
+        { oomPolicy },
+      ),
+  );
+
   it.effect("follows a live memory or swap change at the next launch", () =>
     withFakeSystemd(({ scope, calls, failingVerbs, memory }) =>
       Effect.gen(function* () {
