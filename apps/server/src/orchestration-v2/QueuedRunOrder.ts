@@ -8,9 +8,9 @@ import {
   parseGoalCommand,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  startsWithProviderCommand,
 } from "@t3tools/contracts";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
-import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
 
@@ -82,7 +82,7 @@ export function queuedRunsInDeliveryOrder(
 
 type QueuedMessageContent = Pick<
   OrchestrationV2ConversationMessage,
-  "text" | "attachments" | "context"
+  "text" | "attachments" | "context" | "createdAt" | "mergedParts"
 >;
 
 /**
@@ -90,6 +90,16 @@ type QueuedMessageContent = Pick<
  * turn starts with: texts joined by a blank line, and every attachment and context record kept.
  */
 export function mergeQueuedMessages(messages: ReadonlyArray<QueuedMessageContent>) {
+  const mergedParts = messages.flatMap(
+    (message) =>
+      message.mergedParts ?? [
+        {
+          sentAt: DateTime.formatIso(message.createdAt),
+          textLength: message.text.trim().length,
+          attachmentIds: message.attachments.map((attachment) => attachment.id),
+        },
+      ],
+  );
   const attachments = messages
     .flatMap((message) => message.attachments)
     .filter((attachment, index, all) => all.findIndex((a) => a.id === attachment.id) === index);
@@ -104,9 +114,13 @@ export function mergeQueuedMessages(messages: ReadonlyArray<QueuedMessageContent
       .filter((text) => text.length > 0)
       .join("\n\n"),
     attachments,
+    ...(mergedParts.length < 2 ? {} : { mergedParts }),
     ...(records.length === 0 ? {} : { context: { version: 1 as const, records } }),
   };
 }
+
+// Room for the sent time and attachment note the agent reads before each part.
+const PART_NOTE_MAX_CHARS = 200;
 
 function isTypedByUser(message: OrchestrationV2ConversationMessage): boolean {
   return (
@@ -135,8 +149,8 @@ function canShareTurn(
     message.scheduledTaskId === undefined &&
     message.idleCompaction === undefined &&
     message.workflowScript !== true &&
-    // A skill sent with an image is still a command, and only runs from the start of a message.
-    !isSlashCommand({ text: message.text, attachments: [] }) &&
+    // Providers read commands and skills only from the start of a prompt.
+    !startsWithProviderCommand(message.text) &&
     parseGoalCommand(message) === null
   );
 }
@@ -182,7 +196,9 @@ export function queuedMessagesStartingWith(
     }
     const next = mergeQueuedMessages([...messages, message]);
     if (
-      expandAssistantCitationsForProvider(next.text).length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS ||
+      expandAssistantCitationsForProvider(next.text).length +
+        (next.mergedParts?.length ?? 0) * PART_NOTE_MAX_CHARS >
+        PROVIDER_SEND_TURN_MAX_INPUT_CHARS ||
       next.attachments.length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS ||
       (next.context?.records.length ?? 0) > COMPOSER_CONTEXT_MAX_RECORDS
     ) {

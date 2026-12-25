@@ -200,22 +200,35 @@ describe("merging queued messages", () => {
 
   it("joins texts in order with a blank line and keeps every attachment", () => {
     const merged = mergeQueuedMessages([
-      { text: "First\n", attachments: [image("a")] },
-      { text: "   ", attachments: [image("b")] },
-      { text: "Second", attachments: [image("c"), image("a")] },
+      { text: "First\n", attachments: [image("a")], createdAt: at("10:00:00") },
+      { text: "   ", attachments: [image("b")], createdAt: at("10:01:00") },
+      { text: "Second", attachments: [image("c"), image("a")], createdAt: at("10:02:00") },
     ]);
     expect(merged.text).toBe("First\n\nSecond");
     expect(merged.attachments.map((attachment) => attachment.id)).toEqual(["a", "b", "c"]);
     expect(merged).not.toHaveProperty("context");
+    expect(merged.mergedParts).toEqual([
+      { sentAt: "2026-01-01T10:00:00.000Z", textLength: 5, attachmentIds: ["a"] },
+      { sentAt: "2026-01-01T10:01:00.000Z", textLength: 0, attachmentIds: ["b"] },
+      { sentAt: "2026-01-01T10:02:00.000Z", textLength: 6, attachmentIds: ["c", "a"] },
+    ]);
+    const later = { text: "Third", attachments: [], createdAt: at("10:03:00") };
+    expect(mergeQueuedMessages([{ ...later, ...merged }, later]).mergedParts).toHaveLength(4);
   });
 
   it("carries each message's context records once", () => {
     const merged = mergeQueuedMessages([
-      { text: "One", attachments: [], context: { version: 1, records: [mention("x")] } },
-      { text: "Two", attachments: [] },
+      {
+        text: "One",
+        attachments: [],
+        createdAt: at("10:00:00"),
+        context: { version: 1, records: [mention("x")] },
+      },
+      { text: "Two", attachments: [], createdAt: at("10:00:00") },
       {
         text: "Three",
         attachments: [],
+        createdAt: at("10:00:00"),
         context: { version: 1, records: [mention("y"), mention("x")] },
       },
     ]);
@@ -248,6 +261,7 @@ describe("messages that start together", () => {
         text: entry.text,
         attachments: [],
         createdBy: "user",
+        createdAt: at(`10:00:0${index}`),
         ...entry.message,
       })),
     } as never as Parameters<typeof queuedMessagesStartingWith>[0];

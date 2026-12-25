@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 
 import type * as ServerSettings from "../serverSettings.ts";
 import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";
-import { stampProviderMessage } from "./messageTimestamp.ts";
+import { mergedMessageText, stampProviderMessage } from "./messageTimestamp.ts";
 import { withMessageReferences } from "./NotificationMailbox.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { isProviderCommand } from "./runOutput.ts";
@@ -58,17 +58,23 @@ export const restartSteerPrompt = Effect.fn("ProviderTurnStartService.restartSte
         : [];
     const promptMessages = [...carriedSteers, providerMessage];
     const parts = yield* Effect.forEach(promptMessages, (part, index) =>
-      stampProviderMessage(
-        input.serverSettings,
-        withMessageSenderNote(
-          part,
-          projectComposerContextForProvider({
-            text: part.text,
-            records: part.context?.records ?? [],
-          }),
-        ),
-        "createdAt" in part ? part.createdAt : (part.startedAt ?? part.updatedAt),
+      ("createdAt" in part
+        ? mergedMessageText(input.serverSettings, part)
+        : Effect.succeed(part.text)
       ).pipe(
+        Effect.flatMap((text) =>
+          stampProviderMessage(
+            input.serverSettings,
+            withMessageSenderNote(
+              part,
+              projectComposerContextForProvider({
+                text,
+                records: part.context?.records ?? [],
+              }),
+            ),
+            "createdAt" in part ? part.createdAt : (part.startedAt ?? part.updatedAt),
+          ),
+        ),
         Effect.map((text) =>
           part.createdBy === "user" && promptMessages[index - 1]?.createdBy === "agent"
             ? `User message:\n${text}`

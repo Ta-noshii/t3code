@@ -22,7 +22,7 @@ import * as Stream from "effect/Stream";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { stampProviderMessage } from "./messageTimestamp.ts";
+import { mergedMessageText, stampProviderMessage } from "./messageTimestamp.ts";
 import * as EventSink from "./EventSink.ts";
 import { isLaunchCompletion, withMessageReferences } from "./NotificationMailbox.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -458,7 +458,7 @@ export const layer: Layer.Layer<
                   withMessageSenderNote(
                     message,
                     projectComposerContextForProvider({
-                      text: message.text,
+                      text: yield* mergedMessageText(serverSettings, message),
                       records: message.context?.records ?? [],
                     }),
                   ),

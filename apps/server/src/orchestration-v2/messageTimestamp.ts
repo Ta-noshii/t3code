@@ -1,4 +1,7 @@
-import { startsWithProviderCommand } from "@t3tools/contracts";
+import {
+  type OrchestrationV2ConversationMessage,
+  startsWithProviderCommand,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as ServerSettings from "../serverSettings.ts";
@@ -64,16 +67,82 @@ export function withMessageTimestamp(
   return `${stamp} ${text}`;
 }
 
+function attachmentNote(numbers: ReadonlyArray<number>, total: number): string | undefined {
+  if (numbers.length === 0) return undefined;
+  return numbers.length === 1
+    ? `[attachment ${numbers[0]} of ${total}]`
+    : `[attachments ${numbers.join(", ")} of ${total}]`;
+}
+
+/**
+ * A merged message's text with each part's sent time and attachments before it. The message's own
+ * stamp already covers a first part sent at `createdAt`. Text that no longer matches is unchanged.
+ */
+export function withMergedPartNotes(
+  message: Pick<OrchestrationV2ConversationMessage, "text" | "attachments" | "mergedParts"> & {
+    readonly createdAt?: DateTime.Utc;
+  },
+  options: { readonly timestamps: boolean; readonly timeZone?: string },
+): string {
+  const { text, attachments, mergedParts } = message;
+  if (mergedParts === undefined || startsWithProviderCommand(text)) return text;
+  const separator = "\n\n";
+  let offset = 0;
+  const parts = mergedParts.map((part) => {
+    const partText = text.slice(offset, offset + part.textLength);
+    if (part.textLength > 0) offset += part.textLength + separator.length;
+    return { ...part, text: partText };
+  });
+  const rejoined = parts.flatMap((part) => (part.text === "" ? [] : [part.text])).join(separator);
+  if (rejoined !== text || parts.some((part) => part.text.length !== part.textLength)) return text;
+  return parts
+    .map((part, index) => {
+      const sentAt = DateTime.makeUnsafe(part.sentAt);
+      const covered =
+        index === 0 &&
+        message.createdAt !== undefined &&
+        DateTime.toEpochMillis(sentAt) === DateTime.toEpochMillis(message.createdAt);
+      const numbers = part.attachmentIds.flatMap((id) => {
+        const position = attachments.findIndex((attachment) => attachment.id === id);
+        return position === -1 ? [] : [position + 1];
+      });
+      return [
+        options.timestamps && !covered
+          ? `[sent ${formatMessageTimestamp(sentAt, options.timeZone)}]`
+          : undefined,
+        attachmentNote(numbers, attachments.length),
+        part.text === "" ? undefined : part.text,
+      ]
+        .filter((piece) => piece !== undefined)
+        .join(" ");
+    })
+    .filter((part) => part !== "")
+    .join(separator);
+}
+
+const timestampsEnabled = (settings: ServerSettings.ServerSettingsService["Service"]) =>
+  settings.getSettings.pipe(
+    Effect.map((value) => value.messageTimestampsForAgents),
+    Effect.orElseSucceed(() => true),
+  );
+
+/** `withMergedPartNotes` with the server's timestamp setting. */
+export const mergedMessageText = (
+  settings: ServerSettings.ServerSettingsService["Service"],
+  message: Parameters<typeof withMergedPartNotes>[0],
+) =>
+  message.mergedParts === undefined
+    ? Effect.succeed(message.text)
+    : Effect.map(timestampsEnabled(settings), (timestamps) =>
+        withMergedPartNotes(message, { timestamps }),
+      );
+
 /** Stamps `text` for a provider unless the server setting is off; a settings read error stamps. */
 export const stampProviderMessage = Effect.fn("messageTimestamp.stampProviderMessage")(function* (
   settings: ServerSettings.ServerSettingsService["Service"],
   text: string,
   sentAt: DateTime.Utc,
 ) {
-  const enabled = yield* settings.getSettings.pipe(
-    Effect.map((value) => value.messageTimestampsForAgents),
-    Effect.orElseSucceed(() => true),
-  );
-  if (!enabled) return text;
+  if (!(yield* timestampsEnabled(settings))) return text;
   return withMessageTimestamp(text, { sentAt, deliveredAt: yield* DateTime.now });
 });

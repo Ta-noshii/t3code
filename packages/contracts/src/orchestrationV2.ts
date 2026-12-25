@@ -2006,6 +2006,16 @@ export type OrchestrationV2IdleCompaction = typeof OrchestrationV2IdleCompaction
 export const OrchestrationV2MessageMediaSizes = Schema.Record(Schema.String, AssetImageDimensions);
 export type OrchestrationV2MessageMediaSizes = typeof OrchestrationV2MessageMediaSizes.Type;
 
+/** One of the queued messages a sent message was merged from. */
+export const OrchestrationV2MergedMessagePart = Schema.Struct({
+  // A string, not a DateTime: a message's JSON form only converts its own top-level dates.
+  sentAt: IsoDateTime,
+  /** Characters of the message's `text`; the parts with text are joined by a blank line. */
+  textLength: NonNegativeInt,
+  attachmentIds: Schema.Array(Schema.String),
+});
+export type OrchestrationV2MergedMessagePart = typeof OrchestrationV2MergedMessagePart.Type;
+
 export const OrchestrationV2ConversationMessage = Schema.Struct({
   notification: Schema.optional(OrchestrationV2Notification),
   ...OrchestrationV2CreationFields,
@@ -2029,6 +2039,8 @@ export const OrchestrationV2ConversationMessage = Schema.Struct({
   context: Schema.optional(OrchestrationMessageContext),
   attachments: Schema.Array(ChatAttachment),
   mediaSizes: Schema.optional(OrchestrationV2MessageMediaSizes),
+  /** Set when queued messages went out as this one, so the agent is told when each was sent. */
+  mergedParts: Schema.optional(Schema.Array(OrchestrationV2MergedMessagePart)),
   streaming: Schema.Boolean,
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,

@@ -8107,6 +8107,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     readonly text: string;
     readonly attachments: ReadonlyArray<ChatAttachment>;
     readonly context?: import("@t3tools/contracts").OrchestrationMessageContext | undefined;
+    readonly mergedParts?: OrchestrationV2ConversationMessage["mergedParts"];
     readonly createdBy: OrchestrationV2ConversationMessage["createdBy"];
     readonly creationSource: OrchestrationV2ConversationMessage["creationSource"];
     readonly scheduledTaskId?: OrchestrationV2ConversationMessage["scheduledTaskId"];
@@ -8276,6 +8277,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           text: input.text,
           attachments: input.attachments,
           ...(input.context ? { context: input.context } : {}),
+          ...(input.mergedParts === undefined ? {} : { mergedParts: input.mergedParts }),
           streaming: false,
           createdAt: now,
           updatedAt: now,
@@ -15409,6 +15411,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       text: queuedMessage.text,
       attachments: queuedMessage.attachments,
       ...(queuedMessage.context ? { context: queuedMessage.context } : {}),
+      mergedParts: queuedMessage.mergedParts,
       createdBy: queuedMessage.createdBy,
       creationSource: queuedMessage.creationSource,
       ...(queuedMessage.scheduledTaskId === undefined
@@ -15542,6 +15545,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         text: merged.text,
         attachments: merged.attachments,
         context: merged.context,
+        mergedParts: merged.mergedParts,
         createdBy: first.message.createdBy,
         creationSource: first.message.creationSource,
         ...(first.message.scheduledTaskId === undefined
@@ -15879,6 +15883,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       occurredAt: now,
       payload: withoutGuestAttribution({
         ...(command.modelSelection === undefined ? queuedMessage : pinnedMessage),
+        mergedParts: undefined,
         text: command.text,
         ...editedAttachments,
         ...(command.context ? { context: command.context } : {}),

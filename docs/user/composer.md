@@ -175,10 +175,11 @@ Queued messages appear at the end of the thread (web/desktop) or above the compo
 - **Remove**: Cancels the queued message.
 
 When the agent is ready, your waiting messages start the next turn together as one message, in
-queue order, with their attachments. That gives you one reply and one point to rewind to. These
+queue order, with their attachments. The agent is told when you sent each one and which
+attachments came with it. That gives you one reply and one point to rewind to. These
 still get a turn of their own, and your messages after them wait for it:
 
-- Commands such as `/compact`.
+- Commands and skills, such as `/compact`.
 - Messages queued for a different model.
 - Messages that start a fresh session.
 

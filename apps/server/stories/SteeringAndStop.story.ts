@@ -292,7 +292,7 @@ describe("Spec: Steering & Completion Races", () => {
       Story.when(Thread.queue(t1, "fifth")),
 
       Story.emit(Provider.turnCompleted(t1)),
-      Story.turnStarts(t1, "second\n\nthird"),
+      Story.turnStarts(t1, "[attachment 1 of 2] second\n\n[attachment 2 of 2] third"),
       Story.runs(t1, ["completed", "running", "queued", "cancelled", "queued", "queued", "queued"]),
       Story.projection(t1, (p) => {
         const message = p.messages.find((candidate) => candidate.id === p.runs[1]?.userMessageId);
@@ -317,6 +317,31 @@ describe("Spec: Steering & Completion Races", () => {
       Story.turnStarts(t1, "/review changes"),
       Story.emit(Provider.turnCompleted(t1)),
       Story.turnStarts(t1, "fourth\n\nfifth"),
+    );
+  });
+
+  it.effect("tells the agent when each message of a batch was sent", () => {
+    const t1 = Thread.ref("queue-stamped");
+    const stamped = Story.make({ name: "queue-stamped", messageTimestampsForAgents: true });
+    return stamped(
+      Story.when(Thread.create(t1)),
+      Story.when(Thread.send(t1, "first")),
+      Story.turnStarts(t1, /first$/),
+      Story.when(Thread.queue(t1, "second")),
+      Story.advance("2 minutes"),
+      Story.when(Thread.queue(t1, "third")),
+      Story.advance("3 minutes"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(
+        t1,
+        /^\[sent [^\]]*:00:\d\d [^\]]*, delivered [^\]]*:05:\d\d [^\]]*\] second\n\n\[sent [^\]]*:02:\d\d [^\]]*\] third$/,
+      ),
+      Story.projection(t1, (p) => {
+        assert.equal(
+          p.messages.find((m) => m.id === p.runs[1]?.userMessageId)?.text,
+          "second\n\nthird",
+        );
+      }),
     );
   });
 
@@ -417,7 +442,10 @@ describe("Spec: Steering & Completion Races", () => {
       Story.when(Thread.queue(t1, "Second", { attachments: [image("b1"), image("b2")] })),
 
       Story.when(Thread.sendAllQueued(t1)),
-      Story.call(Provider.steerTurn, { threadId: t1, text: "First\n\nSecond" }),
+      Story.call(Provider.steerTurn, {
+        threadId: t1,
+        text: "[attachment 1 of 3] First\n\n[attachments 2, 3 of 3] Second",
+      }),
       Story.succeed(Provider.steerTurn),
       Story.runs(t1, ["running", "cancelled", "queued", "cancelled"]),
       Story.projection(t1, (p) => {
