@@ -198,16 +198,15 @@ describe("Spec: Queue and Holds", () => {
       Story.turnStarts(t1, "continue"),
       Story.when(Thread.resumeQueue(t1)),
       Story.emit(Provider.turnCompleted(t1)),
-      Story.turnStarts(t1, "first-queued"),
-      Story.emit(Provider.turnCompleted(t1)),
-      Story.turnStarts(t1, "second-queued"),
+      Story.turnStarts(t1, "first-queued\n\nsecond-queued"),
       Story.emit(Provider.turnCompleted(t1)),
       Story.projection(t1, (p) => {
-        const texts = p.runs.map(
+        const runs = p.runs.filter((run) => run.status !== "cancelled");
+        const texts = runs.map(
           (run) => p.messages.find((msg) => msg.id === run.userMessageId)?.text,
         );
-        assert.deepEqual(texts, ["active", "continue", "first-queued", "second-queued"]);
-        const ordinals = p.runs.map((run) => run.ordinal);
+        assert.deepEqual(texts, ["active", "continue", "first-queued\n\nsecond-queued"]);
+        const ordinals = runs.map((run) => run.ordinal);
         assert.deepEqual(
           ordinals,
           ordinals.toSorted((a, b) => a - b),

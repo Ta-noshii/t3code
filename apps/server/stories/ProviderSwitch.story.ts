@@ -533,7 +533,13 @@ describe("Spec: Provider Switch & Context Handoff", () => {
           }),
         ),
         Story.when(Thread.queue(t, "queued reply", { modelSelection: claudeModel })),
-        Story.when(Thread.queue(t, "second reply", { modelSelection: claudeModel })),
+        Story.when(
+          Thread.queue(t, "second reply", {
+            modelSelection: claudeModel,
+            createdBy: "agent",
+            creationSource: "mcp",
+          }),
+        ),
         Story.emit(Provider.assistantMessage(t, "CODEX_PLAN")),
         Story.emit(Provider.turnCompleted(t)),
         Story.call(codex.unloadThread, { threadId: t }),
@@ -542,7 +548,7 @@ describe("Spec: Provider Switch & Context Handoff", () => {
         Story.emit(Provider.turnCompleted(t)),
         Story.turnStarts(t, /CODEX_PLAN[\s\S]*queued reply/, { provider: claude }),
         Story.emit(Provider.turnCompleted(t)),
-        Story.turnStarts(t, "second reply", { provider: claude }),
+        Story.turnStarts(t, /second reply$/, { provider: claude }),
         Story.projection(t, (p) => {
           const runs = p.runs.toSorted((a, b) => a.ordinal - b.ordinal);
           assert.notEqual(runs[2]?.providerThreadId, runs[1]?.providerThreadId);
@@ -783,7 +789,13 @@ describe("Regressions: Provider Switch & Fork Recovery", () => {
             status: "completed",
           }),
         ),
-        Story.when(Thread.queue(t1, "what was the code", { modelSelection: codexModel })),
+        Story.when(
+          Thread.queue(t1, "what was the code", {
+            modelSelection: codexModel,
+            createdBy: "agent",
+            creationSource: "mcp",
+          }),
+        ),
         Story.emit(Provider.assistantMessage(t1, "CLAUDE_AFTER_COMPACTION")),
         Story.emit(Provider.turnCompleted(t1)),
 
@@ -797,7 +809,7 @@ describe("Regressions: Provider Switch & Fork Recovery", () => {
           },
         ),
         Story.emit(Provider.turnCompleted(t1)),
-        Story.turnStarts(t1, "what was the code", { provider: codex }),
+        Story.turnStarts(t1, /what was the code$/, { provider: codex }),
         Story.emit(Provider.turnCompleted(t1)),
         Story.projection(t1, (p) => {
           const runs = p.runs.toSorted((left, right) => left.ordinal - right.ordinal);

@@ -273,20 +273,68 @@ describe("Spec: Steering & Completion Races", () => {
     },
   );
 
-  it.effect("drains queued messages in FIFO order after each turn completes", () => {
-    const t1 = Thread.ref("fifo-queue");
+  it.effect("starts every waiting user message as one turn", () => {
+    const t1 = Thread.ref("queue-together");
+    const image = (id: string) => ({
+      type: "image" as const,
+      id,
+      name: `${id}.png`,
+      mimeType: "image/png",
+      sizeBytes: 1,
+    });
     return story(
       Story.runningTurn(t1, "first"),
-      Story.when(Thread.queue(t1, "second")),
-      Story.when(Thread.queue(t1, "third")),
+      Story.when(Thread.queue(t1, "second", { attachments: [image("a")] })),
+      Story.when(Thread.agentMessage(Thread.ref("queue-sender"), t1, "from an agent")),
+      Story.when(Thread.queue(t1, "third", { attachments: [image("b")] })),
+      Story.when(Thread.queue(t1, "/review changes")),
+      Story.when(Thread.queue(t1, "fourth")),
+      Story.when(Thread.queue(t1, "fifth")),
+
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, "second\n\nthird"),
+      Story.runs(t1, ["completed", "running", "queued", "cancelled", "queued", "queued", "queued"]),
+      Story.projection(t1, (p) => {
+        const message = p.messages.find((candidate) => candidate.id === p.runs[1]?.userMessageId);
+        assert.deepEqual(
+          message?.attachments.map((attachment) => attachment.id),
+          ["a", "b"],
+        );
+        assert.deepEqual(p.runs[3]?.steeredInto, {
+          runId: p.runs[1]?.id,
+          messageId: message?.id,
+        });
+        const item = p.turnItems.find(
+          (candidate) => candidate.type === "user_message" && candidate.messageId === message?.id,
+        );
+        assert(item?.type === "user_message");
+        assert.equal(item.text, "second\n\nthird");
+      }),
+
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, /from an agent$/),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, "/review changes"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, "fourth\n\nfifth"),
+    );
+  });
+
+  it.effect("drains agent messages in FIFO order after each turn completes", () => {
+    const t1 = Thread.ref("fifo-queue");
+    const agent = { createdBy: "agent", creationSource: "mcp" } as const;
+    return story(
+      Story.runningTurn(t1, "first"),
+      Story.when(Thread.queue(t1, "second", agent)),
+      Story.when(Thread.queue(t1, "third", agent)),
       Story.runs(t1, ["running", "queued", "queued"]),
 
       Story.emit(Provider.turnCompleted(t1)),
-      Story.turnStarts(t1, "second"),
+      Story.turnStarts(t1, /second$/),
       Story.runs(t1, ["completed", "running", "queued"]),
 
       Story.emit(Provider.turnCompleted(t1)),
-      Story.turnStarts(t1, "third"),
+      Story.turnStarts(t1, /third$/),
       Story.emit(Provider.turnCompleted(t1)),
       Story.runs(t1, ["completed", "completed", "completed"]),
       Story.projection(t1, (p) => {
@@ -976,7 +1024,7 @@ describe("Regressions: Steering & Stop Safety", () => {
       const altModel = { instanceId: codex, model: "alt-model" };
       return story(
         Story.runningTurn(t1, "first"),
-        Story.when(Thread.queue(t1, "before")),
+        Story.when(Thread.queue(t1, "before", { createdBy: "agent", creationSource: "mcp" })),
         Story.when(Thread.steer(t1, "steer")),
         Story.call(Provider.steerTurn, { threadId: t1, text: "steer" }),
         Story.succeed(Provider.steerTurn),
@@ -985,7 +1033,7 @@ describe("Regressions: Steering & Stop Safety", () => {
 
         // Turn 1 ends without consuming the steer: "before" runs first, "steer" waits behind it on its own model.
         Story.emit(Provider.turnCompleted(t1)),
-        Story.turnStarts(t1, "before"),
+        Story.turnStarts(t1, /before$/),
         Story.projection(t1, (p) => {
           const queued = p.runs
             .filter((run) => run.status === "queued")

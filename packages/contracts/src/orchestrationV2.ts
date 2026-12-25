@@ -1185,8 +1185,8 @@ export const OrchestrationV2Run = Schema.Struct({
   usageLimitContinuationOfRunId: Schema.optional(RunId),
   delegatedTaskId: Schema.optional(NodeId),
   /**
-   * A queued run cancelled because its message was steered into another run, alone or merged
-   * with others by Send all under `messageId`.
+   * A queued run cancelled because its message went out with another run: steered into it, or
+   * merged with others under `messageId` by Send all or when the queue started.
    */
   steeredInto: Schema.optional(Schema.Struct({ runId: RunId, messageId: MessageId })),
   workStartedAt: Schema.optional(Schema.DateTimeUtc),
@@ -1478,7 +1478,7 @@ export const subagentCountsForShell = (
   }
   // Code-unit order, the same as the shell query's ORDER BY.
   const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-  return [...byInstance.values()].toSorted(
+  return [...byInstance.values()].sort(
     (a, b) => compare(a.providerInstanceId, b.providerInstanceId) || compare(a.driver, b.driver),
   );
 };

@@ -270,6 +270,7 @@ import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
 import {
   isAutomaticCompletionRun,
   mergeQueuedMessages,
+  queuedMessagesStartingWith,
   queuedRunsInDeliveryOrder,
 } from "./QueuedRunOrder.ts";
 import { isRuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
@@ -3118,6 +3119,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   // Queue positions only order messages within their lane. Keep Send now ahead of older
   // notifications until the rewind waiter has reacquired the thread lock.
   const rewindStarts = new Map<ThreadId, { runId: RunId; selected: boolean }>();
+  // A checkpoint capture can leave a Send now start to the run-end reaction, which must not add
+  // the other waiting messages to it.
+  const sendNowRuns = new Map<ThreadId, RunId>();
 
   const startNextQueuedRunOnce = Effect.fn("Orchestrator.startNextQueuedRun")(
     function* (
@@ -3201,9 +3205,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (storedQueuedRun === undefined) {
         return;
       }
-      const queuedMessage = projection.messages.find(
-        (candidate) => candidate.id === storedQueuedRun.userMessageId,
-      );
       const modelSelection = queuedRunModelSelection(projection, storedQueuedRun);
       const queuedRun = {
         ...storedQueuedRun,
@@ -3289,6 +3290,36 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         );
         return unheld.length > 0;
       }
+      // Everything the user typed while waiting starts as one turn; "Send now" picks one message.
+      const batchProjection = projection;
+      const batch =
+        options?.queuedRunId === undefined && sendNowRuns.get(threadId) !== storedQueuedRun.id
+          ? queuedMessagesStartingWith(projection, storedQueuedRun, (run) =>
+              queuedRunModelSelection(batchProjection, run),
+            )
+          : undefined;
+      if (batch !== undefined) {
+        const now = yield* DateTime.now;
+        const steeredInto = { runId: storedQueuedRun.id, messageId: batch.message.id };
+        yield* writeSystemEvents([
+          {
+            type: "message.updated",
+            threadId,
+            runId: storedQueuedRun.id,
+            ...(storedQueuedRun.rootNodeId === null ? {} : { nodeId: storedQueuedRun.rootNodeId }),
+            providerInstanceId: storedQueuedRun.providerInstanceId,
+            occurredAt: now,
+            payload: { ...batch.message, updatedAt: now },
+          },
+          ...batch.joined.flatMap((run) =>
+            queuedRunCancellationEvents(batchProjection, { ...run, steeredInto }, now),
+          ),
+        ]);
+        projection = yield* readCommandProjection(threadId, recentRuns);
+      }
+      const queuedMessage = projection.messages.find(
+        (candidate) => candidate.id === storedQueuedRun.userMessageId,
+      );
       // Move queued ordinals after runs that started while they waited to preserve transcript and checkpoint order.
       // Started runs have prompts; cancelled queued messages do not.
       const newerRunIds = projection.runs
@@ -20650,6 +20681,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         const now = yield* DateTime.now;
         // A turn-end capture can defer the start; the selected message stays next in line.
+        if (selectedRun !== undefined) sendNowRuns.set(command.threadId, selectedRun.id);
         const messageOrder =
           selectedRun === undefined
             ? []
@@ -21278,6 +21310,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             if (thread === null || !isSubagentOf(thread, onlyIfSubagentOf)) return;
           }
           rewindStarts.delete(command.threadId);
+          sendNowRuns.delete(command.threadId);
           yield* worktreeSetupTracker.stopWorkspaceRetries(command.threadId);
         }),
       ),

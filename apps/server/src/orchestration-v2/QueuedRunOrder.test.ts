@@ -1,7 +1,11 @@
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { mergeQueuedMessages, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
+import {
+  mergeQueuedMessages,
+  queuedMessagesStartingWith,
+  queuedRunsInDeliveryOrder,
+} from "./QueuedRunOrder.ts";
 
 const at = (time: string) => DateTime.makeUnsafe(`2026-01-01T${time}Z`);
 const delegatedCompletion = {
@@ -216,5 +220,73 @@ describe("merging queued messages", () => {
       },
     ]);
     expect(merged.context?.records.map((record) => record.contextId)).toEqual(["x", "y"]);
+  });
+});
+
+describe("messages that start together", () => {
+  const model = (name: string) => ({ instanceId: "codex", model: name });
+  const queue = (
+    entries: ReadonlyArray<{
+      readonly text: string;
+      readonly run?: Record<string, unknown>;
+      readonly message?: Record<string, unknown>;
+    }>,
+  ) => {
+    const projection = {
+      runs: entries.map((entry, index) => ({
+        id: `run:${index}`,
+        ordinal: index + 1,
+        queuePosition: index + 1,
+        requestedAt: at(`10:00:0${index}`),
+        status: "queued",
+        userMessageId: `message:${index}`,
+        modelSelection: model("one"),
+        ...entry.run,
+      })),
+      messages: entries.map((entry, index) => ({
+        id: `message:${index}`,
+        text: entry.text,
+        attachments: [],
+        createdBy: "user",
+        ...entry.message,
+      })),
+    } as never as Parameters<typeof queuedMessagesStartingWith>[0];
+    return queuedMessagesStartingWith(projection, projection.runs[0]!, (run) => run.modelSelection)
+      ?.message.text;
+  };
+
+  it("joins the user's messages under the first one", () => {
+    expect(queue([{ text: "a" }, { text: "b" }, { text: "c" }])).toBe("a\n\nb\n\nc");
+    expect(queue([{ text: "a" }])).toBeUndefined();
+  });
+
+  it.each([
+    ["an agent message", { message: { createdBy: "agent" } }],
+    ["a linked agent's message", { message: { linkedSender: {} } }],
+    ["a guest message", { message: { context: { version: 1, guest: {}, records: [] } } }],
+    ["a notification", { message: { notification } }],
+    ["a held message", { run: { queueHeld: true } }],
+  ])("passes over %s", (_, other) => {
+    expect(queue([{ text: "a" }, { text: "other", ...other }, { text: "b" }])).toBe("a\n\nb");
+  });
+
+  it.each([
+    ["a command", { text: "/compact" }],
+    [
+      "a skill with an image",
+      { text: "/skill go", message: { attachments: [{ id: "image", type: "image" }] } },
+    ],
+    ["another model", { text: "x", run: { modelSelection: model("two") } }],
+    ["a fresh session", { text: "x", run: { freshContext: true } }],
+    ["a run with a result schema", { text: "x", run: { outputSchema: {} } }],
+    ["a scheduled message", { text: "x", message: { scheduledTaskId: "task" } }],
+    ["text over the turn limit", { text: "x".repeat(120_000) }],
+  ])("stops at %s, keeping the user's order", (_, other) => {
+    expect(queue([{ text: "a" }, { text: "b" }, other, { text: "c" }])).toBe("a\n\nb");
+  });
+
+  it("starts a command or an agent message alone", () => {
+    expect(queue([{ text: "/compact" }, { text: "a" }])).toBeUndefined();
+    expect(queue([{ text: "x", message: { createdBy: "agent" } }, { text: "a" }])).toBeUndefined();
   });
 });

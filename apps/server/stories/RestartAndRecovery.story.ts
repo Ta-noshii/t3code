@@ -218,7 +218,7 @@ describe("Spec: Provider Runtime Recovery", () => {
     return story(
       Story.runningTurn(t1, "clean up in the background"),
       Story.when(Thread.queue(t1, "next")),
-      Story.when(Thread.queue(t1, "last")),
+      Story.when(Thread.queue(t1, "last", { createdBy: "agent", creationSource: "mcp" })),
       Story.emit(Provider.approvalRequest(t1, { id: "background", background: true })),
       Story.emit(Provider.turnCompleted(t1)),
       Story.turnStarts(t1, "next"),
@@ -232,7 +232,7 @@ describe("Spec: Provider Runtime Recovery", () => {
         assert.deepEqual(order, ["user_message", "approval_request", "user_message"]);
       }),
       Story.emit(Provider.turnCompleted(t1)),
-      Story.turnStarts(t1, "last"),
+      Story.turnStarts(t1, /last$/),
       Story.emit(Provider.turnCompleted(t1)),
 
       Story.reconcile("startup"),

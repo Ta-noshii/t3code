@@ -39,7 +39,7 @@ See [images and videos](#images-and-videos-in-messages) for previewing and savin
 
 Choose your default follow-up behavior in **Settings → Chat → Follow-up behavior** (per client):
 
-- **Queue**: Holds the message on the server for the next turn.
+- **Queue**: Holds the message on the server for the next turn. If several are waiting, they go out together.
 - **Steer**: Injects the message into the running turn (when supported by the agent).
 
 Shortcuts while a turn is running:
@@ -173,6 +173,16 @@ Queued messages appear at the end of the thread (web/desktop) or above the compo
 - **Send now**: Injects it immediately into a running turn (or moves a slash command to the front of the queue).
 - **Edit**: Opens the message and its attachments in the composer without losing your existing draft.
 - **Remove**: Cancels the queued message.
+
+When the agent is ready, your waiting messages start the next turn together as one message, in
+queue order, with their attachments. That gives you one reply and one point to rewind to. These
+still get a turn of their own, and your messages after them wait for it:
+
+- Commands such as `/compact`.
+- Messages queued for a different model.
+- Messages that start a fresh session.
+
+Messages from other agents, guests and scheduled tasks are never mixed into yours.
 
 If you stop the agent or the server restarts, queued messages pause in order. Click **Resume** in an empty composer (or send a new message) to continue. When the provider supports native continuation, **Resume** continues without sending a new prompt.
 
