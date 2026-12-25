@@ -152,6 +152,14 @@ export function claudeResetCreditsToContract(
     const kind = grantKind(grant);
     byKind.set(kind, [...(byKind.get(kind) ?? []), grant]);
   }
+  // Offer the grant that runs out first, so a later one is not spent while it expires.
+  for (const grants of byKind.values()) {
+    grants.sort(
+      (left, right) =>
+        Date.parse(left.ends_at ?? "9999-12-31T00:00:00Z") -
+        Date.parse(right.ends_at ?? "9999-12-31T00:00:00Z"),
+    );
+  }
   const options = (Object.keys(RESET_KINDS) as Array<ResetKind>).flatMap(
     (kind): Array<ServerProviderResetCreditOption> => {
       const grants = byKind.get(kind);

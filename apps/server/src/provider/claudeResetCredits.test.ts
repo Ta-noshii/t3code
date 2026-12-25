@@ -51,7 +51,8 @@ describe("claudeResetCreditsToContract", () => {
             ends_at: "2027-03-09T07:59:00Z",
           }),
           grant({ id: "fable_b", gives_back_weekly: true, type: "weekly" }),
-          grant({ id: "session_a", type: "session" }),
+          grant({ id: "session_late", type: "session", ends_at: "2026-12-10T22:00:00Z" }),
+          grant({ id: "session_a", type: "session", ends_at: "2026-12-01T22:00:00Z" }),
           grant({ id: "spent", clears: ["seven_day"], resets_left: 0 }),
         ],
       },
@@ -64,11 +65,11 @@ describe("claudeResetCreditsToContract", () => {
         availableCount,
       ]),
     ).toEqual([
-      ["session_a", "5-hour reset", 1],
+      ["session_a", "5-hour reset", 2],
       ["weekly_a", "Weekly reset", 1],
       ["fable_a", "Fable reset", 2],
     ]);
-    expect(credits).toMatchObject({ availableCount: 4, nextCreditId: "weekly_a" });
+    expect(credits).toMatchObject({ availableCount: 5, nextCreditId: "weekly_a" });
   });
 });
 
