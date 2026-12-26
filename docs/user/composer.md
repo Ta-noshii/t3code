@@ -48,7 +48,7 @@ Shortcuts while a turn is running:
 - **Send oldest queued message now**: `Ctrl+Enter` sends the first queued message immediately outside the terminal and other text inputs (including while typing in the composer on macOS, or when the composer is empty on Windows/Linux). `Cmd+Shift+Enter` (macOS) or `Ctrl+Shift+Enter` (Windows/Linux) works from anywhere outside the terminal, including while typing in the composer. Remap `thread.steerQueuedMessage` in **Settings → Keybindings**.
 
 With two or more messages queued, **Send all** steers them into the running turn
-as one message, in queue order, with their attachments. Commands that run as their
+as one message, in queue order, with their attachments. With nothing running, it starts one turn with all of them. Commands that run as their
 own turn, such as `/compact`, stay queued. Mobile has the same button in the queue
 sheet.
 

@@ -271,6 +271,7 @@ import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
 import {
   isAutomaticCompletionRun,
   mergeQueuedMessages,
+  canJoinSendAll,
   queuedMessagesStartingWith,
   queuedSenderThreadIds,
   queuedRunsInDeliveryOrder,
@@ -3124,6 +3125,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   // A checkpoint capture can leave a Send now start to the run-end reaction, which must not add
   // the other waiting messages to it.
   const sendNowRuns = new Map<ThreadId, RunId>();
+  // The first run of a Send all on a thread with nothing running: every other message joins it.
+  const sendAllRuns = new Map<ThreadId, RunId>();
 
   const startNextQueuedRunOnce = Effect.fn("Orchestrator.startNextQueuedRun")(
     function* (
@@ -3295,13 +3298,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // What the user typed while waiting starts as one turn, and so do messages from other
       // agents; "Send now" picks one message.
       const batchProjection = projection;
+      const sendsAll = sendAllRuns.get(threadId) === storedQueuedRun.id;
+      if (sendsAll) sendAllRuns.delete(threadId);
       const batch =
-        options?.queuedRunId === undefined && sendNowRuns.get(threadId) !== storedQueuedRun.id
+        sendsAll ||
+        (options?.queuedRunId === undefined && sendNowRuns.get(threadId) !== storedQueuedRun.id)
           ? queuedMessagesStartingWith(
               projection,
               storedQueuedRun,
               (run) => queuedRunModelSelection(batchProjection, run),
-              settings.queuedMessageBatching,
+              sendsAll ? "everyone" : settings.queuedMessageBatching,
             )
           : undefined;
       const firstInBatch = batch?.messages[0];
@@ -21346,11 +21352,55 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     } satisfies OrchestratorV2DispatchResult;
   }, withCommandMetrics);
 
+  /**
+   * Sending a waiting message names the turn it was pressed in, which can end on the way here. It
+   * then goes into the turn running now, or starts one: the user wants it sent either way.
+   */
+  const forCurrentTurn = Effect.fn("Orchestrator.forCurrentTurn")(function* (
+    command: Extract<
+      DispatchCommand,
+      { readonly type: "queued-message.promote-to-steer" | "queued-messages.send-all" }
+    >,
+  ) {
+    const { runs } = yield* loadProjectionForCommand(command, ["runs"], {
+      runStatuses: ["queued", "preparing", "starting", "running", "waiting"],
+    });
+    const active = runs.filter(isActiveRun);
+    if (active.some((run) => run.id === command.targetRunId)) return command;
+    const current = active.find((run) => run.status === "running");
+    if (current !== undefined) return { ...command, targetRunId: current.id };
+    if (active.length > 0) return command;
+    const { messages } = yield* loadProjectionForCommand(command, ["messages"], {
+      messageIds: runs.map((run) => run.userMessageId),
+      messageRoles: ["user"],
+    });
+    const queued = { runs, messages };
+    const runId =
+      command.type === "queued-message.promote-to-steer"
+        ? command.queuedRunId
+        : queuedRunsInDeliveryOrder(queued).find((run) => canJoinSendAll(queued, run))?.id;
+    // Nothing waits any more, so the command itself says why it cannot be sent.
+    if (runId === undefined || !runs.some((run) => run.id === runId)) return command;
+    if (command.type === "queued-messages.send-all") sendAllRuns.set(command.threadId, runId);
+    return {
+      type: "queued-run.start" as const,
+      commandId: command.commandId,
+      threadId: command.threadId,
+      runId,
+    };
+  });
+
   // Before releasing the thread lock, an accepted Stop must invalidate waiting retries, and a
   // committed move must drop the launch failure of the workspace it left.
   const dispatchWithReceiptEffect: typeof dispatchCommandWithReceipt = (...args) => {
-    const [command] = args;
-    const dispatch = dispatchCommandWithReceipt(...args);
+    const [command, ...rest] = args;
+    const dispatch =
+      command.type === "queued-messages.send-all" ||
+      (command.type === "queued-message.promote-to-steer" && command.unattended !== true)
+        ? forCurrentTurn(command).pipe(
+            Effect.flatMap((current) => dispatchCommandWithReceipt(current, ...rest)),
+          )
+        : dispatchCommandWithReceipt(...args);
     if (command.type !== "thread.stop" && command.type !== "thread.workspace.move") return dispatch;
     const onlyIfSubagentOf = command.type === "thread.stop" ? command.onlyIfSubagentOf : undefined;
     return dispatch.pipe(
@@ -21368,6 +21418,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
           rewindStarts.delete(command.threadId);
           sendNowRuns.delete(command.threadId);
+          sendAllRuns.delete(command.threadId);
           yield* worktreeSetupTracker.stopWorkspaceRetries(command.threadId);
         }),
       ),

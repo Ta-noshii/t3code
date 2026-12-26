@@ -208,10 +208,11 @@ function batchKind(message: OrchestrationV2ConversationMessage): "user" | "agent
 function canShareTurn(
   run: OrchestrationV2Run,
   message: OrchestrationV2ConversationMessage,
+  sendAll = false,
 ): boolean {
   return (
     // Agent sends queue explicitly by default, so there it does not ask for a separate turn.
-    (run.explicitQueue !== true || message.createdBy === "agent") &&
+    (sendAll || run.explicitQueue !== true || message.createdBy === "agent") &&
     run.freshContext !== true &&
     run.outputSchema === undefined &&
     (run.delegatedTaskId === undefined || message.createdBy === "agent") &&
@@ -229,17 +230,30 @@ function canShareTurn(
   );
 }
 
+/** Whether "Send all" on a thread with nothing running puts this message in the turn it starts. */
+export function canJoinSendAll(
+  projection: Pick<OrchestrationV2ThreadProjection, "messages">,
+  run: OrchestrationV2Run,
+): boolean {
+  const message = projection.messages.find((candidate) => candidate.id === run.userMessageId);
+  return (
+    run.status === "queued" &&
+    message !== undefined &&
+    batchKind(message) !== undefined &&
+    canShareTurn(run, message, true)
+  );
+}
+
 /**
  * The waiting messages that start as one turn with `first`, or none when it starts alone: the
- * user's with the user's, or agents' with agents'. The other kind and automatic deliveries are
- * passed over. The order within a kind never changes, so the first message that needs its own
- * turn ends the batch.
+ * user's or agents', in their order, up to the first that needs its own turn. For `everyone`
+ * ("Send all") both kinds share it, and messages that need their own turn are passed over.
  */
 export function queuedMessagesStartingWith(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages">,
   first: OrchestrationV2Run,
   modelSelectionOf: (run: OrchestrationV2Run) => ModelSelection,
-  batching: QueuedMessageBatching,
+  batching: QueuedMessageBatching | "everyone",
 ):
   | {
       readonly messages: ReadonlyArray<OrchestrationV2ConversationMessage>;
@@ -250,12 +264,13 @@ export function queuedMessagesStartingWith(
     projection.messages.find((message) => message.id === run.userMessageId);
   const firstMessage = messageOf(first);
   const kind = firstMessage === undefined ? undefined : batchKind(firstMessage);
+  const everyone = batching === "everyone";
   if (
     firstMessage === undefined ||
     kind === undefined ||
     batching === "off" ||
-    (kind === "agent" && batching !== "all") ||
-    !canShareTurn(first, firstMessage)
+    (kind === "agent" && batching === "user") ||
+    !canShareTurn(first, firstMessage, everyone)
   ) {
     return undefined;
   }
@@ -265,14 +280,16 @@ export function queuedMessagesStartingWith(
   for (const run of queuedRunsInDeliveryOrder(projection)) {
     if (run.id === first.id || run.queueHeld === true) continue;
     const message = messageOf(run);
-    if (message === undefined || batchKind(message) !== kind) continue;
+    if (message === undefined) continue;
+    if (everyone ? !canJoinSendAll(projection, run) : batchKind(message) !== kind) continue;
     if (
-      !canShareTurn(run, message) ||
+      !canShareTurn(run, message, everyone) ||
       // The turn reports as its first run's task. Without one, a follow-up's parent would never
       // be woken, so the follow-up leads the next batch instead.
       (run.delegatedTaskId !== undefined && first.delegatedTaskId === undefined) ||
       !modelSelectionsEqual(modelSelectionOf(run), modelSelection)
     ) {
+      if (everyone) continue;
       break;
     }
     const next = mergeQueuedMessages([...messages, message]);

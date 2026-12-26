@@ -54,6 +54,8 @@ export interface QueuedThreadRun {
 
 export interface ThreadQueueWorkflowState {
   readonly activeRun: Run | null;
+  /** The newest run that is not waiting, ended or not. */
+  readonly latestRunId: Run["id"] | null;
   readonly queuedRuns: ReadonlyArray<QueuedThreadRun>;
   readonly isHeld: boolean;
   readonly canPromoteToSteer: boolean;
@@ -242,8 +244,15 @@ export function deriveThreadQueueWorkflowState(
     };
   });
 
+  const latestRun = projection.runs.reduce<Run | null>(
+    (latest, run) =>
+      run.status !== "queued" && (latest === null || run.ordinal > latest.ordinal) ? run : latest,
+    null,
+  );
+
   return {
     activeRun,
+    latestRunId: latestRun?.id ?? null,
     queuedRuns,
     isHeld: projection.runs.some((run) => run.status === "queued" && run.queueHeld === true),
     canSendNow:
@@ -272,6 +281,26 @@ export function getSendAllQueuedRuns<
   T extends { readonly text: string; readonly attachments: ReadonlyArray<unknown> },
 >(queuedRuns: ReadonlyArray<T>): ReadonlyArray<T> {
   return queuedRuns.filter(({ text, attachments }) => !isSlashCommand({ text, attachments }));
+}
+
+/**
+ * What "Send all" offers: how many messages it sends and the turn it names. With nothing running
+ * that is the last turn, and the server starts a new one. Null when it cannot be used.
+ */
+export function sendAllQueued(
+  workflow: Omit<ThreadQueueWorkflowState, "isHeld"> | null,
+): { readonly count: number; readonly targetRunId: Run["id"]; readonly steers: boolean } | null {
+  if (workflow === null) return null;
+  const count = getSendAllQueuedRuns(workflow.queuedRuns).length;
+  if (count < 2) return null;
+  if (workflow.activeRun !== null) {
+    return workflow.canPromoteToSteer && !workflow.promoteSkipsCompaction
+      ? { count, targetRunId: workflow.activeRun.id, steers: true }
+      : null;
+  }
+  return workflow.canSendNow && workflow.latestRunId !== null
+    ? { count, targetRunId: workflow.latestRunId, steers: false }
+    : null;
 }
 
 /** A move inserts before the destination's successor. Null appends, undefined disables. */

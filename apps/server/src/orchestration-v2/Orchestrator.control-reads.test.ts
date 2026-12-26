@@ -4361,3 +4361,90 @@ it.effect("keeps a used side chat without reading its history", () =>
     assert.isNull((yield* projections.getThread(threadId)).deletedAt);
   }).pipe(Effect.provide(layerTest)),
 );
+
+it.effect(
+  "a message sent now after its turn ended starts one, and Send all takes every message",
+  () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const waitingBehindEndedTurn = Effect.fnUntraced(function* (name: string) {
+        const threadId = ThreadId.make(`thread:${name}`);
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make(`create:${name}`),
+          threadId,
+          projectId: ProjectId.make(`project:${name}`),
+          title: name,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          createdBy: "user",
+          creationSource: "web",
+        });
+        for (const [text, createdBy] of [
+          ["work", "user"],
+          ["mine", "user"],
+          ["theirs", "agent"],
+        ] as const) {
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make(`send:${name}:${text}`),
+            threadId,
+            messageId: MessageId.make(`message:${name}:${text}`),
+            text,
+            attachments: [],
+            dispatchMode: { type: text === "work" ? "start_immediately" : "queue_after_active" },
+            createdBy,
+            creationSource: createdBy === "agent" ? "mcp" : "web",
+          });
+        }
+        const { runs } = yield* projections.getThreadProjection(threadId);
+        const ended = runs[0]!;
+        yield* projections.apply({
+          id: EventId.make(`event:${name}:ended`),
+          type: "run.updated",
+          threadId,
+          occurredAt: now,
+          payload: { ...ended, status: "completed", completedAt: now },
+        });
+        const state = projections.getThreadProjection(threadId).pipe(
+          Effect.map(({ runs, messages }) =>
+            runs.slice(1).map((run) => ({
+              status: run.status,
+              text: messages.find((message) => message.id === run.userMessageId)?.text,
+            })),
+          ),
+        );
+        return { threadId, ended, queued: runs.slice(1), state };
+      });
+
+      const one = yield* waitingBehindEndedTurn("send-now-late");
+      yield* orchestrator.dispatch({
+        type: "queued-message.promote-to-steer",
+        commandId: CommandId.make("send-now-late"),
+        threadId: one.threadId,
+        queuedRunId: one.queued[1]!.id,
+        targetRunId: one.ended.id,
+      });
+      assert.deepEqual(yield* one.state, [
+        { status: "queued", text: "mine" },
+        { status: "starting", text: "theirs" },
+      ]);
+
+      const all = yield* waitingBehindEndedTurn("send-all-idle");
+      yield* orchestrator.dispatch({
+        type: "queued-messages.send-all",
+        commandId: CommandId.make("send-all-idle"),
+        threadId: all.threadId,
+        targetRunId: all.ended.id,
+      });
+      const [first, second] = yield* all.state;
+      assert.equal(first?.status, "starting");
+      assert.match(first?.text ?? "", /mine[^]+theirs/);
+      assert.equal(second?.status, "cancelled");
+    }).pipe(Effect.provide(makeTestLayer())),
+);

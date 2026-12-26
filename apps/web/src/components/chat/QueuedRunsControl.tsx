@@ -5,7 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   deriveThreadQueueWorkflowState,
-  getSendAllQueuedRuns,
+  sendAllQueued,
   queuedRunMoves,
 } from "@t3tools/client-runtime/state/thread-workflows";
 import {
@@ -133,7 +133,7 @@ export function QueuedRunsControl({
   )?.projection;
   const promote = useAtomCommand(threadEnvironment.promoteQueuedRun);
   const resume = useAtomCommand(threadEnvironment.resumeThreadQueue);
-  const sendAllQueued = useAtomCommand(threadEnvironment.sendAllQueuedMessages);
+  const sendAllMessages = useAtomCommand(threadEnvironment.sendAllQueuedMessages);
   const cancel = useAtomCommand(threadEnvironment.cancelQueuedRun);
   const reorder = useAtomCommand(threadEnvironment.reorderQueuedRun);
   const [showAll, setShowAll] = useState(false);
@@ -237,19 +237,14 @@ export function QueuedRunsControl({
     }
   };
 
-  const sendAllCount = getSendAllQueuedRuns(queued).length;
-  const canSendAll =
-    activeRun !== null &&
-    workflow?.canPromoteToSteer === true &&
-    !workflow.promoteSkipsCompaction &&
-    sendAllCount >= 2;
+  const allQueued = props.workspaceMissing ? null : sendAllQueued(workflow);
   const sendAll = async () => {
-    if (activeRun === null || !canSendAll || steerInFlightRef.current) return;
+    if (allQueued === null || steerInFlightRef.current) return;
     steerInFlightRef.current = true;
-    setBusyRunId(activeRun.id);
-    await sendAllQueued({
+    setBusyRunId(allQueued.targetRunId);
+    await sendAllMessages({
       environmentId: props.environmentId,
-      input: { threadId: props.threadId, targetRunId: activeRun.id },
+      input: { threadId: props.threadId, targetRunId: allQueued.targetRunId },
     });
     steerInFlightRef.current = false;
     setBusyRunId(null);
@@ -350,7 +345,7 @@ export function QueuedRunsControl({
           },
         )}`}
       </span>
-      {canSendAll ? (
+      {allQueued !== null ? (
         <div className="flex justify-end">
           <Tooltip>
             <TooltipTrigger render={<span className="flex shrink-0" />}>
@@ -361,11 +356,13 @@ export function QueuedRunsControl({
                 onClick={() => void sendAll()}
               >
                 <CornerUpRightIcon />
-                {gt`Send all ${{ count: sendAllCount }}`}
+                {gt`Send all ${{ count: allQueued.count }}`}
               </Button>
             </TooltipTrigger>
             <TooltipPopup>
-              {gt`Send ${{ count: sendAllCount }} queued messages now as one steer`}
+              {allQueued.steers
+                ? gt`Send ${{ count: allQueued.count }} queued messages now as one steer`
+                : gt`Start one turn with ${{ count: allQueued.count }} queued messages`}
             </TooltipPopup>
           </Tooltip>
         </div>

@@ -295,7 +295,7 @@ describe("messages that start together", () => {
       readonly run?: Record<string, unknown>;
       readonly message?: Record<string, unknown>;
     }>,
-    batching: "off" | "user" | "all" = "all",
+    batching: "off" | "user" | "all" | "everyone" = "all",
   ) => {
     const projection = {
       runs: entries.map((entry, index) => ({
@@ -373,6 +373,23 @@ describe("messages that start together", () => {
     expect(queue(entries, "off")).toBeUndefined();
     expect(queue([{ text: "c" }, { text: "d" }], "user")).toBe("c\n\nd");
     expect(queue([{ text: "c" }, { text: "d" }], "off")).toBeUndefined();
+  });
+
+  it("sends everyone's messages in one turn for Send all, except those that need their own", () => {
+    expect(
+      queue(
+        [
+          { text: "mine", run: { explicitQueue: true } },
+          { text: "theirs", message: agent },
+          { text: "/compact" },
+          { text: "a wake", message: { notification } },
+          { text: "last" },
+        ],
+        "everyone",
+      ),
+    ).toMatch(
+      /^From the user:\n\nmine\n\nFrom <?t3-thread[^\n]+:\n\ntheirs\n\nFrom the user:\n\nlast$/,
+    );
   });
 
   it("lets a parent's follow-up join only a batch that another follow-up leads", () => {
