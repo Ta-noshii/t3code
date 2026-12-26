@@ -666,6 +666,67 @@ it.effect("waitForThread sees a declined promoted message cancelled while its ho
   }).pipe(Effect.provide(makeLayer())),
 );
 
+it.effect("waitForThread answers with the turn a queued message was merged into", () =>
+  Effect.gen(function* () {
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    const sink = yield* EventSink.EventSinkV2;
+    const now = yield* DateTime.now;
+    const thread = makeThread(ThreadId.make("thread:merged"), now);
+    const queued = (id: string, ordinal: number) =>
+      makeRun(thread.id, RunId.make(id), now, { ordinal, status: "queued", startedAt: null });
+    const host = queued("host", 1);
+    const joined = queued("joined", 2);
+    const message = (run: typeof host) =>
+      makeMessage(thread.id, run.userMessageId, now, { role: "user", runId: run.id });
+    yield* sink.write({
+      events: [
+        threadCreatedEvent("thread", thread),
+        runEvent("host", "run.created", host),
+        runEvent("joined", "run.created", joined),
+        messageUpdatedEvent("host-message", message(host)),
+        messageUpdatedEvent("joined-message", message(joined)),
+      ],
+    });
+    const waiter = yield* threads
+      .waitForThread({
+        threadId: thread.id,
+        projectId: thread.projectId,
+        runId: joined.id,
+        timeoutMs: 15_000,
+        untilDelegatedWorkSettled: true,
+      })
+      .pipe(Effect.forkChild);
+    yield* TestClock.adjust(0);
+    yield* sink.write({
+      events: [
+        runEvent("joined-merged", "run.updated", {
+          ...joined,
+          status: "cancelled",
+          completedAt: now,
+          steeredInto: { runId: host.id, messageId: host.userMessageId },
+        }),
+        runEvent("host-started", "run.updated", { ...host, status: "running", startedAt: now }),
+      ],
+    });
+    yield* TestClock.adjust(0);
+    yield* sink.write({
+      events: [
+        runEvent("host-done", "run.updated", {
+          ...host,
+          status: "completed",
+          startedAt: now,
+          completedAt: now,
+        }),
+      ],
+    });
+    expect(yield* Fiber.join(waiter)).toMatchObject({
+      timedOut: false,
+      run: { id: host.id, status: "completed" },
+      resultRun: { id: host.id },
+    });
+  }).pipe(Effect.provide(makeLayer())),
+);
+
 it.effect(
   "waitForThread follows a promoted message back to the queue when steering is declined",
   () =>

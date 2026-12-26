@@ -1428,6 +1428,8 @@ const make = Effect.gen(function* () {
     let targetRunId = selectedRun.id;
     // Work counts from the run that answers, so sends queued after it are left out.
     let anchorRun = selectedRun;
+    // The message that carried this run's text: its own, or the one it was merged into.
+    let carriedBy = selectedRun.userMessageId;
     const untilDelegatedWorkSettled = input.untilDelegatedWorkSettled === true;
     const outcome = Effect.fnUntraced(function* (runs: ReadonlyArray<OrchestrationV2Run>) {
       const requestedId = input.runId ?? targetRunId;
@@ -1445,7 +1447,8 @@ const make = Effect.gen(function* () {
       } else if (found.status === "cancelled") {
         // Send now cancels the queued run. Its message can move again if the turn
         // declines it or ends without reading it, so follow the message on each read.
-        const movedTo = yield* messageRunId(found.userMessageId);
+        carriedBy = found.steeredInto?.messageId ?? found.userMessageId;
+        const movedTo = yield* messageRunId(carriedBy);
         if (movedTo != null && movedTo !== found.id) {
           chain = yield* readRunsWith([movedTo]);
           current = chain.find((run) => run.id === movedTo) ?? found;
@@ -1463,9 +1466,9 @@ const make = Effect.gen(function* () {
         terminal &&
         (input.untilStarted !== true || untilDelegatedWorkSettled) &&
         input.runId !== undefined &&
-        anchorRun.userMessageId !== selectedRun.userMessageId
+        anchorRun.userMessageId !== carriedBy
       ) {
-        const messageId = selectedRun.userMessageId;
+        const messageId = carriedBy;
         const afterSequence = yield* orchestrator
           .getThreadEventSequence(input.threadId)
           .pipe(Effect.mapError(loadError));
@@ -1703,7 +1706,7 @@ const make = Effect.gen(function* () {
 
     const steerDeliverySettled = Stream.fromQueue(steerDeliveries).pipe(
       Stream.switchMap(({ runId, afterSequence }) => {
-        const messageId = selectedRun.userMessageId;
+        const messageId = carriedBy;
         return Stream.merge(
           Stream.fromEffect(
             orchestrator.awaitActiveSteerDelivery(input.threadId, { messageId, runId }),

@@ -183,7 +183,11 @@ still get a turn of their own, and your messages after them wait for it:
 - Messages queued for a different model.
 - Messages that start a fresh session.
 
-Messages from other agents, guests and scheduled tasks are never mixed into yours.
+Messages from other agents start together the same way, in a turn separate from yours, and
+each one names its sender. Messages from guests and scheduled tasks keep their own turns.
+
+To send only your own messages together, or none, change **Settings → Threads → Advanced →
+Send queued messages together**.
 
 If you stop the agent or the server restarts, queued messages pause in order. Click **Resume** in an empty composer (or send a new message) to continue. When the provider supports native continuation, **Resume** continues without sending a new prompt.
 

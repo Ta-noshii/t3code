@@ -57,7 +57,10 @@ export interface StoryOptions extends Pick<
 > {
   readonly name?: string;
   readonly defaultModel?: ModelSelection;
-  readonly settings?: { readonly backgroundCompactionEnabled?: boolean };
+  readonly settings?: {
+    readonly backgroundCompactionEnabled?: boolean;
+    readonly queuedMessageBatching?: "off" | "user" | "all";
+  };
 }
 
 export interface StoryRunner<Key extends string> {

@@ -964,6 +964,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("output token paragraph buffered wait turn legacy")],
   },
   {
+    id: "queued-message-batching",
+    title: msg("Send queued messages together"),
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    searchTerms: [msg("queue batch bulk merge combine send all waiting agents one turn")],
+  },
+  {
     id: "message-timestamps-for-agents",
     title: msg("Message times for agents"),
     to: "/settings/threads",
@@ -1106,10 +1113,10 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "canvas-folder",
-    title: "Canvas folder",
+    title: msg("Canvas folder"),
     to: "/settings/general",
     scope: "project-defaults",
-    searchTerms: ["excalidraw canvases diagrams drawing folder t3.json"],
+    searchTerms: [msg("excalidraw canvases diagrams drawing folder t3.json")],
   },
   {
     id: "start-from-origin",

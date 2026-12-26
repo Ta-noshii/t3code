@@ -271,6 +271,7 @@ import {
   isAutomaticCompletionRun,
   mergeQueuedMessages,
   queuedMessagesStartingWith,
+  queuedSenderThreadIds,
   queuedRunsInDeliveryOrder,
 } from "./QueuedRunOrder.ts";
 import { isRuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
@@ -3290,17 +3291,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         );
         return unheld.length > 0;
       }
-      // Everything the user typed while waiting starts as one turn; "Send now" picks one message.
+      // What the user typed while waiting starts as one turn, and so do messages from other
+      // agents; "Send now" picks one message.
       const batchProjection = projection;
       const batch =
         options?.queuedRunId === undefined && sendNowRuns.get(threadId) !== storedQueuedRun.id
-          ? queuedMessagesStartingWith(projection, storedQueuedRun, (run) =>
-              queuedRunModelSelection(batchProjection, run),
+          ? queuedMessagesStartingWith(
+              projection,
+              storedQueuedRun,
+              (run) => queuedRunModelSelection(batchProjection, run),
+              settings.queuedMessageBatching,
             )
           : undefined;
-      if (batch !== undefined) {
+      const firstInBatch = batch?.messages[0];
+      if (batch !== undefined && firstInBatch !== undefined) {
         const now = yield* DateTime.now;
-        const steeredInto = { runId: storedQueuedRun.id, messageId: batch.message.id };
+        const steeredInto = { runId: storedQueuedRun.id, messageId: firstInBatch.id };
+        const titles = yield* projectionStore.getThreadTitles(
+          queuedSenderThreadIds(batch.messages),
+        );
         yield* writeSystemEvents([
           {
             type: "message.updated",
@@ -3309,7 +3318,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ...(storedQueuedRun.rootNodeId === null ? {} : { nodeId: storedQueuedRun.rootNodeId }),
             providerInstanceId: storedQueuedRun.providerInstanceId,
             occurredAt: now,
-            payload: { ...batch.message, updatedAt: now },
+            payload: {
+              ...firstInBatch,
+              ...mergeQueuedMessages(batch.messages, titles),
+              updatedAt: now,
+            },
           },
           ...batch.joined.flatMap((run) =>
             queuedRunCancellationEvents(batchProjection, { ...run, steeredInto }, now),
@@ -15533,7 +15546,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         });
       }
 
-      const merged = mergeQueuedMessages(sendable.map(({ message }) => message));
+      const queuedMessages = sendable.map(({ message }) => message);
+      const titles = yield* projectionStore
+        .getThreadTitles(queuedSenderThreadIds(queuedMessages))
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+          ),
+        );
+      const merged = mergeQueuedMessages(queuedMessages, titles);
+      const attribution = { ...first.message, ...merged };
       yield* dispatchSteerIntoRun({
         command,
         events,
@@ -15546,14 +15568,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         attachments: merged.attachments,
         context: merged.context,
         mergedParts: merged.mergedParts,
-        createdBy: first.message.createdBy,
-        creationSource: first.message.creationSource,
-        ...(first.message.scheduledTaskId === undefined
+        createdBy: attribution.createdBy,
+        creationSource: attribution.creationSource,
+        ...(attribution.scheduledTaskId === undefined
           ? {}
-          : { scheduledTaskId: first.message.scheduledTaskId }),
-        ...(first.message.senderThreadId === undefined
+          : { scheduledTaskId: attribution.scheduledTaskId }),
+        ...(attribution.senderThreadId === undefined
           ? {}
-          : { senderThreadId: first.message.senderThreadId }),
+          : { senderThreadId: attribution.senderThreadId }),
         forceRestart: false,
       });
     },
@@ -19348,7 +19370,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           const receiving = runs.find((run) => run.id === steeredInto.runId);
           // The steer item starts completed before the provider has the message; only the
           // turn's end and the settled steer effect make its status final.
-          if (receiving !== undefined && isActiveRun(receiving)) return;
+          // A batch's run is still queued when the messages it took are cancelled.
+          if (
+            receiving !== undefined &&
+            (isActiveRun(receiving) || receiving.status === "queued")
+          ) {
+            return;
+          }
           const effect = yield* effectOutbox
             .firstSteers(childThreadId, [steeredInto.messageId])
             .pipe(

@@ -125,6 +125,51 @@ describe("Spec: Delegated Completion Delivery", () => {
     );
   });
 
+  it.effect("follow-ups that start as one turn wake the parent once with its reply", () => {
+    const parent = Thread.ref("batched-followups-parent");
+    const child = Thread.ref("batched-followups-child");
+    const sibling = Thread.ref("batched-followups-sibling");
+    return story(
+      Story.runningTurn(parent, "delegate the work"),
+      Story.when(Thread.delegate(parent, "build it", { as: child })),
+      Story.turnStarts(child, /build it/),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.emit(Provider.assistantMessage(child, "BUILT")),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.turnStarts(parent, /BUILT/),
+      Story.emit(Provider.turnCompleted(parent)),
+
+      Story.when(Thread.agentMessage(parent, child, "Now test it.")),
+      Story.turnStarts(child, /Now test it\.$/),
+      Story.when(Thread.agentMessage(parent, child, "Also add a.")),
+      Story.when(Thread.agentMessage(sibling, child, "Note from a sibling.")),
+      Story.when(Thread.agentMessage(parent, child, "Also add b.")),
+      Story.emit(Provider.assistantMessage(child, "TESTED")),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.turnStarts(child, /Also add a\.[^]*Note from a sibling\.[^]*Also add b\.$/),
+      Story.turnStarts(parent, /TESTED/),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.projection(parent, (p) => {
+        // The joined follow-ups settle when the turn that carries them ends.
+        assert.deepEqual(p.subagents.map((task) => task.status).toSorted(), [
+          "completed",
+          "completed",
+          "pending",
+          "pending",
+          "running",
+        ]);
+      }),
+
+      Story.emit(Provider.assistantMessage(child, "ADDED")),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.turnStarts(parent, /ADDED/),
+      Story.projection(parent, (p) => {
+        assert.isTrue(p.subagents.every((task) => task.status === "completed"));
+        assert.strictEqual(p.runs.filter((run) => run.status === "queued").length, 0);
+      }),
+    );
+  });
+
   it.effect("settles each follow-up whose grandchild result lands in one shared wake", () => {
     const parent = Thread.ref("shared-wake-parent");
     const child = Thread.ref("shared-wake-child");

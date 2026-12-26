@@ -1,6 +1,8 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
+import { withMergedPartNotes } from "./messageTimestamp.ts";
 import {
   mergeQueuedMessages,
   queuedMessagesStartingWith,
@@ -198,11 +200,18 @@ describe("merging queued messages", () => {
   const mention = (contextId: string) =>
     ({ contextId, kind: "mention", label: contextId, path: `src/${contextId}.ts` }) as never;
 
+  const typed = { createdBy: "user", creationSource: "web" } as const;
+
   it("joins texts in order with a blank line and keeps every attachment", () => {
     const merged = mergeQueuedMessages([
-      { text: "First\n", attachments: [image("a")], createdAt: at("10:00:00") },
-      { text: "   ", attachments: [image("b")], createdAt: at("10:01:00") },
-      { text: "Second", attachments: [image("c"), image("a")], createdAt: at("10:02:00") },
+      { ...typed, text: "First\n", attachments: [image("a")], createdAt: at("10:00:00") },
+      { ...typed, text: "   ", attachments: [image("b")], createdAt: at("10:01:00") },
+      {
+        ...typed,
+        text: "Second",
+        attachments: [image("c"), image("a")],
+        createdAt: at("10:02:00"),
+      },
     ]);
     expect(merged.text).toBe("First\n\nSecond");
     expect(merged.attachments.map((attachment) => attachment.id)).toEqual(["a", "b", "c"]);
@@ -212,20 +221,22 @@ describe("merging queued messages", () => {
       { sentAt: "2026-01-01T10:01:00.000Z", textLength: 0, attachmentIds: ["b"] },
       { sentAt: "2026-01-01T10:02:00.000Z", textLength: 6, attachmentIds: ["c", "a"] },
     ]);
-    const later = { text: "Third", attachments: [], createdAt: at("10:03:00") };
+    const later = { ...typed, text: "Third", attachments: [], createdAt: at("10:03:00") };
     expect(mergeQueuedMessages([{ ...later, ...merged }, later]).mergedParts).toHaveLength(4);
   });
 
   it("carries each message's context records once", () => {
     const merged = mergeQueuedMessages([
       {
+        ...typed,
         text: "One",
         attachments: [],
         createdAt: at("10:00:00"),
         context: { version: 1, records: [mention("x")] },
       },
-      { text: "Two", attachments: [], createdAt: at("10:00:00") },
+      { ...typed, text: "Two", attachments: [], createdAt: at("10:00:00") },
       {
+        ...typed,
         text: "Three",
         attachments: [],
         createdAt: at("10:00:00"),
@@ -233,6 +244,46 @@ describe("merging queued messages", () => {
       },
     ]);
     expect(merged.context?.records.map((record) => record.contextId)).toEqual(["x", "y"]);
+  });
+
+  it("names every sender once a merged message has several, and credits none of them", () => {
+    const agent = { createdBy: "agent", creationSource: "mcp", attachments: [] } as const;
+    const lead = { ...agent, senderThreadId: ThreadId.make("lead"), createdAt: at("10:00:00") };
+    const merged = mergeQueuedMessages(
+      [
+        { ...lead, text: "Rebase." },
+        {
+          ...agent,
+          text: "Look.",
+          createdAt: at("10:01:00"),
+          linkedSender: {
+            environmentId: EnvironmentId.make("laptop"),
+            threadId: ThreadId.make("far"),
+            title: "Far away",
+          },
+        },
+        { ...typed, text: "Mine.", attachments: [], createdAt: at("10:02:00") },
+      ],
+      { lead: "Swarm lead" },
+    );
+    expect(merged).toMatchObject({
+      text: "From [Swarm lead](t3-thread://v1/lead):\n\nRebase.\n\nFrom [Far away](t3-thread://v2/laptop/far):\n\nLook.\n\nFrom the user:\n\nMine.",
+      createdBy: "user",
+      creationSource: "web",
+      senderThreadId: undefined,
+    });
+    expect(
+      withMergedPartNotes({ ...merged, createdAt: at("10:00:00") }, { timestamps: true }),
+    ).toMatch(
+      /Rebase\.\n\n\[sent [^\]]+\] From \[Far away\][^]+\n\n\[sent [^\]]+\] From the user:/,
+    );
+
+    const single = mergeQueuedMessages([
+      { ...lead, text: "a" },
+      { ...lead, text: "b" },
+    ]);
+    expect(single.text).toBe("a\n\nb");
+    expect(single).not.toHaveProperty("senderThreadId");
   });
 });
 
@@ -244,6 +295,7 @@ describe("messages that start together", () => {
       readonly run?: Record<string, unknown>;
       readonly message?: Record<string, unknown>;
     }>,
+    batching: "off" | "user" | "all" = "all",
   ) => {
     const projection = {
       runs: entries.map((entry, index) => ({
@@ -265,8 +317,13 @@ describe("messages that start together", () => {
         ...entry.message,
       })),
     } as never as Parameters<typeof queuedMessagesStartingWith>[0];
-    return queuedMessagesStartingWith(projection, projection.runs[0]!, (run) => run.modelSelection)
-      ?.message.text;
+    const batch = queuedMessagesStartingWith(
+      projection,
+      projection.runs[0]!,
+      (run) => run.modelSelection,
+      batching,
+    );
+    return batch && mergeQueuedMessages(batch.messages).text;
   };
 
   it("joins the user's messages under the first one", () => {
@@ -299,8 +356,33 @@ describe("messages that start together", () => {
     expect(queue([{ text: "a" }, { text: "b" }, other, { text: "c" }])).toBe("a\n\nb");
   });
 
-  it("starts a command or an agent message alone", () => {
+  it("starts a command alone", () => {
     expect(queue([{ text: "/compact" }, { text: "a" }])).toBeUndefined();
-    expect(queue([{ text: "x", message: { createdBy: "agent" } }, { text: "a" }])).toBeUndefined();
+  });
+
+  const agent = { createdBy: "agent", creationSource: "mcp", senderThreadId: "lead" };
+
+  it("joins agent messages with each other, never with the user's", () => {
+    const entries = [
+      { text: "a", message: agent, run: { explicitQueue: true } },
+      { text: "mine" },
+      { text: "b", message: agent },
+    ];
+    expect(queue(entries)).toBe("a\n\nb");
+    expect(queue(entries, "user")).toBeUndefined();
+    expect(queue(entries, "off")).toBeUndefined();
+    expect(queue([{ text: "c" }, { text: "d" }], "user")).toBe("c\n\nd");
+    expect(queue([{ text: "c" }, { text: "d" }], "off")).toBeUndefined();
+  });
+
+  it("lets a parent's follow-up join only a batch that another follow-up leads", () => {
+    const followup = (id: string) => ({
+      text: id,
+      message: agent,
+      run: { delegatedTaskId: id },
+    });
+    const note = { text: "note", message: agent };
+    expect(queue([followup("a"), note, followup("b")])).toBe("a\n\nnote\n\nb");
+    expect(queue([note, note, followup("b"), note])).toBe("note\n\nnote");
   });
 });

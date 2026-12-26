@@ -1304,6 +1304,10 @@ export const ResponseStreamingMode = Schema.Literals(["turn", "paragraph"]);
 export type ResponseStreamingMode = typeof ResponseStreamingMode.Type;
 
 /** `on-request`: agents report only when the user asks. `auto`: they also report on their own. */
+/** `user` joins only the user's own messages; `all` also joins other agents' with each other. */
+export const QueuedMessageBatching = Schema.Literals(["off", "user", "all"]);
+export type QueuedMessageBatching = typeof QueuedMessageBatching.Type;
+
 export const AgentFeedbackMode = Schema.Literals(["off", "on-request", "auto"]);
 export type AgentFeedbackMode = typeof AgentFeedbackMode.Type;
 
@@ -1618,6 +1622,10 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Holds an OS sleep inhibitor while any run is active; closing a laptop lid still sleeps it. */
   keepAwakeWhileAgentsWork: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** Which waiting messages start one turn together instead of a turn each. */
+  queuedMessageBatching: QueuedMessageBatching.pipe(
+    Schema.withDecodingDefault(Effect.succeed("all" as const)),
+  ),
   /** Tell agents when each message they receive was sent; only the provider input carries it. */
   messageTimestampsForAgents: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** New T3 Connect device keys wait for approval from someone already trusted here. */
@@ -2465,6 +2473,7 @@ export const ServerSettingsPatch = Schema.Struct({
   autoUpdateProviders: Schema.optionalKey(Schema.Boolean),
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),
+  queuedMessageBatching: Schema.optionalKey(QueuedMessageBatching),
   messageTimestampsForAgents: Schema.optionalKey(Schema.Boolean),
   requireConnectDeviceApproval: Schema.optionalKey(Schema.Boolean),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),

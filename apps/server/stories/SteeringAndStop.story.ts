@@ -345,31 +345,78 @@ describe("Spec: Steering & Completion Races", () => {
     );
   });
 
-  it.effect("drains agent messages in FIFO order after each turn completes", () => {
-    const t1 = Thread.ref("fifo-queue");
-    const agent = { createdBy: "agent", creationSource: "mcp" } as const;
+  it.effect("starts waiting messages from several agents as one turn that names each", () => {
+    const t1 = Thread.ref("queue-agents");
+    const lead = Thread.ref("queue-agents-lead");
+    const tester = Thread.ref("queue-agents-tester");
+    return story(
+      Story.when(Thread.create(lead)),
+      Story.when(Thread.create(tester)),
+      Story.runningTurn(t1, "first"),
+      Story.when(Thread.agentMessage(lead, t1, "Rebase first.")),
+      Story.when(Thread.queue(t1, "typed by the user")),
+      Story.when(Thread.agentMessage(tester, t1, "Two trees float.")),
+      Story.when(Thread.agentMessage(lead, t1, "Then push.")),
+
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(
+        t1,
+        /came through T3 Code's tools, not from the user[^]*From .*queue-agents-lead.*:\n\nRebase first\.\n\nFrom .*queue-agents-tester.*:\n\nTwo trees float\.\n\nFrom .*queue-agents-lead.*:\n\nThen push\.$/,
+      ),
+      Story.runs(t1, ["completed", "running", "queued", "cancelled", "cancelled"]),
+      Story.projection(t1, (p) => {
+        const message = p.messages.find((m) => m.id === p.runs[1]?.userMessageId);
+        assert.equal(message?.createdBy, "agent");
+        assert.equal(message?.senderThreadId, undefined);
+        assert.equal(message?.mergedParts?.length, 3);
+      }),
+
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, "typed by the user"),
+    );
+  });
+
+  it.effect("keeps the sender of a batch that came from one agent", () => {
+    const t1 = Thread.ref("queue-one-agent");
+    const lead = Thread.ref("queue-one-agent-lead");
     return story(
       Story.runningTurn(t1, "first"),
-      Story.when(Thread.queue(t1, "second", agent)),
-      Story.when(Thread.queue(t1, "third", agent)),
-      Story.runs(t1, ["running", "queued", "queued"]),
-
+      Story.when(Thread.agentMessage(lead, t1, "second")),
+      Story.when(Thread.agentMessage(lead, t1, "third")),
       Story.emit(Provider.turnCompleted(t1)),
-      Story.turnStarts(t1, /second$/),
-      Story.runs(t1, ["completed", "running", "queued"]),
-
-      Story.emit(Provider.turnCompleted(t1)),
-      Story.turnStarts(t1, /third$/),
-      Story.emit(Provider.turnCompleted(t1)),
-      Story.runs(t1, ["completed", "completed", "completed"]),
+      Story.turnStarts(t1, /queue-one-agent-lead" sent this message[^]*\]\n\nsecond\n\nthird$/),
       Story.projection(t1, (p) => {
-        assert.deepEqual(
-          p.messages.filter((m) => m.role === "user").map((m) => m.text),
-          ["first", "second", "third"],
+        assert.equal(
+          p.messages.find((m) => m.id === p.runs[1]?.userMessageId)?.senderThreadId,
+          lead,
         );
       }),
     );
   });
+
+  for (const batching of ["off", "user"] as const) {
+    it.effect(`starts agent messages one by one with batching set to ${batching}`, () => {
+      const t1 = Thread.ref(`fifo-queue-${batching}`);
+      const agent = { createdBy: "agent", creationSource: "mcp" } as const;
+      return Story.make({
+        name: `fifo-queue-${batching}`,
+        settings: { queuedMessageBatching: batching },
+      })(
+        Story.runningTurn(t1, "first"),
+        Story.when(Thread.queue(t1, "second", agent)),
+        Story.when(Thread.queue(t1, "third", agent)),
+        Story.when(Thread.queue(t1, "mine")),
+        Story.when(Thread.queue(t1, "mine too")),
+
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.turnStarts(t1, /\]\n\nsecond$/),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.turnStarts(t1, /\]\n\nthird$/),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.turnStarts(t1, batching === "off" ? "mine" : "mine\n\nmine too"),
+      );
+    });
+  }
 
   it.effect("starts a selected held message once and preserves the remaining queue order", () => {
     const t1 = Thread.ref("start-selected-held");
@@ -928,9 +975,7 @@ describe("Regressions: Steering & Stop Safety", () => {
       Story.runs(target, ["running", "queued", "queued"]),
 
       Story.emit(Provider.turnCompleted(target)),
-      Story.turnStarts(target, /next task/),
-      Story.emit(Provider.turnCompleted(target)),
-      Story.turnStarts(target, /late ping/),
+      Story.turnStarts(target, /next task[^]*late ping/),
     );
   });
 

@@ -12,6 +12,8 @@ import {
 } from "@t3tools/contracts";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
+import type { QueuedMessageBatching } from "@t3tools/contracts/settings";
+import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import * as DateTime from "effect/DateTime";
 
 // Stored queue positions only order runs within one of these lanes; nothing keeps them comparable
@@ -82,24 +84,83 @@ export function queuedRunsInDeliveryOrder(
 
 type QueuedMessageContent = Pick<
   OrchestrationV2ConversationMessage,
-  "text" | "attachments" | "context" | "createdAt" | "mergedParts"
+  | "text"
+  | "attachments"
+  | "context"
+  | "createdAt"
+  | "mergedParts"
+  | "createdBy"
+  | "creationSource"
+  | "senderThreadId"
+  | "linkedSender"
+  | "scheduledTaskId"
 >;
+
+const senderKey = (message: QueuedMessageContent) =>
+  message.createdBy === "user" && message.context?.guest === undefined
+    ? "user"
+    : JSON.stringify([
+        message.createdBy,
+        message.linkedSender?.threadId ?? message.senderThreadId ?? null,
+        message.scheduledTaskId ?? null,
+        message.context?.guest !== undefined,
+      ]);
+
+/** The line that names a part's sender once a merged message has several. */
+function senderHeading(
+  message: QueuedMessageContent,
+  titles: Readonly<Record<string, string>>,
+): string | undefined {
+  if (message.context?.guest !== undefined) return "From a guest:";
+  if (message.createdBy === "user") return "From the user:";
+  const { linkedSender, senderThreadId } = message;
+  if (linkedSender !== undefined) {
+    return `From ${formatThreadLink(linkedSender, linkedSender.title)}:`;
+  }
+  if (senderThreadId !== undefined) {
+    return `From ${formatThreadLink({ environmentId: null, threadId: senderThreadId }, titles[senderThreadId])}:`;
+  }
+  if (message.scheduledTaskId !== undefined) return "From a scheduled task:";
+  // Merged from several senders before, so its text already names them.
+  return message.mergedParts === undefined ? "From an agent:" : undefined;
+}
+
+/** Threads whose titles `mergeQueuedMessages` needs to name the senders. */
+export const queuedSenderThreadIds = (messages: ReadonlyArray<QueuedMessageContent>) => [
+  ...new Set(messages.flatMap((message) => message.senderThreadId ?? [])),
+];
 
 /**
  * Combines queued messages, in queue order, into the one message "Send all" steers or the next
  * turn starts with: texts joined by a blank line, and every attachment and context record kept.
+ * Messages from several senders each name theirs, and the result is attributed to no single one.
  */
-export function mergeQueuedMessages(messages: ReadonlyArray<QueuedMessageContent>) {
-  const mergedParts = messages.flatMap(
-    (message) =>
-      message.mergedParts ?? [
-        {
-          sentAt: DateTime.formatIso(message.createdAt),
-          textLength: message.text.trim().length,
-          attachmentIds: message.attachments.map((attachment) => attachment.id),
-        },
-      ],
-  );
+export function mergeQueuedMessages(
+  messages: ReadonlyArray<QueuedMessageContent>,
+  titles: Readonly<Record<string, string>> = {},
+) {
+  const mixed = new Set(messages.map(senderKey)).size > 1;
+  const entries = messages.map((message) => {
+    const heading = mixed ? senderHeading(message, titles) : undefined;
+    const body = message.text.trim();
+    const text = [heading, body].filter((part) => part).join("\n\n");
+    const added = text.length - body.length;
+    const parts = message.mergedParts ?? [
+      {
+        sentAt: DateTime.formatIso(message.createdAt),
+        textLength: body.length,
+        attachmentIds: message.attachments.map((attachment) => attachment.id),
+      },
+    ];
+    return {
+      text,
+      parts: parts.map((part, index) =>
+        index === 0 ? { ...part, textLength: part.textLength + added } : part,
+      ),
+    };
+  });
+  const mergedParts = entries.flatMap((entry) => entry.parts);
+  const author = messages.find((message) => message.createdBy === "user") ?? messages[0];
   const attachments = messages
     .flatMap((message) => message.attachments)
     .filter((attachment, index, all) => all.findIndex((a) => a.id === attachment.id) === index);
@@ -109,27 +170,39 @@ export function mergeQueuedMessages(messages: ReadonlyArray<QueuedMessageContent
       (record, index, all) => all.findIndex((r) => r.contextId === record.contextId) === index,
     );
   return {
-    text: messages
-      .map((message) => message.text.trim())
+    text: entries
+      .map((entry) => entry.text)
       .filter((text) => text.length > 0)
       .join("\n\n"),
     attachments,
     ...(mergedParts.length < 2 ? {} : { mergedParts }),
     ...(records.length === 0 ? {} : { context: { version: 1 as const, records } }),
+    ...(mixed && author !== undefined
+      ? {
+          createdBy: author.createdBy,
+          creationSource: author.creationSource,
+          senderThreadId: undefined,
+          linkedSender: undefined,
+          scheduledTaskId: undefined,
+        }
+      : {}),
   };
 }
 
-// Room for the sent time and attachment note the agent reads before each part.
-const PART_NOTE_MAX_CHARS = 200;
+// Room for the sent time, attachment note and sender link the agent reads before each part.
+const PART_NOTE_MAX_CHARS = 1_000;
 
-function isTypedByUser(message: OrchestrationV2ConversationMessage): boolean {
-  return (
-    queueLane(message) === "message" &&
-    message.createdBy === "user" &&
+/** Whose batch a message can join. The user's words and agents' never share one. */
+function batchKind(message: OrchestrationV2ConversationMessage): "user" | "agent" | undefined {
+  if (queueLane(message) !== "message" || message.context?.guest !== undefined) return undefined;
+  if (message.createdBy === "agent") {
+    return message.creationSource === "mcp" ? "agent" : undefined;
+  }
+  return message.createdBy === "user" &&
     message.senderThreadId === undefined &&
-    message.linkedSender === undefined &&
-    message.context?.guest === undefined
-  );
+    message.linkedSender === undefined
+    ? "user"
+    : undefined;
 }
 
 function canShareTurn(
@@ -137,10 +210,11 @@ function canShareTurn(
   message: OrchestrationV2ConversationMessage,
 ): boolean {
   return (
-    run.explicitQueue !== true &&
+    // Agent sends queue explicitly by default, so there it does not ask for a separate turn.
+    (run.explicitQueue !== true || message.createdBy === "agent") &&
     run.freshContext !== true &&
     run.outputSchema === undefined &&
-    run.delegatedTaskId === undefined &&
+    (run.delegatedTaskId === undefined || message.createdBy === "agent") &&
     run.sourcePlanRef === undefined &&
     run.workspacePreparation === undefined &&
     run.restartContinuationOfRunId === undefined &&
@@ -156,26 +230,31 @@ function canShareTurn(
 }
 
 /**
- * The user's waiting messages that start as one turn with `first`, or none when it starts alone.
- * Agent messages and automatic deliveries keep their own turns and are passed over. The user's
- * own order never changes, so the first of their messages that needs its own turn ends the batch.
+ * The waiting messages that start as one turn with `first`, or none when it starts alone: the
+ * user's with the user's, or agents' with agents'. The other kind and automatic deliveries are
+ * passed over. The order within a kind never changes, so the first message that needs its own
+ * turn ends the batch.
  */
 export function queuedMessagesStartingWith(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages">,
   first: OrchestrationV2Run,
   modelSelectionOf: (run: OrchestrationV2Run) => ModelSelection,
+  batching: QueuedMessageBatching,
 ):
   | {
-      readonly message: OrchestrationV2ConversationMessage;
+      readonly messages: ReadonlyArray<OrchestrationV2ConversationMessage>;
       readonly joined: ReadonlyArray<OrchestrationV2Run>;
     }
   | undefined {
   const messageOf = (run: OrchestrationV2Run) =>
     projection.messages.find((message) => message.id === run.userMessageId);
   const firstMessage = messageOf(first);
+  const kind = firstMessage === undefined ? undefined : batchKind(firstMessage);
   if (
     firstMessage === undefined ||
-    !isTypedByUser(firstMessage) ||
+    kind === undefined ||
+    batching === "off" ||
+    (kind === "agent" && batching !== "all") ||
     !canShareTurn(first, firstMessage)
   ) {
     return undefined;
@@ -183,13 +262,15 @@ export function queuedMessagesStartingWith(
   const modelSelection = modelSelectionOf(first);
   const messages = [firstMessage];
   const joined: Array<OrchestrationV2Run> = [];
-  let merged = mergeQueuedMessages(messages);
   for (const run of queuedRunsInDeliveryOrder(projection)) {
     if (run.id === first.id || run.queueHeld === true) continue;
     const message = messageOf(run);
-    if (message === undefined || !isTypedByUser(message)) continue;
+    if (message === undefined || batchKind(message) !== kind) continue;
     if (
       !canShareTurn(run, message) ||
+      // The turn reports as its first run's task. Without one, a follow-up's parent would never
+      // be woken, so the follow-up leads the next batch instead.
+      (run.delegatedTaskId !== undefined && first.delegatedTaskId === undefined) ||
       !modelSelectionsEqual(modelSelectionOf(run), modelSelection)
     ) {
       break;
@@ -204,9 +285,8 @@ export function queuedMessagesStartingWith(
     ) {
       break;
     }
-    merged = next;
     messages.push(message);
     joined.push(run);
   }
-  return joined.length === 0 ? undefined : { message: { ...firstMessage, ...merged }, joined };
+  return joined.length === 0 ? undefined : { messages, joined };
 }

@@ -29,6 +29,7 @@ import {
   type DiffLayout,
   MAX_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
+  QueuedMessageBatching,
   type ResponseStreamingMode,
   type QuitConfirmationMode,
   SidebarProjectSortOrder,
@@ -152,6 +153,12 @@ import { isHostedByThisApp } from "../sidebar/useUpdateEverything";
 const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
   turn: msg("Wait for the full response"),
   paragraph: msg("Show finished paragraphs"),
+};
+
+const QUEUED_MESSAGE_BATCHING_LABELS: Record<QueuedMessageBatching, string> = {
+  off: msg("Off"),
+  user: msg("Only mine"),
+  all: msg("Mine and other agents'"),
 };
 
 const RESPONSE_STREAMING_MODE_DESCRIPTIONS: Record<ResponseStreamingMode, string> = {
@@ -638,6 +645,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.keepAwakeWhileAgentsWork !== DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork
       ? [gt`Keep awake while agents work`]
       : []),
+    ...(settings.queuedMessageBatching !== DEFAULT_UNIFIED_SETTINGS.queuedMessageBatching
+      ? [gt`Send queued messages together`]
+      : []),
     ...(settings.messageTimestampsForAgents !== DEFAULT_UNIFIED_SETTINGS.messageTimestampsForAgents
       ? [gt`Message times for agents`]
       : []),
@@ -777,6 +787,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       continueThreadsAfterServerUpdate: DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate,
       backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
       keepAwakeWhileAgentsWork: DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork,
+      queuedMessageBatching: DEFAULT_UNIFIED_SETTINGS.queuedMessageBatching,
       messageTimestampsForAgents: DEFAULT_UNIFIED_SETTINGS.messageTimestampsForAgents,
       backgroundActivityProfile: DEFAULT_UNIFIED_SETTINGS.backgroundActivityProfile,
       automaticGitFetchInterval: DEFAULT_UNIFIED_SETTINGS.automaticGitFetchInterval,
@@ -2151,6 +2162,7 @@ export function ThreadsSettingsPanel() {
   const environmentId = environment?.environmentId ?? null;
   const hasServerTargets = connectedEnvironments.length > 0;
   const mixedResponseStreamingMode = useScopedSettingsMixed(["responseStreamingMode"]);
+  const mixedQueuedMessageBatching = useScopedSettingsMixed(["queuedMessageBatching"]);
   const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const serverProviders =
     (environment?.serverConfig
@@ -2524,6 +2536,7 @@ export function ThreadsSettingsPanel() {
           targetIds={[
             setting("thread-title-instructions").id,
             setting("response-streaming").id,
+            setting("queued-message-batching").id,
             setting("message-timestamps-for-agents").id,
           ]}
         >
@@ -2576,6 +2589,51 @@ export function ThreadsSettingsPanel() {
                   <SelectItem hideIndicator value="paragraph">
                     {messages(RESPONSE_STREAMING_MODE_LABELS.paragraph)}
                   </SelectItem>
+                </SelectPopup>
+              </Select>
+            }
+          />
+          <SettingsRow
+            serverScoped
+            settingKeys={["queuedMessageBatching"]}
+            {...setting("queued-message-batching")}
+            description={gt`Start one turn with all the messages waiting for an agent instead of a turn for each. Your messages and other agents' messages are sent separately.`}
+            resetAction={
+              settings.queuedMessageBatching !== DEFAULT_UNIFIED_SETTINGS.queuedMessageBatching ? (
+                <SettingResetButton
+                  ariaLabel={gt`Reset send queued messages together to default`}
+                  onClick={() =>
+                    updateSettings({
+                      queuedMessageBatching: DEFAULT_UNIFIED_SETTINGS.queuedMessageBatching,
+                    })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Select
+                value={mixedQueuedMessageBatching ? null : settings.queuedMessageBatching}
+                onValueChange={(value) => {
+                  if (value !== null) updateSettings({ queuedMessageBatching: value });
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="w-full sm:w-56"
+                  aria-label={gt`Send queued messages together`}
+                >
+                  <SelectValue>
+                    {(value: QueuedMessageBatching | null) =>
+                      value === null ? gt`Mixed` : messages(QUEUED_MESSAGE_BATCHING_LABELS[value])
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  {QueuedMessageBatching.literals.map((value) => (
+                    <SelectItem key={value} hideIndicator value={value}>
+                      {messages(QUEUED_MESSAGE_BATCHING_LABELS[value])}
+                    </SelectItem>
+                  ))}
                 </SelectPopup>
               </Select>
             }
