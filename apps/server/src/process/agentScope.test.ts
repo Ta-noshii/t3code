@@ -458,7 +458,7 @@ describe("AgentScope service", () => {
             );
             for (const [total, max] of [
               [10, 6],
-              [60, 18],
+              [60, 12],
             ] as const) {
               memory.total = total * GiB;
               const resized = yield* scope.wrap({

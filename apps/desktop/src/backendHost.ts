@@ -82,6 +82,9 @@ const launch = async () => {
           "--collect",
           "--quiet",
           `--unit=${scopeUnit}`,
+          // Favors the server over the sibling agents slice, as the boot service's unit does.
+          "--property=CPUWeight=1000",
+          "--property=IOWeight=1000",
           "--",
           process.execPath,
           ...self,

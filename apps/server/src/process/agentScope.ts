@@ -52,12 +52,12 @@ function agentSliceMemoryLimits(totalBytes: number, hasSwap: boolean) {
 }
 
 /**
- * One agent and its tools get 30% of RAM, but at least 8 GB where that is within 60%. Games and
+ * One agent and its tools get 20% of RAM, but at least 8 GB where that is within 60%. Games and
  * browsers run outside the agents slice, so a runaway tool must die here well before the slice's
  * own limit, or the whole machine runs out first and stalls.
  */
 const agentScopeMemoryMax = (totalBytes: number) =>
-  Math.floor(Math.max(totalBytes * 0.3, Math.min(8 * GiB, totalBytes * 0.6)));
+  Math.floor(Math.max(totalBytes * 0.2, Math.min(8 * GiB, totalBytes * 0.6)));
 
 export interface ScopeState {
   readonly loadState: string;
