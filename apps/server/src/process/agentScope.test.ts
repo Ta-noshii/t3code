@@ -454,8 +454,23 @@ describe("AgentScope service", () => {
               threadId: "a",
             });
             expect(limited(agent.args)).toEqual(
-              oomPolicy ? [`--property=MemoryMax=${12 * GiB}`] : [],
+              oomPolicy ? [`--property=MemoryMax=${8 * GiB}`] : [],
             );
+            for (const [total, max] of [
+              [10, 6],
+              [60, 18],
+            ] as const) {
+              memory.total = total * GiB;
+              const resized = yield* scope.wrap({
+                command: "agent",
+                args: [],
+                name: "t",
+                threadId: "a",
+              });
+              expect(limited(resized.args)).toEqual(
+                oomPolicy ? [`--property=MemoryMax=${max * GiB}`] : [],
+              );
+            }
             expect(limited((yield* launchCodex(scope, "b")).args)).toEqual([]);
             const terminal = yield* scope.wrap({ command: "agent", args: [], name: "terminal" });
             expect(limited(terminal.args)).toEqual([]);
