@@ -17,6 +17,11 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 // (model_async_compact_threshold_percent), so other harnesses start there too.
 const BACKGROUND_COMPACTION_START_RATIO = 0.65;
 
+// A ready copy is taken at the first turn start past this share of the compaction point. Waiting for the
+// last turn's growth to reach the point misses most of them: turns differ in size, and a turn that passes
+// the point compacts in the middle of its work, about a minute in which the agent does nothing.
+const BACKGROUND_COMPACTION_APPLY_RATIO = 0.75;
+
 /** What a background compaction was made from, kept to tell whether the session moved on since. */
 export interface BackgroundCompactionSource {
   readonly appThreadId: ThreadId;
@@ -206,9 +211,9 @@ export function backgroundCompactionTokenCounts(
 
 /**
  * Why the starting run switches to the copy, `does_not_fit` once it never can, or null for later.
- * A bare /compact takes it, other slash commands never do, and other runs only when the last
- * run's growth would pass the compaction point. The copy plus the tail must stay below a known
- * point.
+ * A bare /compact takes it, other slash commands never do, and other runs once the session is past
+ * BACKGROUND_COMPACTION_APPLY_RATIO of the compaction point and the copy frees enough, or when the
+ * last run's growth would pass it. The copy plus the tail must stay below a known point.
  */
 export function backgroundCompactionApplyReason(input: {
   readonly compaction: PreparedBackgroundCompaction;
@@ -226,8 +231,19 @@ export function backgroundCompactionApplyReason(input: {
     if (counts.afterTokenCount >= threshold) return "does_not_fit";
   }
   if (input.message === "compaction") return "compaction_command";
+  if (latest === undefined || threshold === undefined) return null;
+  // Taken early only while it leaves the session below where the next copy is prepared; a session
+  // whose summary stays large would otherwise switch again on every turn.
+  const after = backgroundCompactionTokenCounts(input.compaction, latest)?.afterTokenCount;
+  if (
+    latest.usedTokens >= BACKGROUND_COMPACTION_APPLY_RATIO * threshold &&
+    after !== undefined &&
+    after < BACKGROUND_COMPACTION_START_RATIO * threshold
+  ) {
+    return "compaction_due";
+  }
   const previous = input.usageByRun.at(-2);
-  if (latest === undefined || previous === undefined || threshold === undefined) return null;
+  if (previous === undefined) return null;
   const growth = Math.max(0, latest.usedTokens - previous.usedTokens);
   return latest.usedTokens + growth >= threshold ? "compaction_due" : null;
 }

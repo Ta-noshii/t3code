@@ -274,7 +274,7 @@ describe("backgroundCompactionMatches", () => {
 });
 
 describe("backgroundCompactionApplyReason", () => {
-  it("applies to a compaction run, and to another run only when the next growth reaches the point", () => {
+  it("applies to a compaction run, and to another run past 75% of the point or when the next growth reaches it", () => {
     const growing = [usage(40_000, 1), usage(50_000, 2)];
     const due = [usage(50_000, 1), usage(60_000, 2)];
     const withoutPoint = due.map(({ autoCompactThreshold: _point, ...rest }) => rest);
@@ -291,7 +291,34 @@ describe("backgroundCompactionApplyReason", () => {
     expect(reason("compaction", withoutPoint)).toBeNull();
     expect(reason("other_slash", due)).toBeNull();
     expect(reason("normal", withoutPoint, 67_000)).toBe("compaction_due");
-    expect(reason("normal", [usage(66_000, 2)])).toBeNull();
+    // Past 75% of the point the copy is taken without waiting for the growth, also after one run only.
+    expect(reason("normal", [usage(66_000, 2)])).toBe("compaction_due");
+    expect(reason("normal", [usage(51_000, 1), usage(51_000, 2)])).toBe("compaction_due");
+    expect(reason("normal", [usage(50_000, 1), usage(50_000, 2)])).toBeNull();
+    expect(reason("normal", [usage(50_000, 2)])).toBeNull();
+    expect(reason("other_slash", [usage(66_000, 2)])).toBeNull();
+  });
+
+  it("takes a copy early only when it frees enough that the next turn does not switch again", () => {
+    const { afterTokenCount: _known, ...unsized } = compaction.prepared;
+    const early = (afterTokenCount: number | undefined, usageByRun = [usage(55_000, 2)]) =>
+      backgroundCompactionApplyReason({
+        compaction: {
+          ...compaction,
+          prepared: {
+            ...unsized,
+            ...(afterTokenCount === undefined ? {} : { afterTokenCount }),
+            tokensAtCut: 55_000,
+          },
+        },
+        message: "normal",
+        usageByRun,
+      });
+    expect(early(20_000)).toBe("compaction_due");
+    expect(early(50_000)).toBeNull();
+    expect(early(undefined)).toBeNull();
+    // Still taken when the last turn's growth would pass the point anyway.
+    expect(early(50_000, [usage(40_000, 1), usage(55_000, 2)])).toBe("compaction_due");
   });
 
   it("counts the whole tail from the cut, including tool calls already in flight", () => {
