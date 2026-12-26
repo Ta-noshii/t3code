@@ -6,6 +6,7 @@ import {
   canForkProjectedAssistantItem,
   deriveThreadQueueWorkflowState,
   getSendAllQueuedRuns,
+  sendAllQueued,
   isCompactCommand,
   planEditInNewThread,
   resolveLatestMergeBackRun,
@@ -552,6 +553,27 @@ describe("send all queued messages", () => {
       "Second",
     ]);
     expect(getSendAllQueuedRuns(queued)[1]?.attachments).toHaveLength(1);
+  });
+
+  it("is offered while a turn takes messages and while nothing runs", () => {
+    const queuedRuns = [
+      { text: "a", attachments: [] },
+      { text: "b", attachments: [] },
+    ] as never;
+    const last = RunId.make("run:last");
+    const idle = {
+      activeRun: null,
+      latestRunId: last,
+      queuedRuns,
+      canSendNow: true,
+      canPromoteToSteer: false,
+      promoteSkipsCompaction: false,
+    };
+    const running = { ...idle, activeRun: { id: last } as never, canSendNow: false };
+    expect(sendAllQueued(idle)).toEqual({ count: 2, targetRunId: last, steers: false });
+    expect(sendAllQueued({ ...running, canPromoteToSteer: true })?.steers).toBe(true);
+    expect(sendAllQueued(running)).toBeNull();
+    expect(sendAllQueued({ ...idle, canSendNow: false })).toBeNull();
   });
 });
 

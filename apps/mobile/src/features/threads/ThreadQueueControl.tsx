@@ -11,10 +11,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  getSendAllQueuedRuns,
-  queuedRunMoves,
-} from "@t3tools/client-runtime/state/thread-workflows";
+import { sendAllQueued, queuedRunMoves } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   resolveUserMessagePresentation,
   withoutVoiceReferences,
@@ -172,7 +169,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
   );
   const promote = useAtomCommand(threadEnvironment.promoteQueuedRun, "promote queued message");
   const cancel = useAtomCommand(threadEnvironment.cancelQueuedRun, "remove queued message");
-  const sendAllQueued = useAtomCommand(
+  const sendAllMessages = useAtomCommand(
     threadEnvironment.sendAllQueuedMessages,
     "send all queued messages",
   );
@@ -277,22 +274,16 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
     }
   };
 
-  const sendAllCount = getSendAllQueuedRuns(queuedRuns).length;
-  const activeRun = workflow?.activeRun ?? null;
-  const canSendAll =
-    activeRun !== null &&
-    workflow?.canPromoteToSteer === true &&
-    !workflow.promoteSkipsCompaction &&
-    sendAllCount >= 2;
+  const allQueued = workspaceMissing ? null : sendAllQueued(workflow);
   const sendAll = async () => {
-    if (busyRef.current || activeRun === null || !canSendAll) return;
+    if (busyRef.current || allQueued === null) return;
     busyRef.current = true;
-    setBusyRunId(activeRun.id);
+    setBusyRunId(allQueued.targetRunId);
     void Haptics.selectionAsync();
     // Commands report failure in their result, so this always runs to the end.
-    await sendAllQueued({
+    await sendAllMessages({
       ...target,
-      input: { threadId: target.threadId, targetRunId: activeRun.id },
+      input: { threadId: target.threadId, targetRunId: allQueued.targetRunId },
     });
     busyRef.current = false;
     setBusyRunId(null);
@@ -347,10 +338,14 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           />
         </View>
       ) : null}
-      {canSendAll ? (
+      {allQueued !== null ? (
         <View className="px-5 py-3">
           <Button
-            label={`Send all ${sendAllCount} as one steer`}
+            label={
+              allQueued.steers
+                ? gt`Send all ${{ count: allQueued.count }} as one steer`
+                : gt`Send all ${{ count: allQueued.count }} together`
+            }
             tone="primary"
             disabled={busyRunId !== null}
             onPress={() => void sendAll()}
