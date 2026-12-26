@@ -431,6 +431,7 @@ import { useProactivePanels } from "../hooks/useProactivePanels";
 import { useIncrementalTimelineEntries } from "../hooks/useIncrementalTimelineEntries";
 import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
+import { readCheckBannerItem } from "./chat/ReadCheckBanner";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { AgentProgressStrip } from "./chat/AgentProgressStrip";
 import { SubagentProgressStrips, useSubagentTrackers } from "./chat/SubagentProgressStrips";
@@ -1715,6 +1716,9 @@ export default function ChatView(props: ChatViewProps) {
     setLocalDraftErrorsByDraftId,
   });
   const {
+    readChecks,
+    respondingUserInputRequestIds,
+    onConfirmRead,
     pendingApprovals,
     pendingUserInputs,
     activePendingApproval,
@@ -3924,21 +3928,37 @@ export default function ChatView(props: ChatViewProps) {
   };
   const onConfirmRemoveStable = useStableCallback(onConfirmRemove);
   const editingSentMessage = sentMessageActions.editing;
+  const readCheckItem = readCheckBannerItem(
+    {
+      readChecks,
+      respondingRequestIds: respondingUserInputRequestIds,
+      disabled: !canOperateThread,
+      cwd: gitCwd ?? undefined,
+      threadRef: routeThreadRef,
+      onConfirm: onConfirmRead,
+    },
+    messages,
+  );
   const composerBannerItemsWithEdit =
-    editingSentMessage === null
+    editingSentMessage === null && readCheckItem === null
       ? composerBannerItems
       : [
-          sentMessageEditBannerItem(
-            {
-              submitting: editingSentMessage.submitting,
-              restoreFiles: sentMessageActions.canRestoreFiles
-                ? editingSentMessage.restoreFiles
-                : null,
-              onRestoreFilesChange: sentMessageActions.setRestoreFiles,
-              onCancel: sentMessageActions.cancelEdit,
-            },
-            messages,
-          ),
+          ...(readCheckItem === null ? [] : [readCheckItem]),
+          ...(editingSentMessage === null
+            ? []
+            : [
+                sentMessageEditBannerItem(
+                  {
+                    submitting: editingSentMessage.submitting,
+                    restoreFiles: sentMessageActions.canRestoreFiles
+                      ? editingSentMessage.restoreFiles
+                      : null,
+                    onRestoreFilesChange: sentMessageActions.setRestoreFiles,
+                    onCancel: sentMessageActions.cancelEdit,
+                  },
+                  messages,
+                ),
+              ]),
           ...composerBannerItems,
         ];
   const beginQueuedRunEdit = (request: Parameters<typeof queuedRunEdit.beginEdit>[0]) => {

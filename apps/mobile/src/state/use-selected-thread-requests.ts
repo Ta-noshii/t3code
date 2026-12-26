@@ -63,7 +63,11 @@ import { useThreadSelection } from "./use-thread-selection";
 import { useAtomCommand } from "./use-atom-command";
 import { readEnvironmentScope } from "./session";
 
-const EMPTY_PENDING_REQUESTS: PendingThreadRequests = { approvals: [], userInputs: [] };
+const EMPTY_PENDING_REQUESTS: PendingThreadRequests = {
+  approvals: [],
+  userInputs: [],
+  readChecks: [],
+};
 
 const userInputDraftsByRequestKeyAtom = Atom.make<
   Record<string, Record<string, PendingUserInputDraftAnswer>>

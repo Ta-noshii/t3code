@@ -40,7 +40,7 @@ const state = vi.hoisted(() => ({
   },
   serverConfig: null as ServerConfig | null,
   projection: null as OrchestrationV2ThreadProjection | null,
-  pendingRequests: { approvals: [], userInputs: [] } as PendingThreadRequests,
+  pendingRequests: { approvals: [], userInputs: [], readChecks: [] } as PendingThreadRequests,
   enqueue: vi.fn(async () => undefined),
   queuedEdit: null as QueuedRunEdit | null,
   editQueuedRun: vi.fn(),
@@ -291,6 +291,7 @@ beforeEach(() => {
     environment: { capabilities: {} },
   } as unknown as ServerConfig;
   state.pendingRequests = {
+    readChecks: [],
     approvals: [
       {
         requestId: RuntimeRequestId.make("approval"),
@@ -638,6 +639,7 @@ describe("mobile task permissions", () => {
       state.grantedEnvironments.add("secondary");
       const requestId = RuntimeRequestId.make("input");
       state.pendingRequests = {
+        readChecks: [],
         approvals: [],
         userInputs: [
           {
@@ -706,6 +708,7 @@ describe("mobile task permissions", () => {
       state.grantedEnvironments.add("secondary");
       const requestId = RuntimeRequestId.make(`refused-${preparing}`);
       state.pendingRequests = {
+        readChecks: [],
         approvals: [],
         userInputs: [
           {
@@ -766,6 +769,7 @@ describe("mobile task permissions", () => {
       const threadId = ThreadId.make("thread");
       state.draft.text = "";
       state.pendingRequests = {
+        readChecks: [],
         approvals: [],
         userInputs: [
           {
@@ -804,6 +808,7 @@ describe("mobile task permissions", () => {
 
   it("keeps answer drafts editable after revocation while blocking their submission", async () => {
     state.pendingRequests = {
+      readChecks: [],
       approvals: [],
       userInputs: [
         {

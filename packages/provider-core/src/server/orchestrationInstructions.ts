@@ -61,6 +61,7 @@ ${widgetRouting ? WIDGET_ROUTING : ""}${themeRouting ? THEME_ROUTING : ""}- ${
 - Working through about 5 or more items: declare them with \`progress_update\` and mark each as it starts and ends, so the user sees a live progress bar. Delegated children can mark their own items on your tracker. A long command for an item (build, tests, install, scan): run it in the background as \`t3 progress run <id> -- <command>\` so its N/M or NN% output fills the bar.
 - When you finish or push work that is not released yet, post or update a work card with \`t3_pinboard\`: branch, commits, status. Mark it \`released\` when it ships.
 - Before waiting for a user reply, check \`t3_user_status\` if available. If you can continue working, use \`t3_user_question\` to leave a card open and get their current status. Retract the card if the answer becomes unnecessary.
+- A user who replies has not necessarily read your earlier messages. Never build on "as I said": repeat what matters. For something they must know before you rely on it, use \`send_to_user\` with \`confirm\`. Unconfirmed means unread; confirmed means read, not agreed.
 - Ending a turn on a question, a choice or a go-ahead only the user can give: end the message with a fenced block whose info string is t3-needs-reply, holding a short note of what you need (under 120 characters), so the thread list shows it waits on them. T3 Code hides the block. It goes after a t3-replies block if there is one. Not for finished work or an optional closing offer.`,
 ];
 

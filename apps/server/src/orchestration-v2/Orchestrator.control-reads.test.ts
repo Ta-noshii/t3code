@@ -44,6 +44,7 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { readCheckNote } from "./readChecks.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -2798,6 +2799,130 @@ it.effect("an agent's open question can be retracted or answered without stoppin
     );
     assert.isUndefined(
       projection.messages.find((message) => message.id === `async-answer:${retracted}`),
+    );
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("only the user confirms a read check, and that starts no turn", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const threadId = ThreadId.make("thread:read-check");
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-read-check"),
+      threadId,
+      projectId: ProjectId.make("project:read-check"),
+      title: "Keep going",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make("start-read-check"),
+      threadId,
+      messageId: MessageId.make("message:read-check"),
+      text: "Work through the list and ask me if unsure",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const run = (yield* projections.getThreadProjection(threadId)).runs[0]!;
+    yield* (yield* EventSink.EventSinkV2).write({
+      events: [
+        {
+          id: EventId.make("event:read-check-running"),
+          type: "run.updated",
+          threadId,
+          runId: run.id,
+          nodeId: run.rootNodeId!,
+          providerInstanceId: run.providerInstanceId,
+          occurredAt: yield* DateTime.now,
+          payload: { ...run, status: "running" },
+        },
+      ],
+    });
+    const ask = (id: string, title?: string) => {
+      const requestId = RuntimeRequestId.make(`agent-question:${id}`);
+      return orchestrator
+        .dispatch({
+          type: "thread.question.ask",
+          commandId: CommandId.make(requestId),
+          threadId,
+          providerInstanceId: modelSelection.instanceId,
+          requestId,
+          ...(title === undefined ? {} : { readCheck: { title } }),
+          question: {
+            id: "answer",
+            header: title ?? "Schema",
+            question: "The plan changed.",
+            options: [],
+            allowCustomAnswer: true,
+            required: true,
+          },
+        })
+        .pipe(Effect.as(requestId));
+    };
+    const respond = (
+      commandId: string,
+      requestId: RuntimeRequestId,
+      createdBy: "user" | "agent",
+      answer: string,
+    ) =>
+      orchestrator.dispatch({
+        type: "runtime-request.respond",
+        commandId: CommandId.make(commandId),
+        threadId,
+        requestId,
+        answers: { answer },
+        createdBy,
+        creationSource: createdBy === "user" ? "web" : "mcp",
+      });
+    const shellRequest = projections
+      .getThreadShell(threadId)
+      .pipe(Effect.map((shell) => shell?.pendingRuntimeRequest));
+    const question = yield* ask("question");
+    const check = yield* ask("check", "New plan");
+    // The check is newer, but the question needs an answer.
+    assert.strictEqual((yield* shellRequest)?.id, question);
+    yield* orchestrator.dispatch({
+      type: "runtime-request.respond",
+      commandId: CommandId.make("retract-question"),
+      threadId,
+      requestId: question,
+      decision: "cancel",
+    });
+    assert.deepInclude(yield* shellRequest, { id: check, readCheck: true });
+
+    const before = yield* projections.getThreadProjection(threadId);
+    assert.include(readCheckNote(before.runtimeRequests)?.text, "Not confirmed as read");
+    const refused = yield* Effect.exit(respond("agent-confirms", check, "agent", "read"));
+    assert.isTrue(Exit.isFailure(refused));
+    assert.strictEqual((yield* shellRequest)?.id, check);
+
+    yield* respond("user-confirms", check, "user", "read");
+    const after = yield* projections.getThreadProjection(threadId);
+    assert.strictEqual(after.messages.length, before.messages.length);
+    assert.strictEqual(after.runs.length, before.runs.length);
+    assert.isNull(yield* shellRequest);
+    const note = readCheckNote(after.runtimeRequests)?.text;
+    assert.include(note, "New plan (read ");
+    assert.notInclude(note, "Not confirmed");
+
+    // An older app shows the check as a question, where the user can type a reply.
+    const replied = yield* ask("replied", "Another plan");
+    yield* respond("user-replies", replied, "user", "Keep the old plan");
+    assert.include(
+      (yield* projections.getThreadProjection(threadId)).messages.find(
+        (message) => message.id === `async-answer:${replied}`,
+      )?.text,
+      "Keep the old plan",
     );
   }).pipe(Effect.provide(layerTest)),
 );

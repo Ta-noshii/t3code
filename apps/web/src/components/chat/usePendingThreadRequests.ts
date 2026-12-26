@@ -15,6 +15,7 @@ import {
   derivePendingThreadRequests,
   questionAnswerModel,
   seedUserInputDraftAnswers,
+  type ThreadPendingReadCheck,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import {
@@ -75,7 +76,7 @@ import { returnPreparingComposerImagesFromThread } from "./preparingComposerImag
 import { notifyIfDraftWorkPending } from "./pendingDraftWork";
 
 const EMPTY_PENDING_USER_INPUT_ANSWERS: Record<string, PendingUserInputDraftAnswer> = {};
-const NO_PENDING_REQUESTS = { approvals: [], userInputs: [] } as const;
+const NO_PENDING_REQUESTS = { approvals: [], userInputs: [], readChecks: [] } as const;
 const NO_PENDING_APPROVALS: ReturnType<typeof derivePendingApprovals> = [];
 const NO_PENDING_USER_INPUTS: ReturnType<typeof derivePendingUserInputs> = [];
 
@@ -520,6 +521,28 @@ export function usePendingThreadRequests(input: {
     });
   };
 
+  const onConfirmRead = async (readCheck: ThreadPendingReadCheck) => {
+    const { requestId, answers } = readCheck;
+    if (!activeThreadId || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
+      return;
+    setRespondingUserInputRequestIds((existing) =>
+      existing.includes(requestId) ? existing : [...existing, requestId],
+    );
+    const result = await respondToThreadUserInput({
+      environmentId,
+      input: { threadId: activeThreadId, requestId, answers },
+    });
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      setThreadError(
+        activeThreadId,
+        thrownErrorMessage(squashAtomCommandFailure(result), m) ??
+          m(msg("Couldn't tell the agent you read this. Try again.")),
+      );
+    }
+    setRespondingUserInputRequestIds((existing) => existing.filter((id) => id !== requestId));
+  };
+  const onConfirmReadStable = useStableCallback(onConfirmRead);
+
   const onDismissUserInput = async (requestId: RuntimeRequestId) => {
     if (!activeThreadId) return;
 
@@ -751,6 +774,9 @@ export function usePendingThreadRequests(input: {
   );
 
   return {
+    readChecks: pendingRequests.readChecks,
+    respondingUserInputRequestIds,
+    onConfirmRead: onConfirmReadStable,
     pendingApprovals,
     pendingUserInputs,
     activePendingApproval,

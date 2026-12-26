@@ -68,6 +68,16 @@ export function waitsOnlyOnUserAction(
   );
 }
 
+/** The agent has no question, only a message the user should confirm they read. */
+export function waitsOnlyOnReading(
+  thread: Pick<ThreadListStatusInput, "pendingSubagentRequest" | "source">,
+): boolean {
+  return (
+    thread.pendingSubagentRequest !== "user_input" &&
+    thread.source?.pendingRuntimeRequest?.readCheck === true
+  );
+}
+
 export function resolveThreadRequest(thread: ThreadListStatusInput) {
   if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
     return "approval";

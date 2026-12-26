@@ -2455,8 +2455,18 @@ function pendingRuntimeRequestSummary(
     kind: request.kind,
     createdAt: request.createdAt,
     blocking: request.responseCapability.type !== "message",
+    ...(request.readCheck === undefined ? {} : { readCheck: true }),
   };
 }
+
+/** A secret or link card replaces an older question, and always a message that only wants reading. */
+const waitingCardComesFirst = (
+  card: OrchestrationV2PendingRuntimeRequestSummary,
+  request: OrchestrationV2PendingRuntimeRequestSummary | null,
+) =>
+  request === null ||
+  request.readCheck === true ||
+  DateTime.toEpochMillis(card.createdAt) >= DateTime.toEpochMillis(request.createdAt);
 
 function secretRequestAsPendingInput(
   item: OrchestrationV2TurnItem | null,
@@ -2540,6 +2550,7 @@ export function threadShellFromProjection(
       .toSorted(
         (left, right) =>
           Number(left.kind === "user_input") - Number(right.kind === "user_input") ||
+          Number(left.readCheck !== undefined) - Number(right.readCheck !== undefined) ||
           DateTime.toEpochMillis(right.createdAt) - DateTime.toEpochMillis(left.createdAt),
       )[0] ?? null,
   );
@@ -2579,12 +2590,7 @@ export function threadShellFromProjection(
             DateTime.toEpochMillis(right.updatedAt) - DateTime.toEpochMillis(left.updatedAt),
         )[0] ?? null,
     );
-    if (
-      waitingCard !== null &&
-      (pendingRuntimeRequest === null ||
-        DateTime.toEpochMillis(waitingCard.createdAt) >=
-          DateTime.toEpochMillis(pendingRuntimeRequest.createdAt))
-    ) {
+    if (waitingCard !== null && waitingCardComesFirst(waitingCard, pendingRuntimeRequest)) {
       pendingRuntimeRequest = waitingCard;
     }
   }
@@ -7487,6 +7493,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             AND NOT EXISTS (
               SELECT 1 FROM orchestration_v2_projection_runtime_requests request
               WHERE request.thread_id = t.thread_id AND request.status = 'pending'
+                -- An unread message must not hold back the resumed work.
+                AND json_extract(request.payload_json, '$.readCheck') IS NULL
             )`
             }
           ORDER BY t.thread_id
@@ -12989,6 +12997,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 WHERE request.thread_id = t.thread_id
                   AND request.status = 'pending'
                 ORDER BY (request.kind = 'user_input') ASC,
+                  (json_extract(request.payload_json, '$.readCheck') IS NOT NULL) ASC,
                   request.created_at DESC, request.runtime_request_id DESC
                 LIMIT 1
               ) AS pending_request_payload_json,
@@ -13739,12 +13748,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 DateTime.toEpochMillis(right.updatedAt) - DateTime.toEpochMillis(left.updatedAt),
             )[0] ?? null,
           );
-          if (
-            waitingCard !== null &&
-            (pendingRuntimeRequest === null ||
-              DateTime.toEpochMillis(waitingCard.createdAt) >=
-                DateTime.toEpochMillis(pendingRuntimeRequest.createdAt))
-          ) {
+          if (waitingCard !== null && waitingCardComesFirst(waitingCard, pendingRuntimeRequest)) {
             pendingRuntimeRequest = waitingCard;
           }
         }

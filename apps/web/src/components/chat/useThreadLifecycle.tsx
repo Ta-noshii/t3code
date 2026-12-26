@@ -1,3 +1,4 @@
+import { waitsOnlyOnReading } from "@t3tools/client-runtime/state/thread-status";
 import { type M, msg, useGT, useMessages } from "gt-react";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -582,7 +583,10 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     {
       childThreadInputs,
       parentAwaitingUser: Boolean(
-        activePendingApproval || activePendingUserInput || activeThreadShell?.hasPendingUserInput,
+        activePendingApproval ||
+        activePendingUserInput ||
+        // A message to read must not hide a subagent's question.
+        (activeThreadShell?.hasPendingUserInput && !waitsOnlyOnReading(activeThreadShell)),
       ),
       onOpenThread: onOpenRelatedThreadStable,
     },

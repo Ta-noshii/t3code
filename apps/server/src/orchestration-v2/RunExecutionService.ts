@@ -63,6 +63,7 @@ import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
 import type { ProjectionStoreV2Error } from "./ProjectionStore.ts";
+import type { readCheckNote } from "./readChecks.ts";
 import {
   knownProviderFailureMessage,
   makeProviderFailure,
@@ -733,6 +734,8 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly hasUnpairedRunInterruptRequest?: () => Effect.Effect<boolean, never>;
   readonly loadRunInterruptReason?: () => Effect.Effect<string | undefined, never>;
   readonly hasWorkspaceMoved?: () => Effect.Effect<boolean, never>;
+  /** Which messages the user has confirmed as read, for an agent that asked. */
+  readonly loadReadCheckNote?: () => Effect.Effect<ReturnType<typeof readCheckNote>, never>;
   readonly loadWorktreeHandoffTool?: (
     providerTurnId: ProviderTurnId,
   ) => Effect.Effect<WorktreeHandoffTool | undefined>;
@@ -2729,6 +2732,8 @@ export const layer: Layer.Layer<
               .join("\n"),
           });
         }
+        const readChecks = yield* input.loadReadCheckNote?.() ?? Effect.undefined;
+        if (readChecks !== undefined) appContext.push(readChecks);
         const turnInput = {
           appThread: input.appThread,
           threadId: input.run.threadId,

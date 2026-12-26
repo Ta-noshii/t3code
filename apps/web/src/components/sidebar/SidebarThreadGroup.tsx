@@ -14,6 +14,7 @@ import {
   hasUnseenCompletion,
   resolveThreadListRowStatus,
   type ThreadListStatus,
+  waitsOnlyOnReading,
 } from "@t3tools/client-runtime/state/thread-status";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
@@ -105,8 +106,13 @@ function resolveHeadingStatus(
   members: readonly Thread[],
   localLastVisitedAtById: Readonly<Record<string, string>>,
 ) {
-  let best: { status: ThreadListStatus; unread: boolean; goal: boolean; rank: number } | null =
-    null;
+  let best: {
+    status: ThreadListStatus;
+    unread: boolean;
+    goal: boolean;
+    toRead: boolean;
+    rank: number;
+  } | null = null;
   for (const thread of members) {
     const lastVisitedAt = resolveThreadLastVisitedAt(
       thread.lastVisitedAt,
@@ -118,7 +124,13 @@ function resolveHeadingStatus(
     const rank =
       status === "ready" ? (unread ? UNREAD_DONE_RANK : undefined) : HEADING_STATUS_RANK[status];
     if (rank !== undefined && (best === null || rank < best.rank)) {
-      best = { status, unread, goal: thread.goal?.status === "active", rank };
+      best = {
+        status,
+        unread,
+        goal: thread.goal?.status === "active",
+        toRead: waitsOnlyOnReading(thread),
+        rank,
+      };
     }
   }
   return best;

@@ -106,6 +106,7 @@ it.each([
   const requests = Atom.make<PendingThreadRequests | null>({
     approvals: [],
     userInputs: [request],
+    readChecks: [],
   });
   const target = isQuestion
     ? questionAttachmentDraftId(thread.environmentId, thread.threadId, requestId, question.id)
@@ -271,7 +272,7 @@ it.each([
     await screen.unmount();
   }
   const closeQuestion = () => {
-    appAtomRegistry.set(requests, { approvals: [], userInputs: [] });
+    appAtomRegistry.set(requests, { approvals: [], userInputs: [], readChecks: [] });
     const announce = makeThreadRequestsResolvedAnnouncer(thread.environmentId, thread.threadId);
     announce([{ id: requestId, status: "pending" }]);
     announce([{ id: requestId, status: "cancelled" }]);

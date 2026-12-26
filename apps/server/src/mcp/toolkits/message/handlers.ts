@@ -1,6 +1,12 @@
-import { CommandId, OrchestratorMcpFailure, RuntimeRequestId } from "@t3tools/contracts";
+import {
+  CommandId,
+  OrchestratorMcpFailure,
+  READ_CHECK_ANSWER,
+  RuntimeRequestId,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
+import { MAX_UNREAD_CHECKS, readCheckStates } from "../../../orchestration-v2/readChecks.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -18,7 +24,13 @@ const questionPrefix = (threadId: string) => `agent-question:${encodeURIComponen
 
 const handlers = {
   t3_user_status: McpToolAccess.readsAsCaller(() =>
-    readStatus.pipe(Effect.map((status) => ({ status }))),
+    Effect.gen(function* () {
+      const status = yield* readStatus;
+      const { thread } = yield* McpInvocationContext.McpInvocationContext;
+      if (thread === undefined) return { status, readChecks: [] };
+      const { projection } = yield* readThread(thread.threadId, ["runtimeRequests"]);
+      return { status, readChecks: readCheckStates(projection.runtimeRequests) };
+    }),
   ),
   t3_user_question: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
@@ -98,9 +110,69 @@ const handlers = {
     }),
   ),
   send_to_user: McpToolAccess.actsAsCaller((input) =>
-    Effect.succeed({
-      sentMessage: input.message,
-      message: "Shown to the user. Don't repeat it.",
+    Effect.gen(function* () {
+      const shown = {
+        sentMessage: input.message,
+        message: "Shown to the user. Don't repeat it.",
+      };
+      if (input.confirm === undefined) return shown;
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const { thread } = yield* McpInvocationContext.requireThreadScope(scope, "send_to_user");
+      const { threads, projection } = yield* readThread(thread.threadId, ["runtimeRequests"]);
+      // The user reads the parent's thread, so a card in the child's would sit there unseen.
+      if (projection.thread.lineage.relationshipToParent === "subagent") {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "A subagent can't ask for a confirmation. Put this in the result to your parent.",
+        });
+      }
+      const unread = projection.runtimeRequests.filter(
+        (request) => request.readCheck !== undefined && request.status === "pending",
+      );
+      if (unread.length >= MAX_UNREAD_CHECKS) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: `The user already has ${unread.length} unread messages to confirm: ${unread
+            .map((request) => `"${request.readCheck?.title}" (${request.id})`)
+            .join(
+              ", ",
+            )}. Withdraw outdated ones with t3_user_question retract, or send this without confirm.`,
+        });
+      }
+      const commandId = yield* newCommandId();
+      const requestId = RuntimeRequestId.make(questionPrefix(thread.threadId) + commandId);
+      yield* threads
+        .dispatch({
+          type: "thread.question.ask",
+          commandId,
+          threadId: thread.threadId,
+          providerInstanceId: thread.providerInstanceId,
+          requestId,
+          readCheck: { title: input.confirm },
+          // Clients without the read card show this as a question with one answer.
+          question: {
+            id: "answer",
+            header: input.confirm,
+            question: input.message,
+            options: [
+              {
+                label: "I've read it",
+                description: "Tells the agent you saw this. It doesn't start a turn.",
+                value: READ_CHECK_ANSWER,
+              },
+            ],
+            allowCustomAnswer: true,
+            required: true,
+          },
+        })
+        .pipe(Effect.mapError(dispatchFailure));
+      return {
+        ...shown,
+        message:
+          "Shown to the user, who is asked to confirm it. Treat it as unread until they do; t3_user_status tells you.",
+        requestId,
+      };
     }),
   ),
 } satisfies McpToolAccess.Handlers<typeof MessageToolkit.tools>;

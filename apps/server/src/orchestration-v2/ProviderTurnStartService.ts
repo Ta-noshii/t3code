@@ -103,6 +103,7 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { restartSteerPrompt } from "./restartSteerPrompt.ts";
 import * as ProjectStore from "./ProjectStore.ts";
+import { readCheckNote } from "./readChecks.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
@@ -3681,6 +3682,15 @@ export const layer: Layer.Layer<
         hasUnpairedRunInterruptRequest: runControls.hasUnpairedRunInterruptRequest,
         loadRunInterruptReason: runControls.loadRunInterruptReason,
         hasWorkspaceMoved: runControls.hasWorkspaceMoved,
+        loadReadCheckNote: () =>
+          projectionStore.getThreadRecords(run.threadId, ["runtimeRequests"]).pipe(
+            Effect.map(({ runtimeRequests }) => readCheckNote(runtimeRequests)),
+            Effect.catch((cause) =>
+              Effect.logWarning("Failed to read which messages were confirmed.", { cause }).pipe(
+                Effect.as(undefined),
+              ),
+            ),
+          ),
         loadWorktreeHandoffTool: runControls.loadWorktreeHandoffTool,
         loadDroppedInlineHandoffs: () =>
           inlineDeliveryLock.withPermits(1)(

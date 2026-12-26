@@ -1,5 +1,6 @@
 import { presentThreadShell } from "./models.ts";
 import { threadKey } from "./entities.ts";
+import { waitsOnlyOnReading } from "./threadStatus.ts";
 import {
   EnvironmentId,
   EventId,
@@ -337,6 +338,36 @@ describe("pending v2 questions", () => {
       },
     ]);
   });
+
+  it("keeps a message to confirm apart from the questions, so it never takes the composer", () => {
+    const pending = derivePendingThreadRequests({
+      ...projection,
+      runtimeRequests: projection.runtimeRequests.map((request) => ({
+        ...request,
+        readCheck: { title: "Old saves can't load" },
+      })),
+    });
+    expect(pending.userInputs).toEqual([]);
+    expect(pending.readChecks).toEqual([
+      {
+        requestId,
+        createdAt: "2026-06-20T00:00:00.000Z",
+        title: "Old saves can't load",
+        text: "What should happen next?",
+        answers: { next: "read" },
+      },
+    ]);
+  });
+});
+
+describe("waiting only for a message to be read", () => {
+  it("gives way to a subagent's question", () => {
+    const pendingRuntimeRequest = { ...v2ThreadShell.pendingRuntimeRequest, readCheck: true };
+    const source = { ...v2ThreadShell, pendingRuntimeRequest } as typeof v2ThreadShell;
+    expect(waitsOnlyOnReading({ source })).toBe(true);
+    expect(waitsOnlyOnReading({ source, pendingSubagentRequest: "user_input" })).toBe(false);
+    expect(waitsOnlyOnReading({ source: v2ThreadShell })).toBe(false);
+  });
 });
 
 type QuestionItem = Extract<
@@ -511,6 +542,7 @@ it("loads only child approvals and retains their destination across environments
         },
       ],
       userInputs: [],
+      readChecks: [],
     }),
   );
   const readDetails = vi.fn((ref: ScopedThreadRef) => details(threadKey(ref)));
@@ -528,6 +560,7 @@ it("loads only child approvals and retains their destination across environments
   registry.set(details(threadKey({ environmentId: remote, threadId: childId })), {
     approvals: [],
     userInputs: [],
+    readChecks: [],
   });
   expect(registry.get(approvalsAtom(parent))).toEqual([pending[0]]);
   readDetails.mockClear();
