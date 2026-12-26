@@ -385,6 +385,9 @@ const CLAUDE_AUTO_COMPACT_RESERVE_TOKENS = 33_000;
 
 // A /compact of a large session takes minutes; one still running after this is stuck.
 const CLAUDE_BACKGROUND_COMPACTION_TIMEOUT = "20 minutes";
+// Every switch to a copy keeps the log it came from, for rewinds past the compaction. Past this
+// size each one costs too much disk, so the session compacts in place.
+const CLAUDE_BACKGROUND_COMPACTION_MAX_BYTES = 500 * 1024 * 1024;
 
 // Claude Code's isEnvTruthy.
 function isClaudeEnvTruthy(value: string | undefined): boolean {
@@ -1642,7 +1645,9 @@ const runClaudeWorker = Effect.fn("runClaudeWorker")(function* (input: {
     ),
     // Complete session histories have no status-probe size limit; stderr stays bounded.
     input.method === "forkSession" ? undefined : { maxStdoutBytes: Number.POSITIVE_INFINITY },
-  ).pipe(Effect.timeout("30 seconds"));
+    // A fork writes its whole copy before it reports the copy's name. Cut off in between, it leaves
+    // a file as large as the session that nothing knows to delete.
+  ).pipe(Effect.timeout(input.method === "forkSession" ? "5 minutes" : "30 seconds"));
   if (result.code !== 0) {
     return yield* new ClaudeAgentSdkQueryRunnerError({
       method: input.method,
@@ -18195,6 +18200,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               return yield* backgroundCompactionError(
                 "Claude runs this session with another model selection than the thread's",
               );
+            }
+            const sourcePath = yield* locateClaudeTranscript(sourceNativeThreadId);
+            if (
+              sourcePath !== undefined &&
+              (yield* fileSystem.stat(sourcePath)).size > CLAUDE_BACKGROUND_COMPACTION_MAX_BYTES
+            ) {
+              return null;
             }
             const source = yield* readTranscript(sourceNativeThreadId, { live: true });
             const cutPoint =

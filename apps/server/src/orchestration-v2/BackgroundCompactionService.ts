@@ -9,6 +9,7 @@ import type {
 } from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -41,6 +42,14 @@ type Skipped = { readonly attempt: RunAttemptId } & (
   | { readonly reason: "pinned-head" }
   | { readonly reason: "no-cut"; readonly inputTokens: number }
 );
+interface Failures {
+  readonly count: number;
+  readonly retryAt: number;
+}
+
+/** Each failure in a row doubles the wait: a copy costs a summary, and disk as large as the log. */
+const failureWaitMs = (count: number) => Math.min(10 * 2 ** (count - 1), 240) * 60_000;
+
 type Copy = PreparedBackgroundCompaction & { readonly owner: Owner };
 type Entry =
   | {
@@ -222,6 +231,7 @@ export const make = Effect.gen(function* () {
       readonly usedTokens: number;
       readonly unsupported: Map<ProviderThreadId, ProviderSessionId>;
       readonly skipped: Map<ProviderThreadId, Skipped>;
+      readonly failures: Map<ProviderThreadId, Failures>;
       readonly inputTokens: number;
     }) {
       // The reservation exists now, so turning the flag off from here on drops it; an earlier
@@ -310,6 +320,12 @@ export const make = Effect.gen(function* () {
                 attempt: input.runAttemptId,
                 reason: "failed",
               });
+              const count = (input.failures.get(providerThread.id)?.count ?? 0) + 1;
+              const now = yield* Clock.currentTimeMillis;
+              input.failures.set(providerThread.id, {
+                count,
+                retryAt: now + failureWaitMs(count),
+              });
               yield* Effect.logWarning("background compaction failed", {
                 threadId: input.threadId,
                 cause: Cause.pretty(result.cause),
@@ -317,6 +333,7 @@ export const make = Effect.gen(function* () {
             }
             return;
           }
+          input.failures.delete(providerThread.id);
           if (yield* compactions.finish(source, result.value, owner)) {
             yield* Effect.logInfo("background compaction ready", {
               threadId: input.threadId,
@@ -364,6 +381,7 @@ export const make = Effect.gen(function* () {
     const unsupported = new Map<ProviderThreadId, ProviderSessionId>();
     // Retry a missing cut when the input changes, never on each streaming output delta.
     const skipped = new Map<ProviderThreadId, Skipped>();
+    const failures = new Map<ProviderThreadId, Failures>();
     // Native compaction invalidates the copy. Late usage from that turn can still
     // exceed the trigger, but preparing again would pay for a second summary.
     const compacted = new Set<ProviderTurnId>();
@@ -494,6 +512,8 @@ export const make = Effect.gen(function* () {
           last.inputTokens === inputTokens)
       )
         return;
+      const failure = failures.get(event.payload.providerThreadId);
+      if (failure !== undefined && (yield* Clock.currentTimeMillis) < failure.retryAt) return;
       if (
         !shouldPrepareBackgroundCompaction(
           usage,
@@ -526,6 +546,7 @@ export const make = Effect.gen(function* () {
           usedTokens: usage.usedTokens,
           unsupported,
           skipped,
+          failures,
           inputTokens,
         }),
         { onlyIfMissing: true },

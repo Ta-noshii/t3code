@@ -23,6 +23,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import { ServerSettingsService } from "../serverSettings.ts";
 
@@ -565,6 +566,77 @@ describe("BackgroundCompactionService", () => {
       );
       yield* Deferred.await(finished);
       expect({ reads, gets }).toEqual({ reads: 2, gets: 2 });
+    }).pipe(Effect.provide(BackgroundCompactionService.layer), Effect.scoped),
+  );
+
+  it.effect("waits longer after each failed copy, across turns", () =>
+    Effect.gen(function* () {
+      const compactions = yield* BackgroundCompactionService.BackgroundCompactions;
+      let prepares = 0;
+      const service = yield* BackgroundCompactionService.make.pipe(
+        Effect.provideService(ProjectionStoreV2, {
+          getRun: (_t: ThreadId, id: RunId) =>
+            Effect.succeed(
+              run(2, {
+                id,
+                status: "running",
+                activeAttemptId: RunAttemptId.make(id.replace("run", "attempt")),
+              }),
+            ),
+          getThreadRecords: () => Effect.succeed({ providerThreads: [providerThread] }),
+        } as never),
+        Effect.provideService(ProviderSessionManagerV2, {
+          get: () =>
+            Effect.succeedSome({
+              compactionThreshold: () => Effect.succeed(67_000),
+              prepareCompaction: () =>
+                Effect.suspend(() => (prepares++, Effect.fail("no copy" as never))),
+            }),
+        } as never),
+        Effect.provideService(ServerSettingsService, {
+          streamChanges: Stream.never,
+          getSettings: Effect.succeed({ backgroundCompactionEnabled: true }),
+        } as never),
+      );
+      const queue = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+      let processed: Deferred.Deferred<void> | undefined;
+      yield* service.start(
+        Stream.fromQueue(queue).pipe(
+          Stream.tap((e) =>
+            e.type === "turn-item.updated" && processed
+              ? Deferred.succeed(processed, undefined)
+              : Effect.void,
+          ),
+        ),
+      );
+      const turn = (n: number) =>
+        Effect.gen(function* () {
+          const done = (processed = yield* Deferred.make<void>());
+          yield* Queue.offerAll(queue, [
+            {
+              ...event("provider-turn.updated", {
+                id: ProviderTurnId.make(`turn-${n}`),
+                providerThreadId,
+                runAttemptId: RunAttemptId.make(`attempt-${n}`),
+                status: "running",
+                tokenUsage: { ...usage(70_000, 1), autoCompactThreshold: undefined },
+              }),
+              runId: RunId.make(`run-${n}`),
+            } as OrchestrationV2DomainEvent,
+            event("turn-item.updated", { type: "agent_message" }),
+          ]);
+          yield* Deferred.await(done);
+          yield* compactions.settled(providerThreadId);
+          return prepares;
+        });
+      expect(yield* turn(2)).toBe(1);
+      expect(yield* turn(3)).toBe(1);
+      yield* TestClock.adjust("10 minutes");
+      expect(yield* turn(4)).toBe(2);
+      yield* TestClock.adjust("10 minutes");
+      expect(yield* turn(5)).toBe(2);
+      yield* TestClock.adjust("10 minutes");
+      expect(yield* turn(6)).toBe(3);
     }).pipe(Effect.provide(BackgroundCompactionService.layer), Effect.scoped),
   );
 
