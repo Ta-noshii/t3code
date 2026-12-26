@@ -1881,8 +1881,13 @@ export const OrchestrationV2RuntimeRequest = Schema.Struct({
   decision: Schema.optional(ProviderApprovalDecision),
   feedback: Schema.optional(Schema.String),
   answers: Schema.optional(ProviderUserInputAnswers),
+  /** Set when the agent only wants to know its message was read; the answer goes to nobody. */
+  readCheck: Schema.optional(Schema.Struct({ title: TrimmedNonEmptyString })),
 });
 export type OrchestrationV2RuntimeRequest = typeof OrchestrationV2RuntimeRequest.Type;
+
+/** The answer that marks a read check as read. Any other answer reaches the agent as a message. */
+export const READ_CHECK_ANSWER = "read";
 
 /** Live questions a running provider turn waits on. A message steered into that turn never reaches them. */
 export function liveQuestionRequestIds(projection: {
@@ -2587,6 +2592,8 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       /** The thread whose agent answered, when a person did not. */
       answeredBy: Schema.optional(OrchestrationV2ThreadReference),
       responseMode: Schema.optional(Schema.Literal("message")),
+      /** The questions are one message the user should confirm they read, see the runtime request. */
+      readCheck: Schema.optional(Schema.Boolean),
     }),
     Schema.Struct({
       ...base,
@@ -3047,6 +3054,8 @@ export const OrchestrationV2PendingRuntimeRequestSummary = Schema.Struct({
   blocking: Schema.optional(Schema.Boolean),
   /** Secret and link cards: only the user can answer them, never a coordinating agent. */
   userOnly: Schema.optional(Schema.Boolean),
+  /** A message to read and confirm. Real questions come before it. */
+  readCheck: Schema.optional(Schema.Boolean),
 });
 export type OrchestrationV2PendingRuntimeRequestSummary =
   typeof OrchestrationV2PendingRuntimeRequestSummary.Type;
@@ -4574,6 +4583,7 @@ const OrchestrationV2InternalCommand = Schema.Union([
     providerInstanceId: ProviderInstanceId,
     requestId: RuntimeRequestId,
     question: OrchestrationV2UserInputQuestion,
+    readCheck: Schema.optional(Schema.Struct({ title: TrimmedNonEmptyString })),
   }),
   // The server issues this after checking the value against the run's declared schema.
   Schema.Struct({

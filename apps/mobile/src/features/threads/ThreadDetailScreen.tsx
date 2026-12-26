@@ -239,6 +239,7 @@ import { ComposerFeedback } from "./ComposerFeedback";
 import { ThreadRecapNotice } from "./ThreadRecapNotice";
 import { ComposerUsageLimits } from "./ComposerUsageLimits";
 import { PendingUserInputCard } from "./PendingUserInputCard";
+import { ReadCheckCard } from "./ReadCheckCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
 import {
@@ -2201,6 +2202,11 @@ function ThreadDetailBody(
                       key={props.selectedThread.latestRun?.runId}
                       thread={props.selectedThread}
                       environmentId={props.environmentId}
+                    />
+                    <ReadCheckCard
+                      threadRef={props.selectedThreadDetailRef}
+                      workspaceRoot={props.threadCwd}
+                      maxHeight={pendingUserInputMaxHeight}
                     />
                     <ChildThreadApprovals
                       threadRef={props.selectedThreadDetailRef}

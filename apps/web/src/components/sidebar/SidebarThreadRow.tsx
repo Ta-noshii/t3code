@@ -58,6 +58,7 @@ import {
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
+  MailIcon,
   PinIcon,
   PinOffIcon,
   ReplyIcon,
@@ -117,6 +118,7 @@ import {
   resolveThreadListRowStatus,
   shouldRecedeThreadListRow,
   type ThreadListStatus,
+  waitsOnlyOnReading,
 } from "@t3tools/client-runtime/state/thread-status";
 import {
   animateSidebarLayoutChanges,
@@ -730,6 +732,7 @@ const TOP_STATUS_ICONS = {
   done: CircleCheckFilledIcon,
   woke: AlarmClockFilledIcon,
   reply: ReplyIcon,
+  read: MailIcon,
 } as const;
 
 const NEEDS_REPLY_CLASS_NAME = "text-info-foreground";
@@ -756,6 +759,8 @@ export function resolveThreadStatusPresentation(
     readonly unread: boolean;
     /** The unread reply ends with a question for the user. */
     readonly needsReply?: boolean;
+    /** The agent has no question, only a message to confirm. */
+    readonly toRead?: boolean;
   },
 ) {
   return input.status === "preparing" || input.status === "working"
@@ -783,8 +788,10 @@ export function resolveThreadStatusPresentation(
           }
         : input.status === "input"
           ? {
-              label: gt({ context: "thread status: needs user input" })`Input`,
-              icon: "input" as const,
+              label: input.toRead
+                ? gt({ context: "thread status: a message to read" })`To read`
+                : gt({ context: "thread status: needs user input" })`Input`,
+              icon: input.toRead ? ("read" as const) : ("input" as const),
               className: "text-indigo-600 dark:text-indigo-300",
             }
           : input.status === "action"
@@ -868,6 +875,7 @@ export function resolveSidebarThreadStatus(
           woke: isWoke,
           unread: isUnread,
           needsReply: thread.needsReply != null,
+          toRead: waitsOnlyOnReading(thread),
         });
   return { status, topStatus, isWoke, isUnread };
 }

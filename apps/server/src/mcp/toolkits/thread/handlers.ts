@@ -575,7 +575,12 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           const { projection } = yield* readThread(input.threadId, ["runtimeRequests"]);
           return {
             requestIds: projection.runtimeRequests
-              .filter((request) => request.kind === "user_input" && request.status === "pending")
+              .filter(
+                (request) =>
+                  request.kind === "user_input" &&
+                  request.status === "pending" &&
+                  request.readCheck === undefined,
+              )
               .map((request) => request.id),
           };
         }

@@ -56,6 +56,12 @@ sheet.
 
 Slash commands (such as `/compact` or `/context`) wait for the current turn to finish rather than steering into it. [Goal](#goals) commands are the exception.
 
+## Messages to confirm
+
+An agent can ask you to confirm that you read something important, such as a change of plan. The message stays above the composer, and the thread shows **To read** in the sidebar, until you press **I've read it**. If several are waiting, you see them one at a time.
+
+Confirming doesn't start a turn and doesn't mean you agree. The agent finds out the next time it runs, and until then it knows you haven't seen the message. To reply, send a normal message.
+
 ## Queue messages offline on mobile
 
 Mobile keeps local copies of draft attachments so you can preview them and queue messages offline. Uploads resume on reconnect, and drafts/queued messages survive app restarts and T3 Connect sign-out (restored when signing back into the same account).

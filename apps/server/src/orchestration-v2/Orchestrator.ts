@@ -85,6 +85,7 @@ import {
   type OrchestrationV2TurnItem,
   latestProviderTurnForAttempt,
   liveQuestionRequestIds,
+  READ_CHECK_ANSWER,
   orchestratorMcpQuestionBlocksSend,
   isIntermediateCheckpointBaseline,
   repositoryRewindCheckpoint,
@@ -14629,11 +14630,31 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         command.decision === "decline" || command.decision === "cancel"
           ? ("cancelled" as const)
           : ("completed" as const);
+      // Only the user can say they read it; an agent may withdraw its own.
+      if (
+        runtimeRequest.readCheck !== undefined &&
+        resolvedNodeStatus !== "cancelled" &&
+        command.createdBy !== "user"
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "Only the user can confirm that they read a message.",
+        });
+      }
+      const readAnswers = Object.values(answers ?? {});
+      // An older app can type a reply into the card; that reply still goes to the agent.
+      const confirmsRead =
+        runtimeRequest.readCheck !== undefined &&
+        readAnswers.length > 0 &&
+        readAnswers.every((answer) => answer === READ_CHECK_ANSWER) &&
+        Object.keys(command.attachmentsByQuestionId ?? {}).length === 0;
       let answerModel: ModelSelection | undefined;
       const replies: string[] = [];
       if (
         runtimeRequest.responseCapability.type === "message" &&
-        resolvedNodeStatus !== "cancelled"
+        resolvedNodeStatus !== "cancelled" &&
+        !confirmsRead
       ) {
         if (approvalTurnItem?.type !== "user_input_request") {
           return yield* new OrchestratorDispatchError({
@@ -14892,7 +14913,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         });
       }
       if (runtimeRequest.responseCapability.type === "message") {
-        if (resolvedNodeStatus === "cancelled") return;
+        // A read confirmation starts no turn; the agent learns of it with its next one.
+        if (resolvedNodeStatus === "cancelled" || confirmsRead) return;
         let dispatchMode: Extract<
           OrchestrationV2Command,
           { type: "message.dispatch" }
@@ -18708,6 +18730,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         responseCapability: { type: "message" },
         createdAt: now,
         resolvedAt: null,
+        ...(command.readCheck === undefined ? {} : { readCheck: command.readCheck }),
       },
     });
     const ordinal = yield* projectionStore
@@ -18735,6 +18758,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         requestId: command.requestId,
         questions: [command.question],
         responseMode: "message",
+        ...(command.readCheck === undefined ? {} : { readCheck: true }),
       },
     });
   });

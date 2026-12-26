@@ -1,3 +1,4 @@
+import { READ_CHECK_ANSWER } from "@t3tools/contracts";
 import type {
   EnvironmentId,
   ModelSelection,
@@ -365,9 +366,21 @@ export function questionAnswerModel(
     : {};
 }
 
+/** A message the agent wants the user to confirm they read. It never takes over the composer. */
+export interface ThreadPendingReadCheck {
+  readonly requestId: RuntimeRequestId;
+  readonly createdAt: string;
+  readonly title: string;
+  readonly text: string;
+  /** What answers it, quietly: the agent learns of it with its next turn. */
+  readonly answers: Record<string, string>;
+}
+
 export interface PendingThreadRequests {
   readonly approvals: ReadonlyArray<ThreadPendingApproval>;
   readonly userInputs: ReadonlyArray<ThreadPendingUserInput>;
+  /** Oldest first, the order to read them in. */
+  readonly readChecks: ReadonlyArray<ThreadPendingReadCheck>;
 }
 
 export function seedUserInputDraftAnswers<Draft extends { readonly customAnswer?: string }>(
@@ -549,6 +562,7 @@ export function derivePendingThreadRequests(
 ): PendingThreadRequests {
   const approvals: ThreadPendingApproval[] = [];
   const userInputs: ThreadPendingUserInput[] = [];
+  const readChecks: ThreadPendingReadCheck[] = [];
 
   for (const request of projection.runtimeRequests) {
     if (request.status !== "pending") continue;
@@ -559,6 +573,18 @@ export function derivePendingThreadRequests(
           candidate.type === "user_input_request" && candidate.requestId === request.id,
       );
       if (item === undefined || item.type !== "user_input_request") continue;
+      if (request.readCheck !== undefined) {
+        readChecks.push({
+          requestId: request.id,
+          createdAt: DateTime.formatIso(request.createdAt),
+          title: request.readCheck.title,
+          text: item.questions.map((question) => question.question).join("\n\n"),
+          answers: Object.fromEntries(
+            item.questions.map((question) => [question.id, READ_CHECK_ANSWER]),
+          ),
+        });
+        continue;
+      }
       userInputs.push({
         requestId: request.id,
         createdAt: DateTime.formatIso(request.createdAt),
@@ -600,7 +626,8 @@ export function derivePendingThreadRequests(
     });
   }
 
-  return { approvals, userInputs };
+  readChecks.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+  return { approvals, userInputs, readChecks };
 }
 
 export function createQuestionHistoryProjector<

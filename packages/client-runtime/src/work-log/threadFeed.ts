@@ -19,7 +19,7 @@ import {
   waitingOnSubagentsLabel,
 } from "../state/subagentRuntime.ts";
 import { extractToolActivityPresentation } from "./toolPresentation.ts";
-import { getQuestionAnswerHistory, getQuestionTextPreview } from "./userInput.ts";
+import { getQuestionAnswerHistory, getQuestionTextPreview, readCheckLabel } from "./userInput.ts";
 import {
   turnItemDetailRevision,
   turnItemHasDetail,
@@ -794,7 +794,7 @@ function itemSummary(
     case "approval_request":
       return resolve(msg("Approval requested"));
     case "user_input_request":
-      return resolve(msg("Input requested"));
+      return readCheckLabel(item, resolve) ?? resolve(msg("Input requested"));
     case "checkpoint":
       return resolve(msg("Checkpoint captured"));
     case "run_interrupt_request":
@@ -929,7 +929,9 @@ function toWorkLogEntry(
     itemType: item.type,
     toolLifecycleStatus: itemLifecycleStatus(item),
     structuredPayload: item,
-    ...(item.type === "user_input_request" && item.questionAnswer
+    ...(item.type === "user_input_request" &&
+    item.questionAnswer &&
+    readCheckLabel(item, resolve) === null
       ? { questionAnswer: item.questionAnswer }
       : {}),
   } as const;

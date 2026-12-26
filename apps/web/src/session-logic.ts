@@ -1,3 +1,4 @@
+import { readCheckLabel } from "@t3tools/client-runtime/work-log/user-input";
 import type { ThreadStructure, ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
 import { mSource, msg, plural, part } from "gt-react";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
@@ -522,17 +523,22 @@ function projectedWorkEntry(
         detail: item.prompt ?? item.requestKind,
         toolData: item,
       };
-    case "user_input_request":
+    case "user_input_request": {
+      const readCheck = readCheckLabel(item, resolve);
       return {
         ...common,
         label:
           title ??
+          readCheck ??
           (item.questionAnswer
             ? resolve(msg("Answered questions"))
             : resolve(msg("Input requested"))),
-        ...(item.questionAnswer ? { questionAnswer: item.questionAnswer } : {}),
+        ...(item.questionAnswer && readCheck === null
+          ? { questionAnswer: item.questionAnswer }
+          : {}),
         toolData: item,
       };
+    }
     default:
       return {
         ...common,

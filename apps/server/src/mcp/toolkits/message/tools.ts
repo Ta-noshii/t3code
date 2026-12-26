@@ -3,6 +3,7 @@ import {
   OrchestratorMcpFailure,
   OrchestrationV2UserInputQuestion,
   RuntimeRequestId,
+  TrimmedNonEmptyString,
   UserStatus,
 } from "@t3tools/contracts";
 import { SEND_TO_USER_MAX_LENGTH, SEND_TO_USER_TOOL_NAME } from "@t3tools/shared/toolOutput";
@@ -19,22 +20,27 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 // It affects only the caller's thread, so read-only sandboxes and plan mode may use it.
 const SendToUserTool = Tool.make(SEND_TO_USER_TOOL_NAME, {
   description:
-    "Show the user a Markdown message in this thread, exactly as written, before your turn ends. Use it for content the user must read in full mid-turn, such as a draft, a code block, or what a question you are about to ask refers to. Don't repeat it in your reply.",
+    "Show the user a Markdown message in this thread, exactly as written, before your turn ends. Use it for content the user must read in full mid-turn, such as a draft, a code block, or what a question you are about to ask refers to. Don't repeat it in your reply. With `confirm` it also stays above the user's message box until they press \"I've read it\". Use that for the few things they must know and may have missed: a changed plan, a risk, a result you build on. Never for progress. Keep working meanwhile. Withdraw an outdated one with t3_user_question retract.",
   parameters: Schema.Struct({
     message: Schema.String.check(
       Schema.isMinLength(1),
       Schema.isMaxLength(SEND_TO_USER_MAX_LENGTH),
     ).annotate({ description: "Markdown, shown verbatim." }),
+    confirm: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(80))).annotate({
+      description: "Short title for what the user must confirm they read.",
+    }),
   }),
   success: Schema.Struct({
     sentMessage: Schema.String,
     message: Schema.String,
+    requestId: Schema.optional(RuntimeRequestId),
   }),
   failure: OrchestratorMcpFailure,
   failureMode: "return",
   dependencies: [
     McpInvocationContext.McpInvocationContext,
     ThreadManagementService.ThreadManagementService,
+    SecureRandom.SecureRandom,
   ],
 })
   .annotate(Tool.Title, "Send a message to the user")
@@ -48,11 +54,25 @@ const SendToUserTool = Tool.make(SEND_TO_USER_TOOL_NAME, {
 
 const UserStatusTool = Tool.make("t3_user_status", {
   description:
-    "Read the user's current availability and status note. Check it before asking a question or ending a turn to wait for an answer.",
-  success: Schema.Struct({ status: Schema.NullOr(UserStatus) }),
+    "Read the user's current availability and status note, and which of your `confirm` messages they have read (`readAt` null: not yet). Check it before asking a question or ending a turn to wait for an answer.",
+  success: Schema.Struct({
+    status: Schema.NullOr(UserStatus),
+    readChecks: Schema.Array(
+      Schema.Struct({
+        requestId: RuntimeRequestId,
+        title: Schema.String,
+        sentAt: Schema.String,
+        readAt: Schema.NullOr(Schema.String),
+      }),
+    ),
+  }),
   failure: OrchestratorMcpFailure,
   failureMode: "return",
-  dependencies: [McpInvocationContext.McpInvocationContext, ServerSettings.ServerSettingsService],
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    ServerSettings.ServerSettingsService,
+  ],
 })
   .annotate(Tool.Title, "Read the user's status")
   .annotate(Tool.Readonly, true)

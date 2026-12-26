@@ -3,6 +3,7 @@ import type { ThreadGroupRow } from "@t3tools/client-runtime/state/thread-groups
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
+import { waitsOnlyOnReading } from "@t3tools/client-runtime/state/thread-status";
 import {
   THREAD_LIST_FOLDER_ROW_CONTENT_CLASS_NAME,
   THREAD_LIST_GROUP_INSETS,
@@ -312,11 +313,23 @@ function ThreadListDuration(props: {
 /** The status a row with `status` shows, or undefined when it shows none. */
 export function threadRowStatusLabel(
   status: ThreadListStatus,
-  options: { readonly goalActive: boolean; readonly unread: boolean },
+  options: {
+    readonly goalActive: boolean;
+    readonly unread: boolean;
+    /** The agent has no question, only a message to confirm. */
+    readonly toRead: boolean;
+  },
 ): StatusLabel | undefined {
   const label = STATUS_LABEL_BY_STATUS[status];
   if (label && status === "working" && options.goalActive) {
     return { ...label, label: msg({ context: "thread status, working toward a goal" })`Goal` };
+  }
+  if (label && status === "input" && options.toRead) {
+    return {
+      ...label,
+      label: msg({ context: "thread status, a message to read" })`To read`,
+      icon: "envelope.badge",
+    };
   }
   return label ?? (options.unread ? DONE_STATUS_LABEL : undefined);
 }
@@ -1604,6 +1617,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     goalActive: thread.goal?.status === "active",
     // A completion read from rows that are still checking in can be old news.
     unread: isUnread && !syncing,
+    toRead: waitsOnlyOnReading(thread),
   });
   const statusLabel = statusEntry && {
     ...statusEntry,
