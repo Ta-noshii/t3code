@@ -1,22 +1,8 @@
-import { beforeEach, expect, it, vi } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import type { RegionSnapShotChild } from "./RegionSnapShot.ts";
 
-const { createFromBufferMock, resizeMock } = vi.hoisted(() => ({
-  createFromBufferMock: vi.fn(),
-  resizeMock: vi.fn(),
-}));
-
-vi.mock("electron", () => ({
-  nativeImage: { createFromBuffer: createFromBufferMock },
-}));
-
 import { makeRegionSnapShotPool, startRegionSnapShotProcess } from "./RegionSnapShot.ts";
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  createFromBufferMock.mockReturnValue({ resize: resizeMock });
-});
 
 function fakeChild() {
   const messageListeners: Array<(message: unknown) => void> = [];
@@ -42,12 +28,15 @@ function fakeChild() {
   };
 }
 
-const region = { x: 0, y: 0, width: 2, height: 1 };
+const request = {
+  region: { x: 0, y: 0, width: 2, height: 1 },
+  maxSize: { width: 2, height: 1 },
+};
 
 it("rejects when the child exits before replying", async () => {
   const fake = fakeChild();
   const child = startRegionSnapShotProcess("worker.cjs", () => fake.child);
-  const capture = child.capture(region);
+  const capture = child.capture(request);
   fake.emit("ready");
   fake.exit();
 
@@ -59,7 +48,7 @@ it("does not rewarm a pool cooled while the capture was in flight", async () => 
   const start = vi.fn(() => startRegionSnapShotProcess("worker.cjs", () => fake.child));
   const pool = makeRegionSnapShotPool("worker.cjs", start);
   pool.warm();
-  const capture = pool.capture(region);
+  const capture = pool.capture(request);
   pool.cool();
   fake.emit("ready");
   await Promise.resolve();

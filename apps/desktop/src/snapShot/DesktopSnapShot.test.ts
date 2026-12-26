@@ -140,7 +140,10 @@ const {
   prepareCaptureRevealMock: vi.fn(),
   regionCaptureMock:
     vi.fn<
-      (region: Electron.Rectangle) => Promise<{ width: number; height: number; png: Buffer }>
+      (request: {
+        region: Electron.Rectangle;
+        maxSize: Electron.Size;
+      }) => Promise<{ width: number; height: number; png: Buffer }>
     >(),
   screenToDipRectMock: vi.fn((_window: unknown, bounds: Electron.Rectangle) => bounds),
   shortcutForkArgs: [] as Array<ReadonlyArray<string>>,
@@ -914,7 +917,10 @@ it.effect("captures and reads Windows windows in physical pixels on a scaled dis
       yield* service.configure(enabledSettings());
       yield* service.capture;
       const saved = yield* decodePendingMetadata(metadata);
-      assert.deepEqual(regionCaptureMock.mock.calls[0]?.[0], active.bounds);
+      assert.deepEqual(regionCaptureMock.mock.calls[0]?.[0], {
+        region: active.bounds,
+        maxSize: { width: active.bounds.width, height: active.bounds.height },
+      });
       assert.include(saved.source.accessibleText, "Scaled text");
       assert.deepEqual(
         saved.source.accessibility?.format === "element-tree"
