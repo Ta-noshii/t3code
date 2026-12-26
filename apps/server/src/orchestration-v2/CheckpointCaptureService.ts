@@ -26,6 +26,8 @@ import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 
 // Git processes are already capped server-wide; this keeps one thread from taking every slot.
 const REPOSITORY_CAPTURE_CONCURRENCY = 6;
+// The thread's queued messages wait for this effect, so its repositories share one limit.
+const REPOSITORIES_CAPTURE_BUDGET_MS = 30_000;
 
 export class CheckpointCaptureExecutionError extends Schema.TaggedError<CheckpointCaptureExecutionError>()(
   "CheckpointCaptureExecutionError",
@@ -112,6 +114,7 @@ export const layer: Layer.Layer<
       }
 
       const capturedAt = yield* DateTime.now;
+      const deadline = capturedAt.epochMilliseconds + REPOSITORIES_CAPTURE_BUDGET_MS;
       const baselineOrdinalWithinScope = Math.max(0, run.ordinal - 1);
       const isPreserved = (ordinalWithinScope: number) =>
         preservedCheckpointOrdinals.includes(ordinalWithinScope);
@@ -130,7 +133,13 @@ export const layer: Layer.Layer<
       const repositoryScopes =
         sideChat || context.thread === undefined
           ? []
-          : yield* checkpoints.repositoryScopes({ rootScope: scope, ...context.thread });
+          : yield* checkpoints.repositoryScopes({ rootScope: scope, ...context.thread }).pipe(
+              // Those with earlier snapshots are then recorded as failed, past the deadline.
+              Effect.timeoutOrElse({
+                duration: REPOSITORIES_CAPTURE_BUDGET_MS,
+                orElse: () => Effect.succeed(context.repositoryScopes),
+              }),
+            );
       const nested =
         repositoryScopes.length === 0
           ? undefined
@@ -192,6 +201,7 @@ export const layer: Layer.Layer<
           capturedAt,
           baselineCapturedAt: run.requestedAt,
           baselineRecorded: context.repositoryScopesWithBaseline.includes(target.id),
+          deadline,
           ...excluded(target),
         });
         // Only a repository with something to show is recorded, so the rest cost no events,

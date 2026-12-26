@@ -20,6 +20,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -520,6 +521,72 @@ it.effect("copies the baseline of a repository whose uncommitted work a turn lef
         "copy /1 to /2 without nested",
         "snapshot",
       ]);
+    }).pipe(Effect.provide(layerTest));
+  }),
+);
+
+// Queued messages wait for a run's snapshots, so one slow repository must not hold them for minutes.
+it.effect("gives up on a repository that is too slow, and leaves it alone for a while", () =>
+  Effect.gen(function* () {
+    const repository = scopeFor("slow", "/wrapper/slow", {
+      kind: "manual",
+      ordinalWithinParent: 1,
+      advancesAppRunCount: false,
+    });
+    const reads = yield* Ref.make(0);
+    const started = yield* Queue.unbounded<void>();
+    const layerTest = CheckpointService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          layerNoTrackedFolders,
+          checkpointStoreTestLayer({
+            isGitRepository: () => Effect.succeed(true),
+            resolveCleanHead: () =>
+              Ref.update(reads, (count) => count + 1).pipe(
+                Effect.andThen(Queue.offer(started, undefined)),
+                Effect.andThen(Effect.never),
+              ),
+          }),
+        ),
+      ),
+      Layer.provideMerge(NodeCrypto.layer),
+    );
+    yield* Effect.gen(function* () {
+      const checkpoints = yield* CheckpointService.CheckpointServiceV2;
+      const capture = (ordinalWithinScope: number, deadline?: number) =>
+        checkpoints
+          .captureRepository({
+            scope: repository,
+            runId: repository.runId!,
+            nodeId: repository.nodeId!,
+            ordinalWithinScope,
+            capturedAt: repository.createdAt,
+            baselineCapturedAt: repository.createdAt,
+            baselineRecorded: true,
+            ...(deadline === undefined ? {} : { deadline }),
+          })
+          .pipe(Effect.map((captured) => Option.getOrThrow(captured).checkpoint.status));
+
+      const first = yield* capture(1).pipe(Effect.forkChild);
+      yield* Queue.take(started);
+      yield* TestClock.adjust("20 seconds");
+      // A failed record, so a rewind past this run does not take the repository for unchanged.
+      assert.equal(yield* Fiber.join(first), "error");
+
+      assert.equal(yield* capture(2), "error");
+      assert.equal(yield* Ref.get(reads), 1);
+
+      yield* TestClock.adjust("5 minutes");
+      const again = yield* capture(3).pipe(Effect.forkChild);
+      yield* Queue.take(started);
+      yield* TestClock.adjust("20 seconds");
+      assert.equal(yield* Fiber.join(again), "error");
+
+      // Past the run's shared limit nothing is read either.
+      yield* TestClock.adjust("5 minutes");
+      assert.equal(yield* capture(4, 0), "error");
+      assert.equal(yield* Ref.get(reads), 2);
     }).pipe(Effect.provide(layerTest));
   }),
 );

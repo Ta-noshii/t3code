@@ -44,6 +44,11 @@ const ROOT_CHECKPOINT_SCOPE_NAME = "root";
 const BASELINE_CAPTURE_BUDGET = "5 seconds";
 // Git processes are already capped server-wide; this keeps one thread from taking every slot.
 const REPOSITORY_SCOPE_CONCURRENCY = 6;
+// Queued messages wait for a run's snapshots, and every thread that tracks a repository waits on
+// its lock. One too slow for this, such as a checkout with hundreds of submodules, goes without a
+// snapshot, and is left alone for a while so each turn does not pay for finding that out again.
+const REPOSITORY_CAPTURE_BUDGET_MS = 20_000;
+const SLOW_REPOSITORY_PAUSE_MS = 5 * 60_000;
 
 export class CheckpointRootScopePrepareError extends Schema.TaggedError<CheckpointRootScopePrepareError>()(
   "CheckpointRootScopePrepareError",
@@ -241,7 +246,7 @@ export interface CheckpointServiceV2Shape {
    * A tracked repository's checkpoint for a run, with the baseline before it unless that is
    * already recorded. None when the run left the repository as it found it, which costs a status
    * and, with uncommitted work in it, a copied ref instead of a capture: a project can track
-   * dozens of repositories a turn never touches.
+   * dozens of repositories a turn never touches. One that takes too long is recorded as failed.
    */
   readonly captureRepository: (input: {
     readonly scope: OrchestrationV2CheckpointScope;
@@ -252,6 +257,8 @@ export interface CheckpointServiceV2Shape {
     readonly baselineCapturedAt: DateTime.Utc;
     readonly baselineRecorded: boolean;
     readonly excludePaths?: ReadonlyArray<string>;
+    /** Epoch milliseconds the caller stops waiting at, shared by a run's repositories. */
+    readonly deadline?: number;
   }) => Effect.Effect<
     Option.Option<{
       readonly baseline: OrchestrationV2Checkpoint | null;
@@ -521,6 +528,10 @@ export const layer: Layer.Layer<
         readonly seenAt: number;
       }
     >();
+    /** Folders whose snapshot ran out of time, until when. */
+    const slowRepositories = new Map<string, number>();
+    const isSlowRepository = (cwd: string) =>
+      Effect.map(Clock.currentTimeMillis, (now) => (slowRepositories.get(cwd) ?? 0) > now);
     const noteRepositoryState = Effect.fnUntraced(function* (
       scopeId: CheckpointScopeId,
       state: { readonly ordinal: number; readonly cleanHead: string | null },
@@ -1122,11 +1133,15 @@ export const layer: Layer.Layer<
         const captured = yield* Effect.forEach(
           input.scopes,
           (scope) =>
-            noteRepositoryBaseline({
-              scope,
-              ordinalWithinScope: input.ordinalWithinScope,
-              excludePaths: input.nested.get(scope.id),
-            }).pipe(
+            Effect.flatMap(isSlowRepository(scope.cwd), (slow) =>
+              slow
+                ? Effect.void
+                : noteRepositoryBaseline({
+                    scope,
+                    ordinalWithinScope: input.ordinalWithinScope,
+                    excludePaths: input.nested.get(scope.id),
+                  }),
+            ).pipe(
               Effect.catchTags({
                 VcsUnsupportedOperationError: () => Effect.void,
               }),
@@ -1148,7 +1163,7 @@ export const layer: Layer.Layer<
       },
     );
 
-    const captureRepository: CheckpointServiceV2Shape["captureRepository"] = Effect.fn(
+    const captureRepositoryInFull: CheckpointServiceV2Shape["captureRepository"] = Effect.fn(
       "CheckpointService.captureRepository",
     )(function* (input) {
       const { cwd, id } = input.scope;
@@ -1246,6 +1261,57 @@ export const layer: Layer.Layer<
         ? Option.none()
         : Option.some({ baseline, checkpoint });
     });
+
+    const captureRepository: CheckpointServiceV2Shape["captureRepository"] = Effect.fn(
+      "CheckpointService.captureRepositoryInTime",
+    )(
+      function* (input) {
+        const { cwd, id } = input.scope;
+        const now = yield* Clock.currentTimeMillis;
+        const left = Math.min(REPOSITORY_CAPTURE_BUDGET_MS, (input.deadline ?? Infinity) - now);
+        if (left > 0 && !(yield* isSlowRepository(cwd))) {
+          const captured = yield* captureRepositoryInFull(input).pipe(Effect.timeoutOption(left));
+          if (Option.isSome(captured)) return captured.value;
+          if (left === REPOSITORY_CAPTURE_BUDGET_MS) {
+            slowRepositories.set(cwd, now + left + SLOW_REPOSITORY_PAUSE_MS);
+          }
+          yield* Effect.logWarning("orchestration V2 repository snapshot ran out of time", {
+            scopeId: id,
+            cwd,
+          });
+        }
+        // Failed rather than unchanged: a rewind must know the run may have changed it unrecorded.
+        repositoryStates.delete(id);
+        const ordinalWithinScope = input.ordinalWithinScope;
+        const [checkpointId, parentCheckpointId, ref] = yield* Effect.all([
+          checkpointIdForScopeOrdinal(idAllocator, { scopeId: id, ordinalWithinScope }),
+          checkpointIdForScopeOrdinal(idAllocator, {
+            scopeId: id,
+            ordinalWithinScope: ordinalWithinScope - 1,
+          }),
+          checkpointRefFor({ scopeId: id, ordinalWithinScope }),
+        ]);
+        return Option.some({
+          baseline: null,
+          checkpoint: makeCheckpoint({
+            id: checkpointId,
+            scope: input.scope,
+            runId: input.runId,
+            nodeId: input.nodeId,
+            parentCheckpointId,
+            ordinalWithinScope,
+            appRunOrdinal: null,
+            ref,
+            status: "error",
+            files: [],
+            capturedAt: input.capturedAt,
+          }),
+        });
+      },
+      Effect.catchTags({
+        IdAllocatorV2AllocationError: (cause) => Effect.die(cause),
+      }),
+    );
 
     const discardRepositorySnapshots: CheckpointServiceV2Shape["discardRepositorySnapshots"] =
       Effect.fn("CheckpointService.discardRepositorySnapshots")(function* (input) {
