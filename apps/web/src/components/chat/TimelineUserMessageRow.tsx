@@ -8,10 +8,9 @@ import type { MarkdownExtensions } from "~/markdown/wordsHast";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { findRevealRef } from "./markdownFindContext";
 import {
+  type QuietGroup,
   ThreadExchangeOpenContext,
   type ThreadExchangeFold,
-  type ThreadExchangeGroup,
-  type ThreadExchangeSender,
 } from "./threadExchangeFold";
 import {
   type EnvironmentId,
@@ -596,73 +595,36 @@ export function useScheduledTaskTitle(
   return tasksQuery.data?.tasks.find((task) => task.id === scheduledTaskId)?.title;
 }
 
-/** A group line's name for one sending thread; nothing when it has no title. */
-function ThreadExchangeSenderName({ sender }: { sender: ThreadExchangeSender }) {
-  const ctx = use(TimelineRowCtx);
-  const ref =
-    sender.linkedSender ??
-    (sender.senderThreadId === undefined
-      ? null
-      : scopeThreadRef(ctx.activeThreadEnvironmentId, sender.senderThreadId));
-  const title =
-    useThreadTitle(ref, ctx.activeThreadEnvironmentId) || sender.linkedSender?.title.trim();
-  return title ? <span>{title}</span> : null;
-}
-
-/** One line for back-to-back exchanges with other threads; opening it lists each exchange. */
-export function ThreadExchangeGroupLine({
-  group,
-  anchorKey,
-  joinsNext,
-}: {
-  group: ThreadExchangeGroup;
-  anchorKey: string;
-  joinsNext: boolean;
-}) {
+/** The divider a stretch of chat between agents folds into; opening it shows every row again. */
+export function QuietGroupDivider({ group, anchorKey }: { group: QuietGroup; anchorKey: string }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
-  // One name per sending thread, in the order they first wrote.
-  const senders = new Map(
-    group.senders.map(
-      (sender) => [sender.linkedSender?.threadId ?? sender.senderThreadId ?? "", sender] as const,
-    ),
-  );
   return (
-    <div
-      className={cn(
-        "rounded-t-2xl border border-border/60",
-        joinsNext ? "" : "rounded-b-2xl",
-        group.expanded && !joinsNext && "mb-2",
-      )}
+    <button
+      type="button"
+      aria-expanded={group.expanded}
+      data-scroll-anchor-ignore
+      onClick={() => ctx.onToggleThreadExchange(group.id, anchorKey)}
+      className="mb-2 flex w-full min-w-0 items-center gap-3 rounded-md py-1 text-muted-foreground text-xs hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:py-2.5"
     >
-      <button
-        type="button"
-        aria-expanded={group.expanded}
-        data-scroll-anchor-ignore
-        onClick={() => ctx.onToggleThreadExchange(group.id, anchorKey)}
-        className="flex w-full min-w-0 items-center gap-1.5 rounded-2xl px-3 py-1.5 text-left text-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        <MessagesSquareIcon className="size-4 shrink-0 stroke-2" />
-        <span className="shrink-0">
+      <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-border" />
+      <span className="flex min-w-0 items-center gap-1.5 tabular-nums">
+        <span className="min-w-0 truncate">
           {gt`${plural(
             { count: group.count },
             {
-              one: part`${{ count: group.count }} exchange with other threads`,
-              other: part`${{ count: group.count }} exchanges with other threads`,
+              one: part`${{ count: group.count }} hidden update`,
+              other: part`${{ count: group.count }} hidden updates`,
             },
           )}`}
         </span>
-        {/* Untitled senders render nothing, so separators go between the names that are there. */}
-        <span className="min-w-0 flex-1 truncate [&>span:first-child]:before:content-['·_'] [&>span~span]:before:content-[',_']">
-          {[...senders].map(([key, sender]) => (
-            <ThreadExchangeSenderName key={key} sender={sender} />
-          ))}
-        </span>
         <ChevronDownIcon
+          aria-hidden="true"
           className={cn("size-3.5 shrink-0 transition-transform", group.expanded && "rotate-180")}
         />
-      </button>
-    </div>
+      </span>
+      <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-border" />
+    </button>
   );
 }
 

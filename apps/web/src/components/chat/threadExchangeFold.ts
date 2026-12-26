@@ -4,20 +4,16 @@ import { parseTrailingT3Blocks } from "@t3tools/shared/suggestedReplies";
 import { createContext } from "react";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
-type MessageRow = Extract<MessagesTimelineRow, { kind: "message" }>;
-
-/** Who sent one exchange of a group, enough to name the thread on the group's line. */
-export interface ThreadExchangeSender {
-  readonly senderThreadId?: MessageRow["message"]["senderThreadId"];
-  readonly linkedSender?: MessageRow["message"]["linkedSender"];
-}
-
-/** Two or more back-to-back exchanges, which fold together into a single line. */
-export interface ThreadExchangeGroup {
+/**
+ * A stretch of the chat between agents: notices, messages from other threads and hidden replies.
+ * Its first row draws one divider for all of them; folded, the rows draw nothing else.
+ */
+export interface QuietGroup {
   readonly id: string;
   readonly expanded: boolean;
+  /** Messages, notices and replies in the group, without the rows that only frame them. */
   readonly count: number;
-  readonly senders: ReadonlyArray<ThreadExchangeSender>;
+  readonly first: boolean;
 }
 
 /**
@@ -34,15 +30,6 @@ export type ThreadExchangeFold =
       /** The exchange directly above is folded too, so the two lines share one box. */
       readonly joinsPrevious: boolean;
       readonly joinsNext: boolean;
-      /** Set on the first exchange of an opened group, which draws the group's close line above it. */
-      readonly group?: ThreadExchangeGroup;
-    }
-  /** The first row of a folded group draws the whole group on one line. */
-  | {
-      readonly role: "group";
-      readonly id: string;
-      readonly expanded: false;
-      readonly group: ThreadExchangeGroup;
     }
   | { readonly role: "member"; readonly id: string; readonly expanded: boolean };
 
@@ -67,7 +54,8 @@ function hiddenReplyText(row: MessagesTimelineRow | undefined): string | null {
     return null;
   }
   const parsed = parseTrailingT3Blocks(row.message.text);
-  return parsed.hidden ? parsed.text : null;
+  // A reply that waits on the user is never tucked away, whatever else it is marked as.
+  return parsed.hidden && parsed.needsReply === null ? parsed.text : null;
 }
 
 interface ExchangeSpan {
@@ -75,7 +63,6 @@ interface ExchangeSpan {
   readonly end: number;
   readonly incoming: string;
   readonly reply: string;
-  readonly sender: ThreadExchangeSender;
 }
 
 function findExchanges(rows: ReadonlyArray<MessagesTimelineRow>): ExchangeSpan[] {
@@ -112,14 +99,6 @@ function findExchanges(rows: ReadonlyArray<MessagesTimelineRow>): ExchangeSpan[]
       end,
       incoming: firstLineSummary(resolveUserMessagePresentation(head.message).text),
       reply: firstLineSummary(reply),
-      sender: {
-        ...(head.message.senderThreadId === undefined
-          ? {}
-          : { senderThreadId: head.message.senderThreadId }),
-        ...(head.message.linkedSender === undefined
-          ? {}
-          : { linkedSender: head.message.linkedSender }),
-      },
     });
     index = end + 1;
   }
@@ -128,11 +107,14 @@ function findExchanges(rows: ReadonlyArray<MessagesTimelineRow>): ExchangeSpan[]
 
 const annotated = new WeakMap<MessagesTimelineRow, { key: string; row: MessagesTimelineRow }>();
 
-function withFold(row: MessagesTimelineRow, fold: ThreadExchangeFold): MessagesTimelineRow {
+function annotate(
+  row: MessagesTimelineRow,
+  fold: Pick<MessagesTimelineRow, "threadExchange" | "quietGroup">,
+): MessagesTimelineRow {
   const key = JSON.stringify(fold);
   const cached = annotated.get(row);
   if (cached?.key === key) return cached.row;
-  const next = { ...row, threadExchange: fold };
+  const next = { ...row, ...fold };
   annotated.set(row, { key, row: next });
   return next;
 }
@@ -152,69 +134,103 @@ function adjacentRuns(spans: ReadonlyArray<ExchangeSpan>): ExchangeSpan[][] {
   return runs;
 }
 
+/** Counts a row's notices; a failed one stays in view, so it counts as none. */
+function quietNoticeCount(row: MessagesTimelineRow): number {
+  if (row.kind !== "work") return 0;
+  return row.groupedEntries.every((entry) => {
+    const item = entry.projectedItem?.item;
+    return item?.type === "notification" && item.outcome !== "failed";
+  })
+    ? row.groupedEntries.length
+    : 0;
+}
+
+interface QuietSpan {
+  readonly start: number;
+  readonly end: number;
+  readonly count: number;
+}
+
 /**
- * Marks each agent-to-agent exchange that ended in a hidden reply, and folds back-to-back
- * exchanges into one group line. Rows keep their place, so jumps, anchoring and read-aloud
- * still find every message.
+ * Finds the stretches that hold nothing for the user. Each ends at a hidden reply, so a message
+ * or notice that is still being worked on, or that got a visible answer, stays in view.
+ */
+function findQuietSpans(rows: ReadonlyArray<MessagesTimelineRow>): QuietSpan[] {
+  const spans: QuietSpan[] = [];
+  let start = -1;
+  let seen = 0;
+  let open: QuietSpan | null = null;
+  for (const [index, row] of rows.entries()) {
+    const isReply = hiddenReplyText(row) !== null;
+    const count = isReply || isAgentMessageRow(row) ? 1 : quietNoticeCount(row);
+    if (count > 0) {
+      if (start < 0) start = index;
+      seen += count;
+      if (isReply) open = { start, end: index, count: seen };
+      continue;
+    }
+    // A collapsed run or a reply's footer belongs to the rows around it.
+    if (start >= 0 && row.kind === "turn-fold" && !row.expanded) continue;
+    if (start >= 0 && row.kind === "assistant-meta") {
+      if (open?.end === index - 1) open = { ...open, end: index };
+      continue;
+    }
+    if (open !== null) spans.push(open);
+    start = -1;
+    seen = 0;
+    open = null;
+  }
+  if (open !== null) spans.push(open);
+  return spans;
+}
+
+/**
+ * Marks each agent-to-agent exchange that ended in a hidden reply, and folds every stretch of
+ * them, with the notices and hidden replies around them, behind one divider. Rows keep their
+ * place, so jumps, anchoring and read-aloud still find every message.
  */
 export function foldThreadExchanges(
   rows: MessagesTimelineRow[],
   expandedIds: ReadonlySet<string>,
   forceOpen: boolean,
 ): MessagesTimelineRow[] {
-  const spans = findExchanges(rows);
-  if (spans.length === 0) return rows;
+  const quietSpans = findQuietSpans(rows);
+  if (quietSpans.length === 0) return rows;
   const result: MessagesTimelineRow[] = rows.slice();
   const exchangeId = (span: ExchangeSpan) => `thread-exchange:${rows[span.start]!.id}`;
   const isOpen = (id: string) => forceOpen || expandedIds.has(id);
-  for (const run of adjacentRuns(spans)) {
-    const first = run[0]!;
-    const groupId = `thread-exchange-group:${rows[first.start]!.id}`;
-    const group: ThreadExchangeGroup | undefined =
-      run.length < 2
-        ? undefined
-        : {
-            id: groupId,
-            expanded: isOpen(groupId),
-            count: run.length,
-            senders: run.map((span) => span.sender),
-          };
-    if (group !== undefined && !group.expanded) {
-      result[first.start] = withFold(rows[first.start]!, {
-        role: "group",
-        id: groupId,
-        expanded: false,
-        group,
-      });
-      for (let index = first.start + 1; index <= run.at(-1)!.end; index += 1) {
-        result[index] = withFold(rows[index]!, { role: "member", id: groupId, expanded: false });
-      }
-      continue;
-    }
+  for (const run of adjacentRuns(findExchanges(rows))) {
     run.forEach((span, spanIndex) => {
       const id = exchangeId(span);
       const expanded = isOpen(id);
       const previous = run[spanIndex - 1];
       const next = run[spanIndex + 1];
-      result[span.start] = withFold(rows[span.start]!, {
-        role: "head",
-        id,
-        expanded,
-        incoming: span.incoming,
-        reply: span.reply,
-        joinsPrevious:
-          !expanded &&
-          !forceOpen &&
-          ((previous !== undefined && !expandedIds.has(exchangeId(previous))) ||
-            (spanIndex === 0 && group !== undefined)),
-        joinsNext:
-          !expanded && !forceOpen && next !== undefined && !expandedIds.has(exchangeId(next)),
-        ...(spanIndex === 0 && group !== undefined ? { group } : {}),
+      result[span.start] = annotate(rows[span.start]!, {
+        threadExchange: {
+          role: "head",
+          id,
+          expanded,
+          incoming: span.incoming,
+          reply: span.reply,
+          joinsPrevious: !expanded && previous !== undefined && !isOpen(exchangeId(previous)),
+          joinsNext: !expanded && next !== undefined && !isOpen(exchangeId(next)),
+        },
       });
       for (let index = span.start + 1; index <= span.end; index += 1) {
-        result[index] = withFold(rows[index]!, { role: "member", id, expanded });
+        result[index] = annotate(rows[index]!, {
+          threadExchange: { role: "member", id, expanded },
+        });
       }
     });
+  }
+  for (const { start, end, count } of quietSpans) {
+    const id = `quiet-group:${rows[start]!.id}`;
+    const expanded = isOpen(id);
+    for (let index = start; index <= end; index += 1) {
+      result[index] = annotate(result[index]!, {
+        quietGroup: { id, expanded, count, first: index === start },
+      });
+    }
   }
   return result;
 }

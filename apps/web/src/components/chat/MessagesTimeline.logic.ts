@@ -11,7 +11,7 @@ import {
   worktreeSetupSettledTurn,
 } from "@t3tools/client-runtime/worktree-setup";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
-import type { ThreadExchangeFold } from "./threadExchangeFold";
+import type { QuietGroup, ThreadExchangeFold } from "./threadExchangeFold";
 import { messageCarriesMedia } from "@t3tools/client-runtime/markdown-images";
 import {
   isLiveSubagentTurnItem,
@@ -706,6 +706,8 @@ export type MessagesTimelineRow = MessagesTimelineRowContent & {
   readonly historyEndOrdinal?: number | undefined;
   /** Set by foldThreadExchanges after rows are built. */
   readonly threadExchange?: ThreadExchangeFold;
+  /** Set with it, on every row a divider stands for. */
+  readonly quietGroup?: QuietGroup;
 };
 
 export function timelineRowHistoryEndOrdinal(row: MessagesTimelineRow): number | undefined {

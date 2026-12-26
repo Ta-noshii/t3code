@@ -1809,7 +1809,7 @@ describe("MessagesTimeline agent messages", () => {
     expect(screen.text()).not.toContain("drops the index");
   });
 
-  it("folds an agent's message and the hidden reply it got into one line", async () => {
+  it("folds an agent's message and the hidden reply it got behind a divider", async () => {
     setup();
     const exchange = (n: number) => [
       message(
@@ -1833,13 +1833,13 @@ describe("MessagesTimeline agent messages", () => {
       ),
     ];
     await using screen = await renderTimeline([...exchange(1), ...exchange(2)]);
-    // Back-to-back exchanges fold together into one line until it is opened.
+    // Back-to-back exchanges fold together into one divider until it is opened.
     expect(screen.buttons(/QA observation/)).toHaveLength(0);
     expect(screen.text()).not.toContain("Noted 1");
-    expect(screen.button(/2 exchanges with other threads/).textContent).toContain("Save slots QA");
-    await click(screen.button(/2 exchanges with other threads/));
+    await click(screen.button(/4 hidden updates/));
     const rows = screen.buttons(/QA observation/);
     expect(rows).toHaveLength(2);
+    expect(rows[1]?.textContent).toContain("Save slots QA");
     expect(rows[0]?.textContent).toContain("Noted 1 for the Rustudio backlog.");
     expect(screen.text()).not.toContain("Title bypass logged.");
 
@@ -1850,7 +1850,7 @@ describe("MessagesTimeline agent messages", () => {
     await click(screen.buttons(/QA observation 1/)[0]!);
     expect(screen.text()).not.toContain("Title bypass logged.");
 
-    await click(screen.button(/2 exchanges with other threads/));
+    await click(screen.button(/4 hidden updates/));
     expect(screen.buttons(/QA observation/)).toHaveLength(0);
   });
 

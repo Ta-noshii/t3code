@@ -151,11 +151,7 @@ import {
   WorkGroupToggleTimelineRow,
 } from "./TimelineWorkGroupRows";
 import { ViewedImagesTimelineRow } from "./TimelineWorkEntryRow";
-import {
-  ThreadExchangeGroupLine,
-  ThreadExchangeHeader,
-  UserMessageRow,
-} from "./TimelineUserMessageRow";
+import { QuietGroupDivider, ThreadExchangeHeader, UserMessageRow } from "./TimelineUserMessageRow";
 import {
   AssistantTimelineRow,
   AssistantMetaTimelineRow,
@@ -2232,27 +2228,22 @@ function getItemType(item: MessagesTimelineRow) {
 
 const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
   const exchange = row.threadExchange;
-  if (exchange !== undefined && !exchange.expanded) {
-    // The head row draws the folded exchange; its run and reply keep their rows but draw nothing.
+  const group = row.quietGroup;
+  const divider = group?.first ? <QuietGroupDivider group={group} anchorKey={row.id} /> : null;
+  const grouped = group !== undefined && !group.expanded;
+  if (grouped || (exchange !== undefined && !exchange.expanded)) {
+    // The first row draws what is folded; the others keep their rows but draw nothing.
     return (
       <div
-        className={cn(
-          (exchange.role === "group" || (exchange.role === "head" && !exchange.joinsNext)) &&
-            "pb-2",
-        )}
+        className={cn(!grouped && exchange?.role === "head" && !exchange.joinsNext && "pb-2")}
         data-timeline-row-id={row.id}
         data-timeline-row-kind={row.kind}
         data-message-id={
           row.kind === "message" || row.kind === "assistant-meta" ? row.message.id : undefined
         }
       >
-        {exchange.role === "group" ? (
-          <ThreadExchangeGroupLine group={exchange.group} anchorKey={row.id} joinsNext={false} />
-        ) : null}
-        {exchange.role === "head" && exchange.group !== undefined ? (
-          <ThreadExchangeGroupLine group={exchange.group} anchorKey={row.id} joinsNext />
-        ) : null}
-        {exchange.role === "head" && row.kind === "message" ? (
+        {divider}
+        {!grouped && exchange?.role === "head" && row.kind === "message" ? (
           <ThreadExchangeHeader row={row} exchange={exchange} />
         ) : null}
       </div>
@@ -2260,9 +2251,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
   }
   return (
     <ThreadExchangeOpenContext value={exchange !== undefined}>
-      {exchange?.role === "head" && exchange.group !== undefined ? (
-        <ThreadExchangeGroupLine group={exchange.group} anchorKey={row.id} joinsNext={false} />
-      ) : null}
+      {divider}
       {exchange?.role === "head" && row.kind === "message" ? (
         <ThreadExchangeHeader row={row} exchange={exchange} />
       ) : null}

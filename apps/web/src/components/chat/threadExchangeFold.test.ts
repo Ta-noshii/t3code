@@ -29,11 +29,10 @@ function messageRow(
   } as unknown as MessagesTimelineRow;
 }
 
-const fromAgent = (id: string, text: string, senderThreadId?: string) =>
+const fromAgent = (id: string, text: string) =>
   messageRow(id, "user", text, {
     createdBy: "agent",
     creationSource: "client",
-    ...(senderThreadId === undefined ? {} : { senderThreadId }),
   });
 const fold = (id: string, expanded = false): MessagesTimelineRow =>
   ({
@@ -46,6 +45,17 @@ const fold = (id: string, expanded = false): MessagesTimelineRow =>
   }) as MessagesTimelineRow;
 const hiddenReply = (id: string, text: string) =>
   messageRow(id, "assistant", `${text}\n\n\`\`\`t3-hidden\n\`\`\``);
+
+const notice = (id: string, outcome = "completed"): MessagesTimelineRow =>
+  ({
+    kind: "work",
+    id,
+    createdAt: at,
+    groupedEntries: [{ id, projectedItem: { item: { type: "notification", outcome } } }],
+    isExpandedToolGroup: false,
+  }) as unknown as MessagesTimelineRow;
+const groupCounts = (rows: MessagesTimelineRow[]) =>
+  foldThreadExchanges(rows, new Set(), false).map((row) => row.quietGroup?.count ?? null);
 
 describe("foldThreadExchanges", () => {
   it("folds an agent message, its run and its hidden reply into one exchange", () => {
@@ -65,68 +75,64 @@ describe("foldThreadExchanges", () => {
     });
   });
 
-  it("folds back-to-back exchanges into one group line", () => {
+  it("folds notices, exchanges and hidden replies into one group", () => {
     const rows = [
-      fromAgent("in-1", "first", "sender-a"),
-      fold("run-1"),
-      hiddenReply("out-1", "ok"),
-      fromAgent("in-2", "second", "sender-b"),
-      hiddenReply("out-2", "ok"),
-    ];
-    const folded = foldThreadExchanges(rows, new Set(), false);
-    expect(folded.map((row) => row.threadExchange?.role)).toEqual([
-      "group",
-      "member",
-      "member",
-      "member",
-      "member",
-    ]);
-    expect(folded[0]?.threadExchange).toMatchObject({
-      group: {
-        id: "thread-exchange-group:in-1",
-        count: 2,
-        senders: [{ senderThreadId: "sender-a" }, { senderThreadId: "sender-b" }],
-      },
-    });
-    expect(folded.every((row) => row.threadExchange?.expanded === false)).toBe(true);
-  });
-
-  it("lists each exchange on its own joined line once the group is opened", () => {
-    const rows = [
-      fromAgent("in-1", "first"),
-      fold("run-1"),
-      hiddenReply("out-1", "ok"),
-      fromAgent("in-2", "second"),
-      hiddenReply("out-2", "ok"),
-    ];
-    const folded = foldThreadExchanges(rows, new Set(["thread-exchange-group:in-1"]), false);
-    expect(folded[0]?.threadExchange).toMatchObject({
-      role: "head",
-      expanded: false,
-      joinsPrevious: true,
-      joinsNext: true,
-      group: { expanded: true, count: 2 },
-    });
-    expect(folded[3]?.threadExchange).toMatchObject({
-      role: "head",
-      joinsPrevious: true,
-      joinsNext: false,
-    });
-    expect(folded[3]?.threadExchange).not.toHaveProperty("group");
-  });
-
-  it("keeps a lone exchange out of any group", () => {
-    const rows = [
-      fromAgent("in-1", "first"),
-      hiddenReply("out-1", "ok"),
       messageRow("mine", "user", "my own message"),
+      notice("done-1"),
+      fold("run-1"),
+      hiddenReply("out-1", "ok"),
+      notice("done-2"),
+      notice("done-3"),
+      hiddenReply("out-2", "ok"),
+      hiddenReply("out-3", "ok"),
+      fromAgent("in-1", "first"),
+      hiddenReply("out-4", "ok"),
+      messageRow("answer", "assistant", "A result the user should read."),
+    ];
+    const folded = foldThreadExchanges(rows, new Set(), false);
+    expect(folded[1]?.quietGroup).toEqual({
+      id: "quiet-group:done-1",
+      expanded: false,
+      count: 8,
+      first: true,
+    });
+    expect(folded.slice(2, 10).every((row) => row.quietGroup?.first === false)).toBe(true);
+    expect(folded[0]?.quietGroup).toBeUndefined();
+    expect(folded[10]?.quietGroup).toBeUndefined();
+    const opened = foldThreadExchanges(rows, new Set(["quiet-group:done-1"]), false);
+    expect(opened[1]?.quietGroup?.expanded).toBe(true);
+  });
+
+  it("keeps what was answered in the open, failed or still waits out of the group", () => {
+    expect(
+      groupCounts([
+        notice("done-1"),
+        hiddenReply("out-1", "ok"),
+        notice("answered"),
+        messageRow("answer", "assistant", "A result the user should read."),
+        notice("broken", "failed"),
+        hiddenReply("out-2", "ok"),
+        notice("running"),
+      ]),
+    ).toEqual([2, 2, null, null, null, 1, null]);
+    expect(
+      groupCounts([
+        messageRow("asks", "assistant", "Ok?\n\n```t3-needs-reply\nPick\n```\n```t3-hidden\n```"),
+      ]),
+    ).toEqual([null]);
+  });
+
+  it("joins the lines of back-to-back exchanges inside a group", () => {
+    const rows = [
+      fromAgent("in-1", "first"),
+      fold("run-1"),
+      hiddenReply("out-1", "ok"),
       fromAgent("in-2", "second"),
       hiddenReply("out-2", "ok"),
     ];
     const folded = foldThreadExchanges(rows, new Set(), false);
-    expect(folded[0]?.threadExchange?.role).toBe("head");
-    expect(folded[3]?.threadExchange?.role).toBe("head");
-    expect(folded[0]?.threadExchange).not.toHaveProperty("group");
+    expect(folded[0]?.threadExchange).toMatchObject({ joinsPrevious: false, joinsNext: true });
+    expect(folded[3]?.threadExchange).toMatchObject({ joinsPrevious: true, joinsNext: false });
   });
 
   it("opens an exchange the user opened, and every exchange while find is open", () => {
@@ -136,15 +142,11 @@ describe("foldThreadExchanges", () => {
     expect(foldThreadExchanges(rows, new Set(), true)[0]?.threadExchange?.expanded).toBe(true);
   });
 
-  it("leaves visible replies, the user's own messages and opened runs alone", () => {
+  it("leaves visible replies, the user's own messages alone", () => {
     const rows = [
       fromAgent("in-1", "first"),
       messageRow("out-1", "assistant", "A result the user should read."),
       messageRow("mine", "user", "my own message"),
-      hiddenReply("out-2", "ok"),
-      fromAgent("in-3", "third"),
-      fold("run-3", true),
-      hiddenReply("out-3", "ok"),
     ];
     expect(foldThreadExchanges(rows, new Set(), false)).toBe(rows);
   });
