@@ -230,15 +230,47 @@ const subagentNeedsReply = (thread: OrchestrationV2ThreadShell) =>
   (thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom !== undefined) &&
   !isProviderNativeSubagentThread(thread);
 
-/** What a subagent, local or in a linked environment, asks past its coordinator. */
-const childRequest = (thread: OrchestrationV2ThreadShell): RolledUpRequest | null =>
-  rolledUpRequest(thread, subagentRequest(thread)) ??
-  (subagentNeedsReply(thread) ? "user_only_input" : null);
+const NEVER = Number.NEGATIVE_INFINITY;
 
-const asksParent = (thread: OrchestrationV2ThreadShell) =>
-  subagentRequest(thread) !== null ||
-  sideChatRequest(thread) !== null ||
-  subagentNeedsReply(thread);
+/**
+ * What a subagent, local or in a linked environment, asks past its coordinator. A finished
+ * subagent rarely runs again to clear its needs-reply mark, so the user's next message to a
+ * thread above it, last at `answeredAt`, answers it too.
+ */
+const childRequest = (
+  thread: OrchestrationV2ThreadShell,
+  answeredAt: number,
+): RolledUpRequest | null =>
+  rolledUpRequest(thread, subagentRequest(thread)) ??
+  (subagentNeedsReply(thread) && !answeredBy(thread, answeredAt) ? "user_only_input" : null);
+
+const answeredBy = (thread: OrchestrationV2ThreadShell, answeredAt: number) =>
+  thread.needsReply != null && Date.parse(thread.needsReply.requestedAt) <= answeredAt;
+
+/** When the user last wrote to `thread` themselves, in epoch milliseconds. */
+const userWroteAt = (thread: OrchestrationV2ThreadShell | undefined) =>
+  thread?.latestUserAuthoredMessageAt == null
+    ? NEVER
+    : DateTime.toEpochMillis(thread.latestUserAuthoredMessageAt);
+
+/** When the user last wrote to the thread `firstId` or one above it. */
+function userWroteAboveAt(
+  firstId: ThreadId | null,
+  threadOf: (threadId: ThreadId) => OrchestrationV2ThreadShell | undefined,
+): number {
+  const seen = new Set<ThreadId>();
+  let latest = NEVER;
+  for (let id = firstId; id !== null && !seen.has(id);) {
+    seen.add(id);
+    const thread = threadOf(id);
+    latest = Math.max(latest, userWroteAt(thread));
+    id = thread?.lineage.relationshipToParent === "subagent" ? thread.lineage.parentThreadId : null;
+  }
+  return latest;
+}
+
+const asksParent = (thread: OrchestrationV2ThreadShell, answeredAt: number) =>
+  childRequest(thread, answeredAt) !== null || sideChatRequest(thread) !== null;
 
 /**
  * The threads to flag for a subagent's live approval, up its
@@ -281,7 +313,10 @@ export function pendingSubagentRequestsByThread(
       continue;
     }
     if (child.lineage.relationshipToParent !== "subagent") continue;
-    const request = childRequest(child);
+    const request = childRequest(
+      child,
+      subagentNeedsReply(child) ? userWroteAboveAt(parentId, threadOf) : NEVER,
+    );
     if (request === null) continue;
     const parent = parentId === null ? undefined : threadOf(parentId);
     const askedAt = child.pendingRuntimeRequest?.createdAt;
@@ -772,7 +807,15 @@ export function createEnvironmentThreadShellAtoms(input: {
       const next = new Map(flags);
       for (const [environmentId, tasks] of tasksByDelegator) {
         const delegated = tasks.flatMap(({ runsIn, thread, parentThreadId }) => {
-          const request = stronger(requestsOf(runsIn).get(thread.id), childRequest(thread));
+          const answeredAt = subagentNeedsReply(thread)
+            ? userWroteAboveAt(parentThreadId, (threadId) =>
+                get(environmentThreadIndexAtom(environmentId)).get(threadId),
+              )
+            : NEVER;
+          const request = stronger(
+            requestsOf(runsIn).get(thread.id),
+            childRequest(thread, answeredAt),
+          );
           return request === null ? [] : [{ parentThreadId, request }];
         });
         if (delegated.length === 0) continue;
@@ -971,7 +1014,8 @@ export function createEnvironmentThreadShellAtoms(input: {
 
   const hasChildThreadInputsAtom = Atom.make((get) => {
     for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
-      if (get(environmentThreadsAtom(environmentId)).some(asksParent)) return true;
+      if (get(environmentThreadsAtom(environmentId)).some((thread) => asksParent(thread, NEVER)))
+        return true;
     }
     return false;
   }).pipe(Atom.withLabel("environment-has-child-thread-inputs"));
@@ -1019,15 +1063,23 @@ export function createEnvironmentThreadShellAtoms(input: {
       }
       const children = get(childrenByParentKeyAtom);
       const seen = new Set<string>([key]);
-      const pending = [key];
+      const ref = parseThreadKey(key);
+      const pending = [
+        {
+          key,
+          wroteAt: userWroteAboveAt(ref.threadId, (threadId) =>
+            get(environmentThreadIndexAtom(ref.environmentId)).get(threadId),
+          ),
+        },
+      ];
       const next: EnvironmentThreadShell[] = [];
       for (const parent of pending) {
-        for (const { environmentId, thread } of children.get(parent) ?? []) {
+        for (const { environmentId, thread } of children.get(parent.key) ?? []) {
           const childKey = threadKey({ environmentId, threadId: thread.id });
           if (seen.has(childKey)) continue;
           seen.add(childKey);
-          pending.push(childKey);
-          if (asksParent(thread)) {
+          pending.push({ key: childKey, wroteAt: Math.max(parent.wroteAt, userWroteAt(thread)) });
+          if (asksParent(thread, parent.wroteAt)) {
             next.push(
               scopedThread(
                 environmentId,

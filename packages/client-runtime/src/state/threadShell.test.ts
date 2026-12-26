@@ -472,6 +472,57 @@ describe("v2 thread shell lists", () => {
     registry.dispose();
   });
 
+  it("drops a finished subagent's question once the user writes to a thread above it", () => {
+    const { registry, threads, snapshotAtom } = makeHarness();
+    const root = v2ThreadShell;
+    const at = (time: string) => DateTime.makeUnsafe(`2026-12-05T${time}.000Z`);
+    const subagent = (id: string, parentThreadId: ThreadId) => ({
+      ...root,
+      id: ThreadId.make(id),
+      creationSource: "mcp" as const,
+      status: "completed" as const,
+      activityRunStatus: null,
+      lineage: { ...root.lineage, parentThreadId, relationshipToParent: "subagent" as const },
+    });
+    const child = subagent("child", root.id);
+    const grandchild = {
+      ...subagent("grandchild", child.id),
+      // T3 settles a finished subagent once its parent has the result, answered or not.
+      settledOverride: "settled" as const,
+      settledAt: at("10:00:01"),
+      needsReply: { note: "Which deploy target?", requestedAt: "2026-12-05T10:00:00.000Z" },
+    };
+    const parentRef = { environmentId, threadId: root.id };
+    const inputs = threads.childThreadInputsAtom(parentRef);
+    const dispose = registry.mount(inputs);
+    const show = (rootFields: Partial<typeof root>) => {
+      registry.set(snapshotAtom(environmentId), {
+        ...v2ShellSnapshot,
+        threads: [{ ...root, ...rootFields }, child, grandchild],
+      });
+      return {
+        request: registry.get(threads.threadShellAtom(parentRef))?.pendingSubagentRequest,
+        inputs: registry.get(inputs).map((thread) => thread.id),
+      };
+    };
+
+    const asked = { request: "user_input", inputs: [grandchild.id] };
+    expect(show({ latestUserAuthoredMessageAt: at("09:59:00") })).toEqual(asked);
+    // A wake for the subagent's result counts as a user message, but the user wrote nothing.
+    expect(
+      show({
+        latestUserMessageAt: at("10:05:00"),
+        latestUserAuthoredMessageAt: at("09:59:00"),
+      }),
+    ).toEqual(asked);
+    expect(show({ latestUserAuthoredMessageAt: at("10:05:00") })).toEqual({
+      request: null,
+      inputs: [],
+    });
+    dispose();
+    registry.dispose();
+  });
+
   it("rolls a side chat's questions and approvals up to its parent row", () => {
     const { registry, threads, snapshotAtom } = makeHarness();
     const root = v2ThreadShell;
