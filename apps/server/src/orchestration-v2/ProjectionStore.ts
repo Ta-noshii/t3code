@@ -13124,15 +13124,20 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   'active', grouped.active
                 ))
                 FROM (
-                  SELECT
-                    COALESCE(subagent.provider_instance_id, json_extract(subagent.payload_json, '$.providerInstanceId')) AS provider_instance_id,
-                    COALESCE(subagent.driver, json_extract(subagent.payload_json, '$.driver')) AS driver,
-                    COUNT(*) AS n,
-                    SUM(subagent.status IN ('pending', 'running', 'waiting')) AS active
-                  FROM orchestration_v2_projection_subagents subagent
-                    INDEXED BY orchestration_v2_projection_subagents_thread_idx
-                  WHERE subagent.thread_id = t.thread_id
-                    AND subagent.child_thread_id IS NOT NULL
+                  SELECT provider_instance_id, driver, COUNT(*) AS n, SUM(active) AS active
+                  FROM (
+                    SELECT
+                      COALESCE(subagent.provider_instance_id, json_extract(subagent.payload_json, '$.providerInstanceId')) AS provider_instance_id,
+                      COALESCE(subagent.driver, json_extract(subagent.payload_json, '$.driver')) AS driver,
+                      subagent.status IN ('pending', 'running', 'waiting') AS active
+                    FROM orchestration_v2_projection_subagents subagent
+                      INDEXED BY orchestration_v2_projection_subagents_thread_idx
+                    WHERE subagent.thread_id = t.thread_id
+                      AND subagent.child_thread_id IS NOT NULL
+                    -- LIMIT stops SQLite merging this into the GROUP BY, whose sort would then
+                    -- carry every task's payload: 10 MB per sidebar update on a busy thread.
+                    LIMIT -1
+                  )
                   GROUP BY 1, 2
                   ORDER BY 1, 2
                 ) grouped

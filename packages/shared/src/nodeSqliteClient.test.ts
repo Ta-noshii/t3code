@@ -455,6 +455,17 @@ it.effect("finishes a write already sent to the writer before its caller is inte
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.effect("sorts reads in memory instead of a temporary file", () =>
+  withReaderClient((sql) =>
+    Effect.gen(function* () {
+      const rows = yield* sql<{ temp_store: number }>`PRAGMA temp_store`.pipe(
+        SqliteClient.readOnly,
+      );
+      assert.equal(rows[0]?.temp_store, 2);
+    }),
+  ),
+);
+
 it.effect("lets the writer commit while a read-only transaction is open", () =>
   withReaderClient((sql) =>
     Effect.gen(function* () {
