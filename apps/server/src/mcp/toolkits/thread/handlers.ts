@@ -13,6 +13,7 @@ import {
   subagentDetachMode,
 } from "@t3tools/contracts";
 import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -35,7 +36,10 @@ import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementSer
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ScheduledTasks from "../../../scheduledTasks/ScheduledTaskService.ts";
-import { queuedRunsInDeliveryOrder } from "../../../orchestration-v2/QueuedRunOrder.ts";
+import {
+  isAutomaticCompletionRun,
+  queuedRunsInDeliveryOrder,
+} from "../../../orchestration-v2/QueuedRunOrder.ts";
 import { rejectionText } from "../../../orchestration-v2/runOutput.ts";
 import { ThreadToolkit } from "./tools.ts";
 
@@ -48,12 +52,114 @@ export function queueEntry(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages">,
   runId: RunId,
   limit: number,
+  callerThreadId?: ThreadId,
 ) {
   const run = projection.runs.find((run) => run.id === runId && run.status === "queued");
   const message = projection.messages.find((message) => message.id === run?.userMessageId);
   if (run === undefined || message === undefined) return undefined;
-  return { queuedRunId: run.id, ...cutQueuedText(message.text, limit) };
+  const sender = message.senderThreadId ?? message.linkedSender?.threadId;
+  return {
+    queuedRunId: run.id,
+    from: isAutomaticCompletionRun(projection, run)
+      ? "T3"
+      : message.createdBy === "user"
+        ? "user"
+        : sender === undefined
+          ? message.createdBy
+          : sender === callerThreadId
+            ? "you"
+            : sender,
+    sentAt: DateTime.formatIso(message.createdAt),
+    ...(run.queueHeld === true ? { held: true as const } : {}),
+    ...cutQueuedText(message.text, limit),
+  };
 }
+
+/** A thread's queued runs in send order with their messages, and the turn they wait for. */
+const readQueue = Effect.fn("mcp.readQueue")(function* (threadId: ThreadId | undefined) {
+  const { threads, caller, projection } = yield* readThread(threadId, ["runs"], {
+    runStatuses: ["queued", ...ThreadManagement.ACTIVE_RUN_STATUSES],
+  });
+  const queued = projection.runs.filter((run) => run.status === "queued");
+  const messages =
+    queued.length === 0
+      ? []
+      : [
+          ...(yield* threads
+            .getMessagesById(
+              projection.thread.id,
+              queued.map((run) => run.userMessageId),
+            )
+            .pipe(Effect.mapError(unavailable))).values(),
+        ];
+  const queue = { runs: queued, messages };
+  return {
+    title: projection.thread.title,
+    activeRunId: ThreadManagement.latestActiveRun(projection)?.id ?? null,
+    runs: queuedRunsInDeliveryOrder(queue),
+    entry: (runId: RunId, limit: number) => queueEntry(queue, runId, limit, caller?.id),
+  };
+});
+
+const steerTarget = Effect.fn("mcp.steerTarget")(function* (
+  threadId: ThreadId | undefined,
+  targetRunId: RunId | undefined,
+) {
+  if (targetRunId !== undefined) return targetRunId;
+  const { activeRunId } = yield* readQueue(threadId);
+  return (
+    activeRunId ??
+    (yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message:
+        "The thread has no active turn to steer. Its queue sends by itself, unless a message is `held` until the user resumes it.",
+    }))
+  );
+});
+
+const OVERVIEW_ITEMS = 5;
+const queueOverview = Effect.fn("mcp.queueOverview")(function* (cursor: number, limit: number) {
+  const { threads, projection } = yield* readThread(undefined);
+  const candidates = yield* threads
+    .listProjectThreads({
+      projectId: projection.thread.projectId,
+      includeSubagents: true,
+      liveCandidatesOnly: true,
+    })
+    .pipe(Effect.mapError(unavailable));
+  const queues = yield* Effect.forEach(
+    candidates,
+    ({ id }) =>
+      readQueue(id).pipe(
+        Effect.map((queue) => ({ threadId: id, ...queue })),
+        // A thread deleted since the listing has no queue to show.
+        Effect.catchIf(
+          (error) => error.code === "thread_not_found",
+          () => Effect.undefined,
+        ),
+      ),
+    { concurrency: 2 },
+  );
+  const waiting = queues
+    .flatMap((queue) => {
+      if (queue === undefined || queue.runs.length === 0) return [];
+      const since = Math.min(...queue.runs.map((run) => DateTime.toEpochMillis(run.requestedAt)));
+      return [{ ...queue, since }];
+    })
+    .toSorted((left, right) => left.since - right.since);
+  const end = cursor + limit;
+  return {
+    threads: waiting.slice(cursor, end).map(({ threadId, title, activeRunId, runs, entry }) => ({
+      threadId,
+      title,
+      activeRunId,
+      waiting: runs.length,
+      items: runs.slice(0, OVERVIEW_ITEMS).flatMap((run) => entry(run.id, 200) ?? []),
+    })),
+    nextCursor: end < waiting.length ? end : null,
+  };
+});
+
 const dispatch = Effect.fn("mcp.dispatchThreadCommand")(function* (
   threadId: ThreadId | undefined,
   command: (common: { commandId: CommandId; threadId: ThreadId }) => OrchestrationV2Command,
@@ -530,34 +636,24 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
     }),
   ),
   t3_queue: McpToolAccess.either(
-    (input) => input.action === "list" || input.action === "read",
+    (input) => input.action === "list" || input.action === "read" || input.action === "overview",
     McpToolAccess.reads((input) =>
       Effect.gen(function* () {
-        const { threads, projection: queued } = yield* readThread(input.threadId, ["runs"], {
-          runStatuses: ["queued"],
-        });
-        const messages = yield* threads
-          .getMessagesById(
-            queued.thread.id,
-            queued.runs.map((run) => run.userMessageId),
-          )
-          .pipe(Effect.mapError(unavailable));
-        const projection = { runs: queued.runs, messages: [...messages.values()] };
+        const cursor = input.cursor ?? 0;
+        const limit = input.limit ?? 20;
+        if (input.action === "overview") return yield* queueOverview(cursor, limit);
+        const { activeRunId, runs, entry } = yield* readQueue(input.threadId);
         if (input.action === "list") {
-          const runs = queuedRunsInDeliveryOrder(projection);
-          const cursor = input.cursor ?? 0;
-          const end = cursor + (input.limit ?? 20);
+          const end = cursor + limit;
           return {
-            items: runs.slice(cursor, end).flatMap((run) => {
-              const entry = queueEntry(projection, run.id, 1000);
-              return entry === undefined ? [] : [entry];
-            }),
+            activeRunId,
+            items: runs.slice(cursor, end).flatMap((run) => entry(run.id, 1000) ?? []),
             nextCursor: end < runs.length ? end : null,
           };
         }
         const queuedRunId = yield* required(input.queuedRunId, "queuedRunId");
         return (
-          queueEntry(projection, queuedRunId, 16000) ??
+          entry(queuedRunId, 16000) ??
           (yield* new OrchestratorMcpFailure({
             code: "invalid_request",
             message: "The queued message was not found.",
@@ -568,7 +664,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
     writesThread((input) =>
       Effect.gen(function* () {
         if (input.action === "send_all") {
-          const targetRunId = yield* required(input.targetRunId, "targetRunId");
+          const targetRunId = yield* steerTarget(input.threadId, input.targetRunId);
           return yield* dispatch(input.threadId, (common) => ({
             ...common,
             type: "queued-messages.send-all",
@@ -610,7 +706,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             }));
           }
           case "promote_to_steer": {
-            const targetRunId = yield* required(input.targetRunId, "targetRunId");
+            const targetRunId = yield* steerTarget(input.threadId, input.targetRunId);
             return yield* dispatch(input.threadId, (common) => ({
               ...common,
               type: "queued-message.promote-to-steer",

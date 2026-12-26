@@ -228,7 +228,10 @@ describe("orchestrator MCP toolkit", () => {
       const layerAdapterRegistry = CodexOrchestratorReplayHarness.makeProviderAdapterRegistryLayer(
         transcript,
       ).pipe(Layer.provide(McpProviderSessions.layer));
-      const layerTest = McpHttpServer.layerOrchestratorToolkit.pipe(
+      const layerTest = Layer.merge(
+        McpHttpServer.layerOrchestratorToolkit,
+        McpHttpServer.layerThreadToolkit,
+      ).pipe(
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
         Layer.provide(layerAdapterRegistry),
         Layer.provide(layerProviderRegistry),
@@ -404,9 +407,45 @@ describe("orchestrator MCP toolkit", () => {
         expect(queuedFollowup).toMatchObject({
           status: "queued",
           delivery: "queued",
-          note: "T3 queued your message for a later turn.",
+          note: expect.stringContaining("T3 queued your message for a later turn."),
         });
         expect(JSON.stringify(queuedFollowupCall.content)).toContain(queuedFollowup.note);
+
+        const waiting = {
+          queuedRunId: queuedFollowup.runId,
+          from: "you",
+          text: queuedFollowupPrompt,
+          truncated: false,
+        };
+        const queueList = yield* invoke("t3_queue", {
+          action: "list",
+          threadId: localChild(delegated.childThreadId),
+        });
+        expect(queueList.structuredContent).toMatchObject({
+          activeRunId: runningFollowup.runId,
+          items: [waiting],
+          nextCursor: null,
+        });
+        const queueOverview = yield* invoke("t3_queue", { action: "overview" });
+        expect(queueOverview.structuredContent).toMatchObject({
+          threads: [
+            {
+              threadId: delegated.childThreadId,
+              activeRunId: runningFollowup.runId,
+              waiting: 1,
+              items: [waiting],
+            },
+          ],
+          nextCursor: null,
+        });
+        // The active turn is found without `targetRunId`, so only the unknown message is refused.
+        const unknownPromotion = yield* invoke("t3_queue", {
+          action: "promote_to_steer",
+          threadId: localChild(delegated.childThreadId),
+          queuedRunId: "run:unknown",
+        });
+        expect(unknownPromotion.isError).toBe(true);
+        expect(JSON.stringify(unknownPromotion.content)).toContain("is not queued");
 
         const pendingProjection = yield* orchestrator.getThreadProjection(
           localChild(delegated.childThreadId),

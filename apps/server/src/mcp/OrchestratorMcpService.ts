@@ -304,7 +304,10 @@ export const isThreadManagementError = Schema.is(ThreadManagementService.ThreadM
 
 export function withThreadSendQueueNote(result: OrchestratorMcpThreadSendResult) {
   return result.delivery === "queued" && result.note === undefined
-    ? { ...result, note: "T3 queued your message for a later turn." }
+    ? {
+        ...result,
+        note: "T3 queued your message for a later turn. If the agent needs it now, `t3_queue` with `promote_to_steer`, this `threadId` and `queuedRunId` = `runId` puts it into the running turn.",
+      }
     : result;
 }
 

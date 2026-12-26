@@ -98,14 +98,19 @@ const ThreadGroupTool = Tool.make("t3_thread_group", {
 
 const queueEntry = Schema.Struct({
   queuedRunId: RunId,
+  /** "user", "you" (the calling thread), "T3" for an automatic wake, or the sending thread's id. */
+  from: Schema.String,
+  sentAt: Schema.String,
+  /** Waits even when the thread is idle, until the user resumes the queue. */
+  held: Schema.optional(Schema.Literal(true)),
   text: Schema.String,
   truncated: Schema.Boolean,
 });
-const QUEUE_READ_ACTIONS = ["list", "read"] as const;
+const QUEUE_READ_ACTIONS = ["list", "read", "overview"] as const;
 const QueueTool = Tool.make("t3_queue", {
   ...commandTool,
   description:
-    "Manage a thread's queued messages. Omit `threadId` for this thread. list: send order, paged by `cursor` and `limit`. read: up to 16,000 chars of one. edit: replace its `text`; attachments stay. cancel. reorder: before `beforeRunId` (null: end). promote_to_steer: steer active `targetRunId` with it now. send_all: every queued message as one steer to active `targetRunId`, in queue order with texts separated by a blank line and attachments kept; /compact and other own-turn commands stay queued. Writes fail after it leaves the queue.",
+    "See and manage messages still waiting in a thread's queue, yours and others'. Omit `threadId` for this thread. overview: every thread in this project with waiting messages, longest wait first. list: send order, paged by `cursor` and `limit`. read: up to 16,000 chars of one. edit: replace its `text`; attachments stay. cancel. reorder: before `beforeRunId` (null: end). promote_to_steer: the running turn reads it now instead of after it ends. send_all: every queued message as one steer, in queue order with texts separated by a blank line and attachments kept; /compact and other own-turn commands stay queued. `targetRunId` defaults to the active turn. Writes fail after it leaves the queue.",
   parameters: Schema.Struct({
     action: Schema.Literals([
       ...QUEUE_READ_ACTIONS,
@@ -125,7 +130,25 @@ const QueueTool = Tool.make("t3_queue", {
     limit: Schema.optional(clampedPositiveInt(100)),
   }),
   success: Schema.Union([
-    Schema.Struct({ items: Schema.Array(queueEntry), nextCursor: Schema.NullOr(NonNegativeInt) }),
+    Schema.Struct({
+      /** The turn the messages wait for; null when the thread is idle. */
+      activeRunId: Schema.NullOr(RunId),
+      items: Schema.Array(queueEntry),
+      nextCursor: Schema.NullOr(NonNegativeInt),
+    }),
+    Schema.Struct({
+      threads: Schema.Array(
+        Schema.Struct({
+          threadId: ThreadId,
+          title: Schema.String,
+          activeRunId: Schema.NullOr(RunId),
+          waiting: NonNegativeInt,
+          /** The first few in send order; `list` has the rest. */
+          items: Schema.Array(queueEntry),
+        }),
+      ),
+      nextCursor: Schema.NullOr(NonNegativeInt),
+    }),
     queueEntry,
     OrchestrationV2DispatchCommandResult,
   ]),
