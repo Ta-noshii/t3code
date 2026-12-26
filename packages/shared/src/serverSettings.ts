@@ -1,6 +1,5 @@
 import type { ModelPreferences } from "@t3tools/contracts/settings";
 import { isNewerUserStatus } from "@t3tools/contracts";
-import { mergePinboard } from "./pinboard.ts";
 import {
   codexMcpToolApprovalKey,
   DEFAULT_MODEL_BY_PROVIDER,
@@ -426,7 +425,6 @@ export function applyServerSettingsPatch(
   const selectionPatch = patch.textGenerationModelSelection;
   const {
     userStatus,
-    pinboard,
     migrateModelPreferences,
     setModelFavorites,
     setModelsHidden,
@@ -573,7 +571,6 @@ export function applyServerSettingsPatch(
     ...(userStatus !== undefined && isNewerUserStatus(userStatus, current.userStatus)
       ? { userStatus }
       : {}),
-    ...(pinboard !== undefined ? { pinboard: mergePinboard(current.pinboard, pinboard) } : {}),
     favorites,
     providerModelPreferences: nextModelPreferences,
     ...(worktreeCleanupPatch === undefined

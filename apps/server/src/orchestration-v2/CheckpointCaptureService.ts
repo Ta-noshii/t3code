@@ -27,7 +27,7 @@ import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 // Git processes are already capped server-wide; this keeps one thread from taking every slot.
 const REPOSITORY_CAPTURE_CONCURRENCY = 6;
 // The thread's queued messages wait for this effect, so its repositories share one limit.
-const REPOSITORIES_CAPTURE_BUDGET_MS = 30_000;
+const REPOSITORIES_CAPTURE_BUDGET_MS = 8_000;
 
 export class CheckpointCaptureExecutionError extends Schema.TaggedError<CheckpointCaptureExecutionError>()(
   "CheckpointCaptureExecutionError",

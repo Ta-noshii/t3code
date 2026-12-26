@@ -324,7 +324,6 @@ export const make = Effect.gen(function* () {
       ...(hostPlatform === "linux" ? { agentDesktops: true } : {}),
       peerLinks: true,
       userStatus: true,
-      pinboard: true,
       threadHandoffBlocked: true,
       threadGroups: true,
       mcpModeLimitHeader: true,

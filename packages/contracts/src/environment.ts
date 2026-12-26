@@ -217,7 +217,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       offer linking for. */
   peerLinks: Schema.optionalKey(Schema.Boolean),
   userStatus: Schema.optionalKey(Schema.Boolean),
-  pinboard: Schema.optionalKey(Schema.Boolean),
   /** Thread shells carry `handoffBlocked`. Older servers hide held runs from the shell and never
       send it, so its absence there does not mean a move would be accepted. */
   threadHandoffBlocked: Schema.optionalKey(Schema.Boolean),

@@ -570,7 +570,7 @@ it.effect("gives up on a repository that is too slow, and leaves it alone for a 
 
       const first = yield* capture(1).pipe(Effect.forkChild);
       yield* Queue.take(started);
-      yield* TestClock.adjust("20 seconds");
+      yield* TestClock.adjust("5 seconds");
       // A failed record, so a rewind past this run does not take the repository for unchanged.
       assert.equal(yield* Fiber.join(first), "error");
 
@@ -580,7 +580,7 @@ it.effect("gives up on a repository that is too slow, and leaves it alone for a 
       yield* TestClock.adjust("5 minutes");
       const again = yield* capture(3).pipe(Effect.forkChild);
       yield* Queue.take(started);
-      yield* TestClock.adjust("20 seconds");
+      yield* TestClock.adjust("5 seconds");
       assert.equal(yield* Fiber.join(again), "error");
 
       // Past the run's shared limit nothing is read either.

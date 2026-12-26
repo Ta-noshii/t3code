@@ -275,10 +275,6 @@
       "types": "./src/state/userStatus.ts",
       "default": "./src/state/userStatus.ts"
     },
-    "./state/pinboard": {
-      "types": "./src/state/pinboard.ts",
-      "default": "./src/state/pinboard.ts"
-    },
     "./state/subagent-tree": {
       "types": "./src/state/subagentTree.ts",
       "default": "./src/state/subagentTree.ts"

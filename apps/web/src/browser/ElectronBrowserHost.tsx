@@ -29,6 +29,7 @@ import { readPreviewAnnotationTheme } from "./annotationTheme";
 import { useBrowserDefaults } from "./browserDefaults";
 import { useBrowserPointerStore } from "./browserPointerStore";
 import { HostedBrowserWebview } from "./HostedBrowserWebview";
+import { NOTION_TAB_ID, NotionWebview } from "./NotionWebview";
 import { openUrlInPreview } from "./openFileInPreview";
 import { rendersServerTabNatively } from "./previewRuntime";
 import { previewRuntimeTabId } from "./previewRuntimeTabId";
@@ -96,6 +97,10 @@ function startAnnotationThemeSync(preview: DesktopPreviewBridge): () => void {
 }
 
 function openLinkInPreview({ tabId, url, background }: DesktopPreviewOpenLinkEvent): void {
+  if (tabId === NOTION_TAB_ID) {
+    void window.desktopBridge?.openExternal(url);
+    return;
+  }
   const source = hostedBrowserSessions(
     readActivePreviewSessions(),
     appAtomRegistry.get(primaryEnvironmentIdAtom),
@@ -140,6 +145,7 @@ export function ElectronBrowserHost() {
   if (!isElectron) return null;
   return (
     <div className="contents" data-electron-browser-host>
+      <NotionWebview />
       {sessions.map(({ threadRef, snapshot, runtimeTabId, pictureInPicture, zoomFactor }) => {
         const url = snapshot.navStatus._tag === "Idle" ? null : snapshot.navStatus.url;
         return (

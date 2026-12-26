@@ -47,7 +47,7 @@ const REPOSITORY_SCOPE_CONCURRENCY = 6;
 // Queued messages wait for a run's snapshots, and every thread that tracks a repository waits on
 // its lock. One too slow for this, such as a checkout with hundreds of submodules, goes without a
 // snapshot, and is left alone for a while so each turn does not pay for finding that out again.
-const REPOSITORY_CAPTURE_BUDGET_MS = 20_000;
+const REPOSITORY_CAPTURE_BUDGET_MS = 5_000;
 const SLOW_REPOSITORY_PAUSE_MS = 5 * 60_000;
 
 export class CheckpointRootScopePrepareError extends Schema.TaggedError<CheckpointRootScopePrepareError>()(

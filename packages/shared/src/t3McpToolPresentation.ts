@@ -516,6 +516,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
   t3_user_question: tool(["Ask", "Asking", "Asked", "the user a question"], "question-read"),
   t3_user_status: tool(["Read", "Reading", "Read", "the user's status"], "environment-read"),
+  // Removed; past threads still show its calls.
   t3_pinboard: tool(["Update", "Updating", "Updated", "the pinboard"], "progress-update"),
   t3_feedback: tool(["Write", "Writing", "Wrote", "T3 feedback"], "feedback"),
   tool_search: tool(["Search", "Searching", "Searched", "T3 tools"], "tool-search"),
