@@ -44,7 +44,8 @@ export interface BackendHostRecord {
   readonly startedAt: string;
 }
 
-const TERMINATE_GRACE_MS = 5_000;
+// A server with many open threads takes several seconds to save them; a cut-off save looks like a crash.
+const TERMINATE_GRACE_MS = 20_000;
 // With no app connected, the server stops after this many idle checks in a row.
 const IDLE_CHECK_MS = Number(process.env.T3CODE_BACKEND_HOST_IDLE_CHECK_MS) || 30_000;
 const IDLE_CHECKS_TO_STOP = 2;

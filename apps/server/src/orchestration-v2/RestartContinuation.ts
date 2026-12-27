@@ -18,10 +18,7 @@ import type {
 } from "./ProjectionStore.ts";
 
 import * as ServerSettings from "../serverSettings.ts";
-import * as ServerConfig from "../config.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as Option from "effect/Option";
-import * as DetachedClaudeCli from "./Adapters/claudeDetachedCli.ts";
+import { readLiveProviderProcesses } from "./liveProviderProcesses.ts";
 import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import {
@@ -205,20 +202,6 @@ export function restartContinuationRun(
   return run;
 }
 
-const liveClaudeCliFor = Effect.fn("RestartContinuation.liveClaudeCliFor")(function* (
-  threadId: ThreadId,
-  nativeSessionId: string | null | undefined,
-) {
-  if (nativeSessionId == null || (yield* HostProcess.Platform) !== "linux") return false;
-  const config = Option.getOrUndefined(yield* Effect.serviceOption(ServerConfig.ServerConfig));
-  if (config === undefined) return false;
-  const root = DetachedClaudeCli.detachedClaudeCliRoot(config.stateDir);
-  return DetachedClaudeCli.liveDetachedClaudeClis(root).some(
-    (entry) =>
-      entry.meta.threadId === threadId && DetachedClaudeCli.holdsSession(entry, nativeSessionId),
-  );
-});
-
 export const continueRestartedRun = Effect.fn("RestartContinuation.continueRestartedRun")(
   function* (input: {
     readonly threadId: ThreadId;
@@ -256,14 +239,17 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       return yield* skip("already-dispatched");
     const source = projection.runs.find((run) => run.id === input.sourceRunId);
     if (!source) return yield* skip("source-not-found");
-    // A Claude CLI that outlived the server is reconnected instead of prompted to continue.
+    // A provider process that outlived the server is reconnected instead of prompted to continue.
     const reattach =
       input.cause === undefined &&
-      (yield* liveClaudeCliFor(
-        input.threadId,
-        projection.providerThreads.find((thread) => thread.id === source.providerThreadId)
-          ?.nativeThreadRef?.nativeId,
-      ));
+      (yield* readLiveProviderProcesses).some(
+        (entry) =>
+          entry.threadId === input.threadId &&
+          entry.holds(
+            projection.providerThreads.find((thread) => thread.id === source.providerThreadId)
+              ?.nativeThreadRef?.nativeId,
+          ),
+      );
     if (
       !reattach &&
       !isRestartContinuationSource(source, projection.providerTurns) &&

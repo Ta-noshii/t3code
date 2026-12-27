@@ -203,7 +203,7 @@ const serve = Effect.gen(function* () {
                 },
               }),
             resolveShell: () => Effect.undefined,
-            adoptShellCredential: () => Effect.void,
+            adoptCredential: () => Effect.void,
             resolve: (presented) =>
               Effect.succeed(presented === threadToken ? threadScope : undefined),
             touch: () => Effect.void,

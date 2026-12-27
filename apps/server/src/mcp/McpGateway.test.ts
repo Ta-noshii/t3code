@@ -243,7 +243,7 @@ const registry = Layer.succeed(
     revokeProviderSession: () => Effect.void,
     revokeThread: () => Effect.void,
     revokeAll: Effect.void,
-    adoptShellCredential: () => Effect.void,
+    adoptCredential: () => Effect.void,
   }),
 );
 

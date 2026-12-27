@@ -96,3 +96,22 @@ On Linux a Claude CLI runs detached so its background tasks and Monitors survive
   usual restart note. A CLI that no thread claims after a grace period is killed.
 - The MCP shell token baked into the CLI's environment belongs to the old server, so it is aliased
   to the new session's credential on reattach.
+
+### Codex app-servers outlive the server (Linux)
+
+One app-server serves every Codex thread of an instance, so it listens on a Unix socket instead of
+the server's pipes ([codexDetachedServer.ts](../../apps/server/src/orchestration-v2/Adapters/codexDetachedServer.ts)).
+A state directory whose path is too long for a socket falls back to pipes, and its turns are cut.
+
+- A stopping server hangs up only when a turn can be taken over. Otherwise the app-server stops
+  with it. Once it hangs up, nothing may report a termination or send an interrupt, because either
+  would end the runs it hands over.
+- `state.json` records the running turns and their completed items, because Codex cannot tell which
+  items T3 Code already stored. The next `thread/resume` asks for the turns, and the takeover replays
+  only what was missed before it passes on live messages.
+- The taken-over turn gets a provider turn id of its own. Reusing the native turn's id would move
+  the cut-off run's record to the new run.
+- A turn that uses Codex's own subagents cannot be followed from its parent alone, so it is
+  interrupted and continued with the usual note.
+- Codex closes the connection on frames over 16 MiB and messages over 64 MiB, which would end every
+  thread on it. Large messages are split, and larger ones are refused.

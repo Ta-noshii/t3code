@@ -126,6 +126,8 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Function from "effect/Function";
 import * as Layer from "effect/Layer";
+import * as Sink from "effect/Sink";
+import * as Stdio from "effect/Stdio";
 import * as Option from "effect/Option";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as Path from "effect/Path";
@@ -148,6 +150,7 @@ import * as PortScanner from "../../preview/PortScanner.ts";
 import * as WindowsProcessEnvironment from "../../process/windowsProcessEnvironment.ts";
 import { getCodexServiceTierOptionValue } from "../../codexModelOptions.ts";
 import { ServerConfig } from "../../config.ts";
+import * as DetachedCodex from "./codexDetachedServer.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import {
@@ -2306,6 +2309,87 @@ function isSensitiveCodexProtocolKey(key: string): boolean {
   );
 }
 
+const CODEX_DETACHED_CONFIG_KEYS: DetachedCodex.DetachedCodexConfigKeys = {
+  threadId: CODEX_THREAD_ENV_CONFIG_KEY,
+  mcpServer: `mcp_servers.${CODEX_T3_MCP_SERVER}`,
+  shellAuthorization: "shell_environment_policy.set.T3CODE_AGENT_SHELL_AUTHORIZATION",
+};
+
+/** The app-server a previous server left running, or a new one that can outlive this server. */
+const openDetachedCodexServer = Effect.fn("CodexAdapter.openDetachedCodexServer")(
+  function* (input: {
+    readonly root: string;
+    readonly providerSessionId: string;
+    readonly threadId: string;
+    readonly command: string;
+    readonly args: ReadonlyArray<string>;
+    readonly env: NodeJS.ProcessEnv;
+  }) {
+    const agentScope = yield* AgentScope;
+    const options = {
+      root: input.root,
+      providerSessionId: input.providerSessionId,
+      keys: CODEX_DETACHED_CONFIG_KEYS,
+    };
+    const leftover = yield* Effect.promise(() => DetachedCodex.reattachDetachedCodex(options));
+    if (leftover !== undefined) return leftover;
+    const launch = yield* agentScope.wrap({
+      command: input.command,
+      args: input.args,
+      name: "codex",
+      threadId: input.threadId,
+      env: input.env,
+      shared: true,
+      survivesRestart: true,
+    });
+    const launched = yield* Effect.promise(() =>
+      DetachedCodex.launchDetachedCodex({
+        ...options,
+        command: launch.command,
+        args: launch.args,
+        env: input.env,
+        unit: launch.unit,
+      }),
+    );
+    if (launched === undefined && launch.unit !== undefined) yield* agentScope.stop(launch.unit);
+    return launched;
+  },
+);
+
+const makeDetachedCodexClient = Effect.fn("CodexAdapter.makeDetachedCodexClient")(function* (
+  server: DetachedCodex.DetachedCodexServer,
+  options: CodexClient.CodexAppServerClientOptions,
+) {
+  const lines = yield* Queue.unbounded<Uint8Array>();
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  server.onLine = (line) => Queue.offerUnsafe(lines, encoder.encode(`${line}\n`));
+  let partial = "";
+  const client = yield* CodexClient.make(
+    Stdio.make({
+      args: Effect.succeed([]),
+      stdin: Stream.fromQueue(lines).pipe(
+        Stream.interruptWhen(Effect.promise(() => server.exited)),
+      ),
+      stdout: () =>
+        Sink.forEach((chunk: string | Uint8Array) =>
+          Effect.sync(() => {
+            partial += typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
+            const complete = partial.split("\n");
+            partial = complete.pop() ?? "";
+            for (const line of complete) if (line.trim().length > 0) server.send(line);
+          }),
+        ),
+      stderr: () => Sink.drain,
+    }),
+    options,
+    Effect.promise(() => server.exited).pipe(
+      Effect.map(() => CodexClient.processExitedError(server.pid, server.stderrTail())),
+    ),
+  );
+  return { ...client, leftoverTurns: server };
+});
+
 export const openCodexAppServerClient: (
   input: CodexAppServerClientOpenInput,
 ) => Effect.Effect<
@@ -2332,6 +2416,52 @@ export const openCodexAppServerClient: (
     cwd: yield* HostProcess.WorkingDirectory,
     environment,
   }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+  const protocolLogger = makeCodexAppServerProtocolLogger({
+    nativeEventLogger,
+    providerSessionId: input.providerSessionId,
+  });
+  const clientOptions: CodexClient.CodexAppServerClientOptions =
+    protocolLogger === undefined
+      ? {}
+      : {
+          logIncoming: true,
+          logOutgoing: true,
+          logger: protocolLogger,
+        };
+  // Its shells carry each thread's T3CODE_THREAD_ID, so port discovery reads listeners' threads.
+  yield* Effect.acquireRelease(Effect.sync(portDiscovery.trackAgent), (release) =>
+    Effect.sync(release),
+  );
+  if (input.stateDir !== undefined && (yield* HostProcess.Platform) === "linux") {
+    const root = DetachedCodex.detachedCodexRoot(input.stateDir);
+    const detached = yield* Effect.acquireRelease(
+      openDetachedCodexServer({
+        root,
+        providerSessionId: input.providerSessionId,
+        threadId: input.threadId,
+        command: binaryPath,
+        args,
+        env: environment,
+      }).pipe(Effect.provideService(AgentScope, agentScope)),
+      (server) =>
+        server === undefined
+          ? Effect.void
+          : Effect.promise(server.stop).pipe(
+              // A server released to the next T3 server keeps what it started.
+              Effect.andThen(
+                Effect.suspend(() =>
+                  server.isReleased || server.unit === undefined
+                    ? Effect.void
+                    : agentScope.stop(server.unit),
+                ),
+              ),
+            ),
+    );
+    if (detached !== undefined) {
+      if (detached.unit !== undefined) yield* agentScope.hold(detached.unit, detached.pid);
+      return yield* makeDetachedCodexClient(detached, clientOptions);
+    }
+  }
   const { command, unit } = yield* makeCodexAppServerSpawnCommand({
     command: binaryPath,
     args,
@@ -2353,22 +2483,6 @@ export const openCodexAppServerClient: (
   );
   yield* trackAgentProcess(agentScope, scope, handle.pid, "codex");
   if (unit !== undefined) yield* agentScope.hold(unit, handle.pid);
-  // Its shells carry each thread's T3CODE_THREAD_ID, so port discovery reads listeners' threads.
-  yield* Effect.acquireRelease(Effect.sync(portDiscovery.trackAgent), (release) =>
-    Effect.sync(release),
-  );
-  const protocolLogger = makeCodexAppServerProtocolLogger({
-    nativeEventLogger,
-    providerSessionId: input.providerSessionId,
-  });
-  const clientOptions: CodexClient.CodexAppServerClientOptions =
-    protocolLogger === undefined
-      ? {}
-      : {
-          logIncoming: true,
-          logOutgoing: true,
-          logger: protocolLogger,
-        };
   const context = yield* Layer.build(CodexClient.layerChildProcess(handle, clientOptions));
   const client = yield* Effect.service(CodexClient.CodexAppServerClient).pipe(
     Effect.provide(context),
@@ -2562,6 +2676,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           runtimePolicy: input.runtimePolicy,
           settings: resolvedRuntime?.config ?? adapterOptions.settings,
           environment: resolvedRuntime?.environment ?? adapterOptions.environment,
+          stateDir: adapterOptions.serverConfig.stateDir,
         });
         const backgroundCompactionEnabled = input.backgroundCompaction ?? Effect.succeed(false);
         const codexZone = codexTimeZone(resolvedRuntime?.environment ?? adapterOptions.environment);
@@ -3324,12 +3439,18 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           }).pipe(Effect.withSpan("CodexAdapter.completeProviderRetry"));
         });
 
+        /** Codex would add a new prompt to a turn that still runs. */
+        const abandonLeftoverTurn = (nativeThreadId: string) =>
+          Effect.promise(async () => client.leftoverTurns?.abandon(nativeThreadId));
+
         const registerRootTurn = Effect.fn("CodexAdapter.registerRootTurn")(function* (input: {
           readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
           readonly hasPrompt?: boolean;
           readonly nativeTurnId: string;
           readonly startedAt: DateTime.Utc;
           readonly waitForNativeStart?: boolean;
+          /** Started for a run the previous server ended, which keeps its own provider turn. */
+          readonly takenOver?: boolean;
         }) {
           const existing = (yield* Ref.get(activeTurns)).get(input.nativeTurnId);
           if (existing !== undefined) {
@@ -3341,7 +3462,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           }
           const providerTurnId = idAllocator.derive.providerTurn({
             driver: CODEX_PROVIDER,
-            nativeTurnId: input.nativeTurnId,
+            nativeTurnId: input.takenOver
+              ? `${input.nativeTurnId}:${input.turnInput.attemptId}`
+              : input.nativeTurnId,
           });
           const context: ActiveCodexTurnContext = {
             ...(input.waitForNativeStart ? { nativeStartReady: yield* Deferred.make<void>() } : {}),
@@ -10141,6 +10264,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           compactThread: Effect.fn("CodexAdapter.compactThread")(
             function* (turnInput) {
               const threadId = yield* getNativeThreadId(turnInput.providerThread);
+              yield* abandonLeftoverTurn(threadId);
               yield* Ref.update(pendingRootTurns, (current) =>
                 new Map(current).set(threadId, { turnInput }),
               );
@@ -10228,6 +10352,22 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             const nativeThreadId = turnInput.providerThread.nativeThreadRef?.nativeId;
             return Effect.gen(function* () {
               yield* rejectIfRetired;
+              if (nativeThreadId != null && client.leftoverTurns !== undefined) {
+                const leftover =
+                  turnInput.resume === true ? client.leftoverTurns.take(nativeThreadId) : undefined;
+                if (leftover !== undefined) {
+                  appThreadByNativeThread.set(nativeThreadId, turnInput.threadId);
+                  yield* registerRootTurn({
+                    turnInput,
+                    nativeTurnId: leftover.turnId,
+                    startedAt: codexTimestamp(leftover.startedAt),
+                    takenOver: true,
+                  });
+                  leftover.release();
+                  return;
+                }
+                yield* abandonLeftoverTurn(nativeThreadId);
+              }
               if (reviewTarget !== null) {
                 yield* startNativeReview(turnInput, reviewTarget);
                 return;

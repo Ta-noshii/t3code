@@ -17,7 +17,12 @@ import {
   encodeOptionalPayload,
   runHandler,
 } from "./_internal/shared.ts";
-import { makeChildStdio, makeStderrTail, makeTerminationError } from "./_internal/stdio.ts";
+import {
+  makeChildStdio,
+  makeStderrTail,
+  stderrExcerpt,
+  makeTerminationError,
+} from "./_internal/stdio.ts";
 
 export interface CodexAppServerClientOptions {
   readonly logIncoming?: boolean;
@@ -302,6 +307,12 @@ export const make = Effect.fn("effect-codex-app-server/CodexAppServerClient.make
     }),
   });
 });
+
+/** The exit of an app-server that is not a child of this process, so its status is unknown. */
+export const processExitedError = (pid: number, stderrTail: string) => {
+  const stderr = stderrExcerpt(stderrTail);
+  return new CodexError.CodexAppServerProcessExitedError({ pid, ...(stderr ? { stderr } : {}) });
+};
 
 export const layerChildProcess = (
   handle: ChildProcessSpawner.ChildProcessHandle,

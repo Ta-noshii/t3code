@@ -74,7 +74,7 @@ const readText = (path: string) => {
   }
 };
 
-const processStartTime = (pid: number) => {
+export const processStartTime = (pid: number) => {
   const stat = readText(`/proc/${pid}/stat`);
   if (stat === undefined) return undefined;
   // Fields after the parenthesised command name; state is the first, start time the 20th.
@@ -82,7 +82,7 @@ const processStartTime = (pid: number) => {
   return fields[0] === "Z" || fields[0] === "X" ? undefined : fields[19];
 };
 
-const environHas = (pid: number, entry: string) => {
+export const environHas = (pid: number, entry: string) => {
   try {
     return NodeFS.readFileSync(`/proc/${pid}/environ`)
       .toString("latin1")
@@ -96,9 +96,9 @@ const environHas = (pid: number, entry: string) => {
 const isLiveCli = (pid: number, id: string) =>
   processStartTime(pid) !== undefined && environHas(pid, `${DETACHED_ID_ENV}=${id}`);
 
-const serverIdentity = () => `${process.pid} ${processStartTime(process.pid) ?? ""}`;
+export const serverIdentity = () => `${process.pid} ${processStartTime(process.pid) ?? ""}`;
 
-const ownerIsLive = (directory: string) => {
+export const ownerIsLive = (directory: string) => {
   const owner = readText(NodePath.join(directory, "owner"))?.trim();
   if (owner === undefined || owner.length === 0) return false;
   const [pid, startTime] = owner.split(" ");

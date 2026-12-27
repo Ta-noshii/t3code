@@ -233,7 +233,7 @@ import {
   type CompiledClaudeModelSelection,
 } from "../../claudeModelOptions.ts";
 import * as ServerConfig from "../../config.ts";
-import { adoptMcpShellCredential } from "../../mcp/McpSessionRegistry.ts";
+import { adoptMcpCredential } from "../../mcp/McpSessionRegistry.ts";
 import * as DetachedClaudeCli from "./claudeDetachedCli.ts";
 import { NativeTelemetryClient } from "../../resourceTelemetry/NativeTelemetryClient.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";
@@ -2021,7 +2021,7 @@ export const makeClaudeQueryRunner = (
             });
             if (reattach !== undefined) {
               // Shells the CLI starts still carry the credential the old server issued.
-              adoptMcpShellCredential(
+              adoptMcpCredential(
                 reattach.meta.shellTokenHash,
                 DetachedClaudeCli.shellTokenHashFromEnvironment(spawnOptions.env),
               );

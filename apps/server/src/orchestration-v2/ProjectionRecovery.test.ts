@@ -20,6 +20,7 @@ import {
   ProviderSessionId,
   ProviderThreadId,
   ProviderTurnId,
+  RunAttemptId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -45,6 +46,7 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { detachedClaudeCliRoot } from "./Adapters/claudeDetachedCli.ts";
+import { detachedCodexRoot } from "./Adapters/codexDetachedServer.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -306,6 +308,119 @@ it.effect.skipIf(process.platform !== "linux")(
         layerRecoveryTest.pipe(
           Layer.provideMerge(
             ServerConfig.layerTest(process.cwd(), { prefix: "t3-live-cli-" }).pipe(
+              Layer.provide(NodeServices.layer),
+            ),
+          ),
+        ),
+      ),
+    ),
+);
+
+// oxlint-disable-next-line t3code/no-global-process-runtime -- the test needs a real /proc, so the real platform decides
+it.live.skipIf(process.platform !== "linux")(
+  "reconnects a Codex turn that outlived the server without calling it cancelled",
+  () =>
+    Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+      const outbox = yield* EffectOutbox.EffectOutboxV2;
+      const { stateDir } = yield* ServerConfig.ServerConfig;
+      const now = yield* DateTime.now;
+      const makeRunning = Effect.fnUntraced(function* (name: string) {
+        const threadId = yield* createThread(name);
+        const providerThreadId = ProviderThreadId.make(`provider-thread:${name}`);
+        const activeAttemptId = RunAttemptId.make(`attempt:${name}`);
+        yield* projections.apply({
+          id: EventId.make(`event:${name}:provider-thread`),
+          type: "provider-thread.updated",
+          threadId,
+          driver,
+          providerInstanceId,
+          occurredAt: now,
+          payload: {
+            id: providerThreadId,
+            appThreadId: threadId,
+            ownerNodeId: null,
+            driver,
+            providerInstanceId,
+            providerSessionId: null,
+            nativeThreadRef: { driver, nativeId: `native:${name}`, strength: "strong" },
+            nativeConversationHeadRef: null,
+            status: "active",
+            firstRunOrdinal: 1,
+            lastRunOrdinal: 1,
+            handoffIds: [],
+            forkedFrom: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        });
+        const runId = yield* createRun(threadId, "running", { providerThreadId, activeAttemptId });
+        yield* projections.apply({
+          id: EventId.make(`event:${name}:turn`),
+          type: "provider-turn.updated",
+          threadId,
+          driver,
+          occurredAt: now,
+          payload: {
+            id: ProviderTurnId.make(`turn:${name}`),
+            providerThreadId,
+            nodeId: NodeId.make(`node:${name}`),
+            runAttemptId: activeAttemptId,
+            nativeTurnRef: null,
+            ordinal: 1,
+            status: "running",
+            startedAt: now,
+            completedAt: null,
+          },
+        });
+        return { threadId, runId };
+      });
+      const live = yield* makeRunning("live-codex");
+      const cut = yield* makeRunning("cut-codex");
+
+      const directory = NodePath.join(detachedCodexRoot(stateDir), "live");
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const server = NodeChildProcess.spawn("sleep", ["60"], {
+            env: { ...process.env, T3CODE_CODEX_DETACHED_ID: "live" },
+            stdio: "ignore",
+          });
+          NodeFS.mkdirSync(directory, { recursive: true });
+          NodeFS.writeFileSync(NodePath.join(directory, "pid"), String(server.pid));
+          NodeFS.writeFileSync(
+            NodePath.join(directory, "meta.json"),
+            JSON.stringify({ version: 1, id: "live", providerSessionId: "session" }),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(directory, "state.json"),
+            JSON.stringify({
+              "native:live-codex": {
+                threadId: live.threadId,
+                credentials: [],
+                turn: { turnId: "native-turn", startedAt: null, done: [], subagents: false },
+              },
+            }),
+          );
+          return server;
+        }),
+        (server) => Effect.sync(() => server.kill("SIGKILL")),
+      );
+
+      yield* recovery.recover;
+      const notices = Effect.fnUntraced(function* ({ threadId }: { threadId: ThreadId }) {
+        const { turnItems } = yield* projections.getThreadProjection(threadId);
+        return turnItems.filter((item) => item.type === "system_notice").length;
+      });
+      assert.strictEqual(yield* notices(live), 0);
+      assert.strictEqual(yield* notices(cut), 1);
+      const queued = yield* outbox.get(`effect:restart-continuation:${live.runId}`);
+      assert.isTrue(Option.isSome(queued));
+    }).pipe(
+      Effect.provide(
+        layerRecoveryTest.pipe(
+          Layer.provideMerge(
+            ServerConfig.layerTest(process.cwd(), { prefix: "t3-live-codex-" }).pipe(
               Layer.provide(NodeServices.layer),
             ),
           ),

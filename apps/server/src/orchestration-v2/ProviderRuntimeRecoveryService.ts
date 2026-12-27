@@ -26,9 +26,7 @@ import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as ServerConfig from "../config.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as DetachedClaudeCli from "./Adapters/claudeDetachedCli.ts";
+import * as LiveProcesses from "./liveProviderProcesses.ts";
 import {
   restartContinuationBlocked,
   restartContinuationRun,
@@ -181,16 +179,16 @@ const cancelledItem = (
       };
 
 /**
- * A thread whose CLI outlived the server reconnects even when no turn was cut short, if the CLI is
+ * A thread whose process outlived the server reconnects even when no turn was cut short, if it is
  * still working or holds background work that will wake it.
  */
 function reattachRun(
   projection: ProjectionStore.ProjectionRuntimeRecoveryState,
-  liveCliByProviderThread: ReadonlyMap<string, DetachedClaudeCli.DetachedClaudeCliEntry>,
+  liveProcessByProviderThread: ReadonlyMap<string, LiveProcesses.LiveProviderProcess>,
   now: DateTime.Utc,
 ) {
   for (const providerThread of projection.providerThreads ?? []) {
-    const live = liveCliByProviderThread.get(providerThread.id);
+    const live = liveProcessByProviderThread.get(providerThread.id);
     if (
       live === undefined ||
       providerThread.ownerNodeId !== null ||
@@ -211,20 +209,9 @@ export const make = Effect.gen(function* () {
   const eventSink = yield* EventSink.EventSinkV2;
   const ids = yield* IdAllocator.IdAllocatorV2;
   const outbox = yield* EffectOutbox.EffectOutboxV2;
-  const detachedClaudeRoot =
-    (yield* HostProcess.Platform) === "linux"
-      ? Option.getOrUndefined(
-          Option.map(yield* Effect.serviceOption(ServerConfig.ServerConfig), (config) =>
-            DetachedClaudeCli.detachedClaudeCliRoot(config.stateDir),
-          ),
-        )
-      : undefined;
-  /** Claude CLIs that outlive the server, read once per reconcile pass. */
-  const readLiveClaudeClis = Effect.sync(() =>
-    detachedClaudeRoot === undefined
-      ? []
-      : DetachedClaudeCli.liveDetachedClaudeClis(detachedClaudeRoot),
-  );
+  // Captured here: reconcile also runs from the shutdown finalizer.
+  const context = yield* Effect.context<never>();
+  const readLiveProcesses = Effect.provideContext(LiveProcesses.readLiveProviderProcesses, context);
   type RecoverySession = ProjectionStore.ProjectionRuntimeRecoveryState["providerSessions"][number];
   /** Shared sessions stop on their first recovered thread; later threads still decide wakes from pre-recovery liveness. */
   const sessionsLiveAtStart = (
@@ -304,17 +291,17 @@ export const make = Effect.gen(function* () {
       trigger: "startup" | "shutdown",
       continueAfterRestart: boolean,
       stoppedThisPass: ReadonlyMap<string, RecoverySession> = new Map(),
-      liveClaudeClis: ReadonlyArray<DetachedClaudeCli.DetachedClaudeCliEntry> = [],
+      liveProcesses: ReadonlyArray<LiveProcesses.LiveProviderProcess> = [],
     ) {
       const now = yield* DateTime.now;
       const projection = yield* rewindUnacceptedRuns(stored);
-      // A provider thread whose CLI outlived the server keeps its background work running.
-      const liveCliByProviderThread = new Map(
+      // A provider thread whose process outlived the server keeps its background work running.
+      const liveProcessByProviderThread = new Map(
         (projection.providerThreads ?? []).flatMap((providerThread) => {
-          const live = liveClaudeClis.find(
+          const live = liveProcesses.find(
             (entry) =>
-              entry.meta.threadId === projection.thread.id &&
-              DetachedClaudeCli.holdsSession(entry, providerThread.nativeThreadRef?.nativeId),
+              entry.threadId === projection.thread.id &&
+              entry.holds(providerThread.nativeThreadRef?.nativeId),
           );
           return live === undefined ? [] : [[providerThread.id, live] as const];
         }),
@@ -409,7 +396,7 @@ export const make = Effect.gen(function* () {
         providerThreadId: ProviderThreadId | null | undefined,
         work: OrchestrationV2RestartCancelledBackgroundWork,
       ) => {
-        if (providerThreadId == null || liveCliByProviderThread.has(providerThreadId)) return;
+        if (providerThreadId == null || liveProcessByProviderThread.has(providerThreadId)) return;
         const existing = cancelledBackgroundWork.get(providerThreadId);
         if (existing === undefined) cancelledBackgroundWork.set(providerThreadId, [work]);
         else existing.push(work);
@@ -932,6 +919,13 @@ export const make = Effect.gen(function* () {
         }
         // Queued runs and unsent resumes leave no visible turn behind, so there is nothing to explain.
         if (run.status === "queued" || unsentResumeRunIds.includes(run.id)) continue;
+        // The next server reconnects to work that outlives this one, so nothing was cut short.
+        if (
+          continueAfterRestart &&
+          run.providerThreadId !== null &&
+          liveProcessByProviderThread.has(run.providerThreadId)
+        )
+          continue;
         events.push({
           id: yield* allocateEventId(),
           type: "turn-item.updated",
@@ -1068,7 +1062,7 @@ export const make = Effect.gen(function* () {
       );
       for (const providerThread of projection.providerThreads ?? []) {
         const needsIdle = providerThread.status === "active";
-        const keepsRoster = liveCliByProviderThread.has(providerThread.id);
+        const keepsRoster = liveProcessByProviderThread.has(providerThread.id);
         const needsRosterClear =
           !keepsRoster && providerThreadHasPendingBackgroundTasks(providerThread);
         if (!needsIdle && !needsRosterClear) {
@@ -1150,7 +1144,7 @@ export const make = Effect.gen(function* () {
           ? (restartContinuationRun(
               { ...projection, providerSessions: sessionsLiveAtStart(projection, stoppedThisPass) },
               now,
-            ) ?? reattachRun(projection, liveCliByProviderThread, now))
+            ) ?? reattachRun(projection, liveProcessByProviderThread, now))
           : undefined;
       let processLossCount = 1;
       // Normal upgrades must not exhaust an unfinished turn's crash allowance.
@@ -1304,7 +1298,9 @@ export const make = Effect.gen(function* () {
     let retiredEffects = 0;
     const resends: Array<EffectOutbox.PendingOrchestrationEffectV2> = [];
     const stoppedThisPass = new Map<string, RecoverySession>();
-    const liveClaudeClis = yield* readLiveClaudeClis;
+    const liveProcesses = yield* readLiveProcesses;
+    if (trigger === "startup")
+      yield* Effect.provideContext(LiveProcesses.reapUnclaimedProviderProcesses, context);
     const grouped = trigger === "shutdown" && threadIds.length > 1;
     const groupSize = grouped ? 32 : 1;
     for (let offset = 0; offset < threadIds.length; offset += groupSize) {
@@ -1331,7 +1327,7 @@ export const make = Effect.gen(function* () {
             trigger,
             enabled,
             stoppedThisPass,
-            liveClaudeClis,
+            liveProcesses,
           );
           for (const session of projection.providerSessions) {
             if (session.status !== "stopped" && session.status !== "error") {

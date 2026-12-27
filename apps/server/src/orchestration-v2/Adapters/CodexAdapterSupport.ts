@@ -24,6 +24,7 @@ import type * as Scope from "effect/Scope";
 
 import type * as ServerSettings from "../../serverSettings.ts";
 import type { ServerConfig } from "../../config.ts";
+import type { DetachedCodexServer } from "./codexDetachedServer.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";
 
 export const CODEX_DRIVER_KIND = ProviderDriverKind.make("codex");
@@ -138,12 +139,16 @@ export interface CodexAppServerClientOpenInput {
   readonly runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy;
   readonly settings: CodexSettings;
   readonly environment: NodeJS.ProcessEnv;
+  /** Where an app-server that may outlive this server keeps its socket and state. */
+  readonly stateDir?: string | undefined;
 }
 
 export interface CodexAppServerClientFactoryShape {
   readonly open: (input: CodexAppServerClientOpenInput) => Effect.Effect<
     CodexClient.CodexAppServerClient["Service"] & {
       readonly windowsShellThreads?: Effect.Effect<ReadonlyArray<string>>;
+      /** Turns the previous server left running. */
+      readonly leftoverTurns?: Pick<DetachedCodexServer, "take" | "abandon">;
     },
     ProviderAdapter.ProviderAdapterOpenSessionError,
     Scope.Scope
