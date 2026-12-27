@@ -134,7 +134,7 @@ describe("foldThreadExchanges", () => {
     ).toEqual([null]);
   });
 
-  it("folds finished subagents too, and keeps the others in view without splitting", () => {
+  it("folds subagents too, and keeps failed ones in view without splitting", () => {
     const rows = [
       notice("done-1"),
       fold("run-1"),
@@ -150,7 +150,25 @@ describe("foldThreadExchanges", () => {
       fold("run-3"),
       agents("later", "completed"),
     ];
-    expect(groupCounts(rows)).toEqual([8, 8, null, 8, 8, null, null, 8, 8, 8, null, null, null]);
+    expect(groupCounts(rows)).toEqual([
+      10,
+      10,
+      10,
+      10,
+      10,
+      null,
+      null,
+      10,
+      10,
+      10,
+      null,
+      null,
+      null,
+    ]);
+    const shown = (row: MessagesTimelineRow | undefined) =>
+      row?.kind === "event" ? row.subagents?.map(({ item }) => item.status) : undefined;
+    expect(shown(foldThreadExchanges(rows, new Set(), false)[6])).toEqual(["failed"]);
+    expect(shown(foldThreadExchanges(rows, new Set(), true)[6])).toEqual(["completed", "failed"]);
     const asking = foldThreadExchanges(
       rows,
       new Set(),
@@ -158,7 +176,7 @@ describe("foldThreadExchanges", () => {
       new Map([["last-0" as never, "approval"]]),
     );
     expect(asking[9]?.quietGroup).toBeUndefined();
-    expect(asking[8]?.quietGroup?.count).toBe(7);
+    expect(asking[8]?.quietGroup?.count).toBe(9);
   });
 
   it("leaves subagents in view when the chat around them is for the user", () => {

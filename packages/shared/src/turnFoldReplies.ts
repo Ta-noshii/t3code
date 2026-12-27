@@ -1,5 +1,6 @@
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
 import { looksLikeInterimNarration } from "./orchestrationV2Timeline.ts";
+import { parseTrailingT3Blocks } from "./suggestedReplies.ts";
 
 type AssistantMessagePhase = Extract<
   OrchestrationV2TurnItem,
@@ -185,6 +186,12 @@ export function isSubstantiveReply(reply: { readonly text: string }): boolean {
   return text.length >= 120 && !isShortInterimNarration(text);
 }
 
+/** A reply its agent marked as only for other agents. One that waits on the user never is. */
+function isHiddenReply(reply: { readonly text: string }): boolean {
+  const parsed = parseTrailingT3Blocks(reply.text);
+  return parsed.hidden && parsed.needsReply === null;
+}
+
 /**
  * Replies a collapsed turn keeps visible besides its last one: mid-turn async
  * notifications, the reply before an answered question, the reply a steer
@@ -196,6 +203,9 @@ export function selectRetainedTurnFoldAssistantIds(
   onUnread?: TurnFoldUnreadHandler,
 ): ReadonlySet<string> {
   const retained = new Set<string>();
+  const terminalIndex = findTerminalTurnFoldAssistantIndex(entries);
+  const terminal = entries[terminalIndex];
+  const endsHidden = terminal?.kind === "assistant" && isHiddenReply(terminal);
   for (const [index, entry] of entries.entries()) {
     if (isAsyncAssistantReply(entry)) {
       retained.add(entry.id);
@@ -225,15 +235,26 @@ export function selectRetainedTurnFoldAssistantIds(
       if (crossedPause || isSubstantiveReply(reply)) retained.add(reply.id);
     }
     if (entry.kind === "wake") {
-      const reply = replyBefore(entries, index, isAsyncAssistantReply);
-      if (reply !== null && reply.phase !== "commentary" && isSubstantiveReply(reply)) {
+      // The run before the wake had ended, so its last reply closed it even when messages to its
+      // subagents came after. Any such reply outranks a last one that is only for agents.
+      const reply = replyBefore(
+        entries,
+        index,
+        (skipped) =>
+          isAsyncAssistantReply(skipped) ||
+          (skipped.kind !== "assistant" && skipped.kind !== "wake" && skipped.kind !== "steer"),
+      );
+      if (
+        reply !== null &&
+        reply.phase !== "commentary" &&
+        !isHiddenReply(reply) &&
+        (endsHidden || isSubstantiveReply(reply))
+      ) {
         retained.add(reply.id);
       }
     }
   }
 
-  const terminalIndex = findTerminalTurnFoldAssistantIndex(entries);
-  const terminal = entries[terminalIndex];
   if (terminal?.kind !== "assistant") return retained;
   const terminalText = terminal.text.trim();
   if (!isThinReply(terminalText)) return retained;

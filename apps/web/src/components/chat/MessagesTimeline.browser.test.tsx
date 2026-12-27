@@ -1854,7 +1854,7 @@ describe("MessagesTimeline agent messages", () => {
     expect(screen.buttons(/QA observation/)).toHaveLength(0);
   });
 
-  it("folds finished subagents with the notices around them and keeps running ones in view", async () => {
+  it("folds subagents with the notices around them and keeps failed ones in view", async () => {
     setup();
     using _threadAtom = vi
       .spyOn(environmentThreadDetails, "threadAtom")
@@ -1912,6 +1912,7 @@ describe("MessagesTimeline agent messages", () => {
       agent("walls", "run-one", "completed"),
       notice("two"),
       agent("tester", "run-two", "running"),
+      agent("broken", "run-two", "failed"),
       reply("two"),
       agent("merges", "run-three", "completed"),
       notice("three"),
@@ -1920,8 +1921,8 @@ describe("MessagesTimeline agent messages", () => {
     const cards = () =>
       [...document.querySelectorAll("[data-v2-item-type=subagent]")].map((card) => card.ariaLabel);
     expect(screen.buttons(/hidden update/)).toHaveLength(1);
-    expect(cards()).toEqual(["Open Task tester"]);
-    await click(screen.button("8 hidden updates"));
+    expect(cards()).toEqual(["Open Task broken"]);
+    await click(screen.button("9 hidden updates"));
     expect(cards()).toContain("Open Task story");
   });
 

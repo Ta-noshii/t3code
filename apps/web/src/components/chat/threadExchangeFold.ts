@@ -1,15 +1,13 @@
-import { isLiveSubagentTurnItem } from "@t3tools/client-runtime/state/subagentRuntime";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
-import type { ThreadId } from "@t3tools/contracts";
+import type { OrchestrationV2ProjectedTurnItem, ThreadId } from "@t3tools/contracts";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
 import { parseTrailingT3Blocks } from "@t3tools/shared/suggestedReplies";
 import { createContext } from "react";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
 /**
- * A stretch of the chat between agents: notices, finished subagents, messages from other threads
- * and hidden replies.
- * Its first row draws one divider for all of them; folded, the rows draw nothing else.
+ * A stretch of the chat between agents: notices, subagents, messages from other threads and hidden
+ * replies. Its first row draws one divider for all of them; folded, the rows draw nothing else.
  */
 export interface QuietGroup {
   readonly id: string;
@@ -122,6 +120,20 @@ function annotate(
   return next;
 }
 
+/** The row with only these of its subagents. */
+function keepOnly(
+  row: MessagesTimelineRow,
+  staying: ReadonlyArray<OrchestrationV2ProjectedTurnItem>,
+): MessagesTimelineRow {
+  if (row.kind !== "event") return row;
+  const key = `keep:${staying.map(({ item }) => item.id).join()}`;
+  const cached = annotated.get(row);
+  if (cached?.key === key) return cached.row;
+  const next = { ...row, subagents: staying, agentDisclosure: undefined };
+  annotated.set(row, { key, row: next });
+  return next;
+}
+
 /** Splits exchanges into runs where each one starts right after the last one ends. */
 function adjacentRuns(spans: ReadonlyArray<ExchangeSpan>): ExchangeSpan[][] {
   const runs: ExchangeSpan[][] = [];
@@ -137,16 +149,25 @@ function adjacentRuns(spans: ReadonlyArray<ExchangeSpan>): ExchangeSpan[][] {
   return runs;
 }
 
+interface QuietWeight {
+  /** How many updates the group takes from this row. */
+  readonly count: number;
+  /** Set when the row stays in view, which never splits the group. */
+  readonly stays?: true;
+  /** The subagents that stay, when the row's others fold. */
+  readonly staying?: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
+}
+
 /**
- * What a row is to the group around it: how many quiet updates it holds, or "stays" for a notice
- * or subagent that is still running, failed or waits on the user. Those stay in view without
- * splitting the group. Null for anything else, which ends it.
+ * What a row is to the group around it. A notice or subagent that failed or waits on the user
+ * stays in view. Running subagents are listed above the composer, so their cards fold like
+ * finished ones. Null for anything else, which ends the group.
  */
 function quietWeight(
   row: MessagesTimelineRow,
   needsUser: ReadonlyMap<ThreadId, unknown> | undefined,
-): number | "stays" | null {
-  if (isAgentMessageRow(row) || hiddenReplyText(row) !== null) return 1;
+): QuietWeight | null {
+  if (isAgentMessageRow(row) || hiddenReplyText(row) !== null) return { count: 1 };
   if (row.kind === "work") {
     let failed = false;
     for (const entry of row.groupedEntries) {
@@ -154,21 +175,26 @@ function quietWeight(
       if (item?.type !== "notification") return null;
       failed ||= item.outcome === "failed";
     }
-    return failed ? "stays" : row.groupedEntries.length || null;
+    if (failed) return { count: 0, stays: true };
+    return row.groupedEntries.length > 0 ? { count: row.groupedEntries.length } : null;
   }
   if (row.kind !== "event" || row.projectedItem.item.type !== "subagent") return null;
   const agents = row.subagents ?? [row.projectedItem];
-  const stays = agents.some(
+  const staying = agents.filter(
     ({ item }) =>
-      isLiveSubagentTurnItem(item) ||
       item.status === "failed" ||
       (item.type === "subagent" &&
         item.childThreadId !== null &&
         needsUser?.has(item.childThreadId) === true),
   );
-  if (stays) return "stays";
+  // The ones behind "Show more" are never among those that stay.
   const { agentDisclosure } = row;
-  return agents.length + (agentDisclosure?.expanded === false ? agentDisclosure.count : 0);
+  const count =
+    agents.length -
+    staying.length +
+    (agentDisclosure?.expanded === false ? agentDisclosure.count : 0);
+  if (staying.length === 0) return { count };
+  return { count, stays: true, ...(count > 0 ? { staying } : {}) };
 }
 
 interface QuietSpan {
@@ -178,13 +204,13 @@ interface QuietSpan {
 }
 
 /**
- * Finds the stretches that hold nothing for the user. Each ends at a hidden reply or the finished
- * subagents right below it, so a message or notice that is still being worked on, or that got a
+ * Finds the stretches that hold nothing for the user. Each ends at a hidden reply or the subagent
+ * cards right below it, so a message or notice that is still being worked on, or that got a
  * visible answer, stays in view.
  */
 function findQuietSpans(
   rows: ReadonlyArray<MessagesTimelineRow>,
-  weights: ReadonlyArray<number | "stays" | null>,
+  weights: ReadonlyArray<QuietWeight | null>,
 ): QuietSpan[] {
   const spans: QuietSpan[] = [];
   let start = -1;
@@ -194,10 +220,13 @@ function findQuietSpans(
   let trailing = false;
   for (const [index, row] of rows.entries()) {
     const weight = weights[index]!;
-    if (weight === "stays") continue;
+    if (weight?.stays) {
+      if (start >= 0) seen += weight.count;
+      continue;
+    }
     if (weight !== null) {
       if (start < 0) start = index;
-      seen += weight;
+      seen += weight.count;
       const isReply = hiddenReplyText(row) !== null;
       trailing = isReply || (trailing && row.kind === "event");
       if (trailing) open = { start, end: index, count: seen };
@@ -224,7 +253,7 @@ function findQuietSpans(
 
 /**
  * Marks each agent-to-agent exchange that ended in a hidden reply, and folds every stretch of
- * them, with the notices, finished subagents and hidden replies around them, behind one divider.
+ * them, with the notices, subagents and hidden replies around them, behind one divider.
  * Rows keep their place, so jumps, anchoring and read-aloud still find every message.
  */
 export function foldThreadExchanges(
@@ -267,7 +296,11 @@ export function foldThreadExchanges(
     const id = `quiet-group:${rows[start]!.id}`;
     const expanded = isOpen(id);
     for (let index = start; index <= end; index += 1) {
-      if (weights[index] === "stays") continue;
+      const weight = weights[index];
+      if (weight?.stays) {
+        if (weight.staying && !expanded) result[index] = keepOnly(rows[index]!, weight.staying);
+        continue;
+      }
       result[index] = annotate(result[index]!, {
         quietGroup: { id, expanded, count, first: index === start },
       });
