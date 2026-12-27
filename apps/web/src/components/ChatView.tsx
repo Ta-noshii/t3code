@@ -2463,6 +2463,9 @@ export default function ChatView(props: ChatViewProps) {
     if (!activeThreadRef || !activeProject) return;
     useRightPanelStore.getState().open(activeThreadRef, "canvas");
   };
+  const addNotionSurface = () => {
+    if (activeThreadRef) useRightPanelStore.getState().open(activeThreadRef, "notion");
+  };
   useCanvasFocus(activeThreadRef);
   const supportsThreadPullRequests = serverConfig !== null;
   const visiblePullRequests = visibleThreadPullRequests(
@@ -5380,6 +5383,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
           onAddCanvas={addCanvasSurface}
+          onAddNotion={addNotionSurface}
           browserAvailable={canOperatePreview && browserAvailable}
           terminalAvailable={activeProject !== null && canOperateTerminal}
           diffAvailable={diffAvailable}

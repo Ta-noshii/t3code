@@ -46,6 +46,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   Bot,
+  ClipboardList,
   CircleDotIcon,
   Smartphone,
   ChevronDown,
@@ -190,6 +191,8 @@ export interface RightPanelTabsProps {
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   onAddCanvas: () => void;
+  /** Absent outside threads. */
+  onAddNotion?: (() => void) | undefined;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
@@ -388,6 +391,8 @@ function RightPanelEmptyState(props: {
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   onAddCanvas: () => void;
+  /** Absent outside threads. */
+  onAddNotion?: (() => void) | undefined;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
@@ -445,6 +450,18 @@ function RightPanelEmptyState(props: {
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.canvas),
       onClick: props.onAddCanvas,
     },
+    ...(props.onAddNotion
+      ? [
+          {
+            label: msg("Notion"),
+            icon: ClipboardList,
+            shortcut: "N",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddNotion,
+          },
+        ]
+      : []),
     {
       label: msg("Pull request"),
       icon: PullRequestGlyph.pullRequest,
@@ -704,6 +721,8 @@ function surfaceTitle(
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
     case "canvas":
       return surface.path === null ? resolve(msg("Canvas")) : canvasBaseName(surface.path);
+    case "notion":
+      return resolve(msg("Notion"));
     case "device":
       return surface.title ?? surface.target?.name ?? resolve(msg("Device"));
     case "thread":
@@ -824,6 +843,8 @@ function SurfaceIcon({
       return <SideChatTabIcon environmentId={environmentId} threadId={surface.threadId} />;
     case "canvas":
       return <Shapes className="size-3 shrink-0" />;
+    case "notion":
+      return <ClipboardList className="size-3 shrink-0" />;
     case "linked-thread":
       return <MessagesSquare className="size-3 shrink-0" />;
     case "workflow-run":
@@ -1431,6 +1452,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       disabledReason: messages(SURFACE_DISABLED_REASONS.canvas),
       onClick: props.onAddCanvas,
     },
+    ...(props.onAddNotion
+      ? [
+          {
+            label: msg("Notion"),
+            icon: ClipboardList,
+            shortcut: "N",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddNotion,
+          },
+        ]
+      : []),
     {
       label: msg("Pull request"),
       icon: PullRequestGlyph.pullRequest,
@@ -2030,6 +2063,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddSubagents={props.onAddSubagents}
             onAddSideChat={props.onAddSideChat}
             onAddCanvas={props.onAddCanvas}
+            onAddNotion={props.onAddNotion}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}
             diffAvailable={props.diffAvailable}

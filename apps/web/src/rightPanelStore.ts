@@ -33,6 +33,7 @@ const RIGHT_PANEL_KINDS = [
   "thread",
   "linked-thread",
   "canvas",
+  "notion",
   "workflow-run",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
@@ -118,6 +119,7 @@ export type RightPanelSurface =
   | LinkedThreadSurface
   /** One canvas tab per thread, showing the library or the canvas file at `path`. */
   | { id: "canvas"; kind: "canvas"; path: string | null }
+  | { id: "notion"; kind: "notion" }
   /** A run opened on the Workflows page, titled as the run is for its tab. */
   | {
       id: `workflow-run:${string}`;
@@ -373,6 +375,8 @@ const singletonSurface = (
       return { id: "device", kind };
     case "canvas":
       return { id: "canvas", kind, path: null };
+    case "notion":
+      return { id: "notion", kind };
   }
 };
 
