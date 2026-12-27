@@ -1,11 +1,14 @@
+import { isLiveSubagentTurnItem } from "@t3tools/client-runtime/state/subagentRuntime";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import type { ThreadId } from "@t3tools/contracts";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
 import { parseTrailingT3Blocks } from "@t3tools/shared/suggestedReplies";
 import { createContext } from "react";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
 /**
- * A stretch of the chat between agents: notices, messages from other threads and hidden replies.
+ * A stretch of the chat between agents: notices, finished subagents, messages from other threads
+ * and hidden replies.
  * Its first row draws one divider for all of them; folded, the rows draw nothing else.
  */
 export interface QuietGroup {
@@ -134,15 +137,38 @@ function adjacentRuns(spans: ReadonlyArray<ExchangeSpan>): ExchangeSpan[][] {
   return runs;
 }
 
-/** Counts a row's notices; a failed one stays in view, so it counts as none. */
-function quietNoticeCount(row: MessagesTimelineRow): number {
-  if (row.kind !== "work") return 0;
-  return row.groupedEntries.every((entry) => {
-    const item = entry.projectedItem?.item;
-    return item?.type === "notification" && item.outcome !== "failed";
-  })
-    ? row.groupedEntries.length
-    : 0;
+/**
+ * What a row is to the group around it: how many quiet updates it holds, or "stays" for a notice
+ * or subagent that is still running, failed or waits on the user. Those stay in view without
+ * splitting the group. Null for anything else, which ends it.
+ */
+function quietWeight(
+  row: MessagesTimelineRow,
+  needsUser: ReadonlyMap<ThreadId, unknown> | undefined,
+): number | "stays" | null {
+  if (isAgentMessageRow(row) || hiddenReplyText(row) !== null) return 1;
+  if (row.kind === "work") {
+    let failed = false;
+    for (const entry of row.groupedEntries) {
+      const item = entry.projectedItem?.item;
+      if (item?.type !== "notification") return null;
+      failed ||= item.outcome === "failed";
+    }
+    return failed ? "stays" : row.groupedEntries.length || null;
+  }
+  if (row.kind !== "event" || row.projectedItem.item.type !== "subagent") return null;
+  const agents = row.subagents ?? [row.projectedItem];
+  const stays = agents.some(
+    ({ item }) =>
+      isLiveSubagentTurnItem(item) ||
+      item.status === "failed" ||
+      (item.type === "subagent" &&
+        item.childThreadId !== null &&
+        needsUser?.has(item.childThreadId) === true),
+  );
+  if (stays) return "stays";
+  const { agentDisclosure } = row;
+  return agents.length + (agentDisclosure?.expanded === false ? agentDisclosure.count : 0);
 }
 
 interface QuietSpan {
@@ -152,25 +178,36 @@ interface QuietSpan {
 }
 
 /**
- * Finds the stretches that hold nothing for the user. Each ends at a hidden reply, so a message
- * or notice that is still being worked on, or that got a visible answer, stays in view.
+ * Finds the stretches that hold nothing for the user. Each ends at a hidden reply or the finished
+ * subagents right below it, so a message or notice that is still being worked on, or that got a
+ * visible answer, stays in view.
  */
-function findQuietSpans(rows: ReadonlyArray<MessagesTimelineRow>): QuietSpan[] {
+function findQuietSpans(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+  weights: ReadonlyArray<number | "stays" | null>,
+): QuietSpan[] {
   const spans: QuietSpan[] = [];
   let start = -1;
   let seen = 0;
   let open: QuietSpan | null = null;
+  // Whether everything since the last hidden reply belongs to it.
+  let trailing = false;
   for (const [index, row] of rows.entries()) {
-    const isReply = hiddenReplyText(row) !== null;
-    const count = isReply || isAgentMessageRow(row) ? 1 : quietNoticeCount(row);
-    if (count > 0) {
+    const weight = weights[index]!;
+    if (weight === "stays") continue;
+    if (weight !== null) {
       if (start < 0) start = index;
-      seen += count;
-      if (isReply) open = { start, end: index, count: seen };
+      seen += weight;
+      const isReply = hiddenReplyText(row) !== null;
+      trailing = isReply || (trailing && row.kind === "event");
+      if (trailing) open = { start, end: index, count: seen };
       continue;
     }
     // A collapsed run or a reply's footer belongs to the rows around it.
-    if (start >= 0 && row.kind === "turn-fold" && !row.expanded) continue;
+    if (start >= 0 && row.kind === "turn-fold" && !row.expanded) {
+      trailing = false;
+      continue;
+    }
     if (start >= 0 && row.kind === "assistant-meta") {
       if (open?.end === index - 1) open = { ...open, end: index };
       continue;
@@ -179,6 +216,7 @@ function findQuietSpans(rows: ReadonlyArray<MessagesTimelineRow>): QuietSpan[] {
     start = -1;
     seen = 0;
     open = null;
+    trailing = false;
   }
   if (open !== null) spans.push(open);
   return spans;
@@ -186,15 +224,17 @@ function findQuietSpans(rows: ReadonlyArray<MessagesTimelineRow>): QuietSpan[] {
 
 /**
  * Marks each agent-to-agent exchange that ended in a hidden reply, and folds every stretch of
- * them, with the notices and hidden replies around them, behind one divider. Rows keep their
- * place, so jumps, anchoring and read-aloud still find every message.
+ * them, with the notices, finished subagents and hidden replies around them, behind one divider.
+ * Rows keep their place, so jumps, anchoring and read-aloud still find every message.
  */
 export function foldThreadExchanges(
   rows: MessagesTimelineRow[],
   expandedIds: ReadonlySet<string>,
   forceOpen: boolean,
+  needsUser?: ReadonlyMap<ThreadId, unknown>,
 ): MessagesTimelineRow[] {
-  const quietSpans = findQuietSpans(rows);
+  const weights = rows.map((row) => quietWeight(row, needsUser));
+  const quietSpans = findQuietSpans(rows, weights);
   if (quietSpans.length === 0) return rows;
   const result: MessagesTimelineRow[] = rows.slice();
   const exchangeId = (span: ExchangeSpan) => `thread-exchange:${rows[span.start]!.id}`;
@@ -227,6 +267,7 @@ export function foldThreadExchanges(
     const id = `quiet-group:${rows[start]!.id}`;
     const expanded = isOpen(id);
     for (let index = start; index <= end; index += 1) {
+      if (weights[index] === "stays") continue;
       result[index] = annotate(result[index]!, {
         quietGroup: { id, expanded, count, first: index === start },
       });

@@ -54,6 +54,18 @@ const notice = (id: string, outcome = "completed"): MessagesTimelineRow =>
     groupedEntries: [{ id, projectedItem: { item: { type: "notification", outcome } } }],
     isExpandedToolGroup: false,
   }) as unknown as MessagesTimelineRow;
+const agents = (id: string, ...statuses: string[]): MessagesTimelineRow => {
+  const items = statuses.map((status, index) => ({
+    item: { id: `${id}-${index}`, type: "subagent", status, childThreadId: `${id}-${index}` },
+  }));
+  return {
+    kind: "event",
+    id,
+    createdAt: at,
+    projectedItem: items[0],
+    ...(items.length > 1 ? { subagents: items } : {}),
+  } as unknown as MessagesTimelineRow;
+};
 const groupCounts = (rows: MessagesTimelineRow[]) =>
   foldThreadExchanges(rows, new Set(), false).map((row) => row.quietGroup?.count ?? null);
 
@@ -120,6 +132,42 @@ describe("foldThreadExchanges", () => {
         messageRow("asks", "assistant", "Ok?\n\n```t3-needs-reply\nPick\n```\n```t3-hidden\n```"),
       ]),
     ).toEqual([null]);
+  });
+
+  it("folds finished subagents too, and keeps the others in view without splitting", () => {
+    const rows = [
+      notice("done-1"),
+      fold("run-1"),
+      agents("running", "running"),
+      hiddenReply("out-1", "ok"),
+      agents("finished", "completed", "completed", "cancelled"),
+      notice("broken", "failed"),
+      agents("broken-agent", "completed", "failed"),
+      notice("done-2"),
+      hiddenReply("out-2", "ok"),
+      agents("last", "completed"),
+      notice("still-answered"),
+      fold("run-3"),
+      agents("later", "completed"),
+    ];
+    expect(groupCounts(rows)).toEqual([8, 8, null, 8, 8, null, null, 8, 8, 8, null, null, null]);
+    const asking = foldThreadExchanges(
+      rows,
+      new Set(),
+      false,
+      new Map([["last-0" as never, "approval"]]),
+    );
+    expect(asking[9]?.quietGroup).toBeUndefined();
+    expect(asking[8]?.quietGroup?.count).toBe(7);
+  });
+
+  it("leaves subagents in view when the chat around them is for the user", () => {
+    const rows = [
+      messageRow("mine", "user", "my own message"),
+      agents("finished", "completed"),
+      messageRow("answer", "assistant", "A result the user should read."),
+    ];
+    expect(foldThreadExchanges(rows, new Set(), false)).toBe(rows);
   });
 
   it("joins the lines of back-to-back exchanges inside a group", () => {

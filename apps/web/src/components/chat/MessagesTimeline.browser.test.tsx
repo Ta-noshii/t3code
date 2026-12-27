@@ -1854,6 +1854,77 @@ describe("MessagesTimeline agent messages", () => {
     expect(screen.buttons(/QA observation/)).toHaveLength(0);
   });
 
+  it("folds finished subagents with the notices around them and keeps running ones in view", async () => {
+    setup();
+    using _threadAtom = vi
+      .spyOn(environmentThreadDetails, "threadAtom")
+      .mockReturnValue(
+        Atom.make({ projection: { subagents: [], turnItems: [], visibleTurnItems: [] } }) as never,
+      );
+    const agent = (id: string, run: string, status: string) =>
+      ({
+        id,
+        kind: "event",
+        createdAt: CREATED_AT,
+        projectedItem: v2Item("subagent", {
+          id,
+          runId: run,
+          status,
+          title: `Task ${id}`,
+          subagentId: id,
+          origin: "app_owned",
+          driver: "codex",
+          providerInstanceId: "codex",
+          childThreadId: `${id}-thread`,
+          prompt: `Inspect ${id}`,
+          result: null,
+        }),
+      }) as Entry;
+    const notice = (id: string) =>
+      work(`notice-${id}`, {
+        label: `Notice ${id}`,
+        tone: "info",
+        itemType: "notification",
+        projectedItem: v2Item("notification", {
+          id: `notice-${id}`,
+          runId: `run-${id}`,
+          source: { kind: "subagent", childThreadId: `${id}-thread` },
+          outcome: "completed",
+          summary: `Notice ${id}`,
+        }),
+      });
+    const reply = (id: string) =>
+      message(
+        `Noted ${id}.\n\n\`\`\`t3-hidden\n\`\`\``,
+        { role: "assistant", runId: RunId.make(`run-${id}`) },
+        `reply-${id}`,
+      );
+    await using screen = await renderTimeline([
+      message(
+        "Build the mountain",
+        { runId: RunId.make("run-mine"), inputIntent: "turn_start" },
+        "mine",
+      ),
+      message("On it.", { role: "assistant", runId: RunId.make("run-mine") }, "answer"),
+      notice("one"),
+      reply("one"),
+      agent("story", "run-one", "completed"),
+      agent("walls", "run-one", "completed"),
+      notice("two"),
+      agent("tester", "run-two", "running"),
+      reply("two"),
+      agent("merges", "run-three", "completed"),
+      notice("three"),
+      reply("three"),
+    ]);
+    const cards = () =>
+      [...document.querySelectorAll("[data-v2-item-type=subagent]")].map((card) => card.ariaLabel);
+    expect(screen.buttons(/hidden update/)).toHaveLength(1);
+    expect(cards()).toEqual(["Open Task tester"]);
+    await click(screen.button("8 hidden updates"));
+    expect(cards()).toContain("Open Task story");
+  });
+
   it("truncates a right-to-left folded preview from its end", async () => {
     setup();
     await using screen = await renderTimeline([

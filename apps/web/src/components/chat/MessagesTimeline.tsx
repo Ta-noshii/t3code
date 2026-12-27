@@ -830,6 +830,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     useStableRows(rawRows, listIdentityKey),
     expandedExchangeIds,
     findActive,
+    subagentRequests,
   );
   // A long turn can page its user message out; that thread opens at the end like any other.
   const anchorLastUserMessage =
