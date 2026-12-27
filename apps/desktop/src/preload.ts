@@ -403,6 +403,15 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       ipcRenderer.removeListener(IpcChannels.UPDATE_STATE_CHANNEL, wrappedListener);
     };
   },
+  // macOS only opens schemes the app's bundle declares.
+  ...(clientPlatform === "darwin"
+    ? {}
+    : {
+        notionLogin: {
+          start: () => ipcRenderer.invoke(IpcChannels.NOTION_LOGIN_START_CHANNEL),
+          cancel: () => ipcRenderer.invoke(IpcChannels.NOTION_LOGIN_CANCEL_CHANNEL),
+        },
+      }),
   webLinks: {
     setReady: (ready) => ipcRenderer.invoke(IpcChannels.WEB_LINK_READY_CHANNEL, ready),
     onOpen: (listener) => {

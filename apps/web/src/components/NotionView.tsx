@@ -1,7 +1,8 @@
 import { T } from "gt-react";
 
 import { BrowserSurfaceSlot } from "../browser/BrowserSurfaceSlot";
-import { NOTION_TAB_ID, NOTION_URL } from "../browser/NotionWebview";
+import { NOTION_URL } from "../browser/notionLogin";
+import { NOTION_TAB_ID } from "../browser/NotionWebview";
 import { isElectron } from "../env";
 
 import { Button } from "./ui/button";

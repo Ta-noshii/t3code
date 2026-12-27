@@ -15,3 +15,9 @@ This is a one-time copy—later login changes stay separate, and some sites may 
 - **macOS (Safari)**: Requires temporary **Full Disk Access** (grant in System Settings, quit/reopen T3 Code if macOS requires it, then reopen the import wizard). You can revoke Full Disk Access afterward.
 - **Windows**: Supports Firefox, Zen, and Helium profiles using standard encryption. Other Chromium browsers use app-bound encryption and cannot be imported.
 - Partitioned cookies are skipped on all platforms. Administrators can disable cookie import via [managed policy](./managed-policy.md#other-capabilities).
+
+## Notion
+
+When the Notion page asks you to log in, choose **Use my browser's login**. Your browser opens, and if you're signed in to Notion there it asks to open T3 Code and logs you in. This works on Windows and Linux, including with Chrome and Edge.
+
+T3 Code opens `notion://` links while it waits, up to 10 minutes. Afterwards the Notion app gets them back if you have it installed.

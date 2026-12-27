@@ -78,6 +78,18 @@ export const ContextMenuItemSchema: Schema.Codec<ContextMenuItemSchemaType> = Sc
 export const ContextMenuSource = Schema.Literals(["mouse", "keyboard"]);
 export type ContextMenuSource = typeof ContextMenuSource.Type;
 
+export const DesktopNotionLoginResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("received"),
+    code: Schema.String,
+    state: Schema.String,
+    codeVerifier: Schema.String,
+    codeChallenge: Schema.String,
+  }),
+  Schema.Struct({ status: Schema.Literals(["cancelled", "unavailable"]) }),
+]);
+export type DesktopNotionLoginResult = typeof DesktopNotionLoginResult.Type;
+
 export type DesktopUpdateStatus =
   | "disabled"
   | "idle"
@@ -1285,6 +1297,12 @@ export interface DesktopBridge {
     install: () => Promise<DesktopCliCommandState>;
     uninstall: () => Promise<DesktopCliCommandState>;
     addToPath: () => Promise<DesktopCliCommandState>;
+  };
+  /** Signs the Notion page in with the browser's Notion login. */
+  notionLogin?: {
+    /** Settles when the browser hands the login over, or when it is cancelled or expires. */
+    start: () => Promise<DesktopNotionLoginResult>;
+    cancel: () => Promise<void>;
   };
   webLinks: {
     setReady: (ready: boolean) => Promise<void>;

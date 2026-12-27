@@ -1,15 +1,17 @@
 import { EnvironmentId } from "@t3tools/contracts";
+import { T } from "gt-react";
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { previewBridge } from "~/components/preview/previewBridge";
+import { Button } from "~/components/ui/button";
 
 import { useBrowserSurfaceStore } from "./browserSurfaceStore";
 import { acquireDesktopTab, withDesktopTab } from "./desktopTabLifetime";
 import { resolveHostedBrowserWebviewWrapperStyle } from "./hostedBrowserWebviewStyle";
+import { isNotionLoginPage, NOTION_URL, notionLoginHandoff } from "./notionLogin";
 import { usePreviewWebviewConfig } from "./previewWebviewConfigState";
 
-export const NOTION_URL = "https://app.notion.com/";
 /** Notion's page belongs to no thread, so it has a tab id of its own. */
 export const NOTION_TAB_ID = "notion";
 // Scopes the saved login to this page, whichever servers the app is connected to.
@@ -51,6 +53,7 @@ function NotionGuest({ active }: { readonly active: boolean }) {
   const config = usePreviewWebviewConfig(NOTION_LOGIN_SCOPE);
   const [generation, setGeneration] = useState(0);
   const [webview, setWebview] = useState<HTMLElementTagNameMap["webview"] | null>(null);
+  const [loggedOut, setLoggedOut] = useState(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the page with the desktop, which handles its popups, links, zoom and sound
   useEffect(() => {
@@ -67,10 +70,21 @@ function NotionGuest({ active }: { readonly active: boolean }) {
       webview.dispatchEvent(
         new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }),
       );
+    const navigated = (event: Event) => {
+      const { url, isMainFrame = true } = event as Event & {
+        readonly url: string;
+        readonly isMainFrame?: boolean;
+      };
+      if (isMainFrame) setLoggedOut(isNotionLoginPage(url));
+    };
+    webview.addEventListener("did-navigate", navigated);
+    webview.addEventListener("did-navigate-in-page", navigated);
     webview.addEventListener("dom-ready", register);
     webview.addEventListener("render-process-gone", reload);
     webview.addEventListener("focus", closeMenus);
     return () => {
+      webview.removeEventListener("did-navigate", navigated);
+      webview.removeEventListener("did-navigate-in-page", navigated);
       webview.removeEventListener("dom-ready", register);
       webview.removeEventListener("render-process-gone", reload);
       webview.removeEventListener("focus", closeMenus);
@@ -87,19 +101,65 @@ function NotionGuest({ active }: { readonly active: boolean }) {
 
   if (!config) return null;
   return (
-    <webview
-      key={generation}
-      ref={(node: HTMLElement | null) =>
-        setWebview(node as HTMLElementTagNameMap["webview"] | null)
-      }
-      // Electron needs allowpopups at attachment. React drops boolean values for unknown attributes.
-      {...({ allowpopups: "true" } as unknown as { readonly allowpopups?: boolean })}
-      src={NOTION_URL}
-      partition={config.partition}
-      webpreferences={config.webPreferences}
-      {...(config.preloadUrl ? { preload: config.preloadUrl } : {})}
-      aria-hidden={active ? undefined : true}
-      className="flex size-full"
-    />
+    <div className="flex size-full flex-col">
+      {loggedOut && webview ? <NotionBrowserLogin webview={webview} /> : null}
+      <webview
+        key={generation}
+        ref={(node: HTMLElement | null) =>
+          setWebview(node as HTMLElementTagNameMap["webview"] | null)
+        }
+        // Electron needs allowpopups at attachment. React drops boolean values for unknown attributes.
+        {...({ allowpopups: "true" } as unknown as { readonly allowpopups?: boolean })}
+        src={NOTION_URL}
+        partition={config.partition}
+        webpreferences={config.webPreferences}
+        {...(config.preloadUrl ? { preload: config.preloadUrl } : {})}
+        aria-hidden={active ? undefined : true}
+        className="flex min-h-0 w-full flex-1"
+      />
+    </div>
+  );
+}
+
+/** Notion's own login page starts from nothing; this uses the login the person's browser has. */
+function NotionBrowserLogin({ webview }: { readonly webview: HTMLElementTagNameMap["webview"] }) {
+  const bridge = window.desktopBridge?.notionLogin;
+  const [step, setStep] = useState<"idle" | "waiting" | "failed">("idle");
+  if (!bridge) return null;
+
+  const start = async () => {
+    setStep("waiting");
+    const login = await bridge.start().catch(() => ({ status: "unavailable" as const }));
+    if (login.status !== "received") {
+      return setStep(login.status === "cancelled" ? "idle" : "failed");
+    }
+    const handoff = notionLoginHandoff(login, Date.now());
+    await webview.executeJavaScript(handoff.script);
+    // Rejects when Notion moves on to the workspace before the callback page finished loading.
+    await webview.loadURL(handoff.url).catch(() => undefined);
+    setStep("idle");
+  };
+
+  return (
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-3 py-2 text-sm">
+      <p className="min-w-0 text-foreground" role="status">
+        {step === "waiting" ? (
+          <T>Finish in your browser. It sends you back here.</T>
+        ) : step === "failed" ? (
+          <T>That didn't work. Enter your email below and Notion sends you a code.</T>
+        ) : (
+          <T>Already logged in to Notion in your browser?</T>
+        )}
+      </p>
+      {step === "waiting" ? (
+        <Button size="sm" variant="outline" onClick={() => void bridge.cancel()}>
+          <T>Cancel</T>
+        </Button>
+      ) : (
+        <Button size="sm" onClick={() => void start()}>
+          <T>Use my browser's login</T>
+        </Button>
+      )}
+    </div>
   );
 }
