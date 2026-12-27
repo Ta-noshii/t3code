@@ -26,6 +26,42 @@ describe("turnFoldReplies", () => {
     expect([...selectRetainedTurnFoldAssistantIds(entries)]).toEqual(["context"]);
   });
 
+  describe("an answer before a subagent wakes the thread", () => {
+    const work = { kind: "work" } as const;
+    const reply = (id: string, text: string): TurnFoldReplyEntry => ({
+      kind: "assistant",
+      id,
+      text,
+    });
+    const long = reply(
+      "answer",
+      `The trees get their normal look back. ${"More detail. ".repeat(12)}`,
+    );
+    const hidden = (id: string) => reply(id, "Noted.\n\n```t3-hidden\n```");
+    const retained = (...entries: TurnFoldReplyEntry[]) => [
+      ...selectRetainedTurnFoldAssistantIds(entries),
+    ];
+
+    it("stays when messages to subagents follow it", () => {
+      expect(retained(work, long, work, work, { kind: "wake" }, reply("last", "Done."))).toEqual([
+        "answer",
+      ]);
+    });
+
+    it("stays however short when only hidden replies follow", () => {
+      const short = reply("answer", "Yes, both are fixed.");
+      const wakes = [
+        { kind: "wake" },
+        hidden("one"),
+        work,
+        { kind: "wake" },
+        hidden("two"),
+      ] as const;
+      expect(retained(short, work, ...wakes)).toEqual(["answer"]);
+      expect(retained(short, work, { kind: "wake" }, reply("last", "All done."))).toEqual([]);
+    });
+  });
+
   describe("a short sign-off after an answer", () => {
     const answer = {
       kind: "assistant",
