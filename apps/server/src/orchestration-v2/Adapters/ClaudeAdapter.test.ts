@@ -3912,6 +3912,43 @@ describe("ClaudeAdapter attachments, native fork & background compaction", () =>
           providerThreadTurns: [],
         });
         assert.equal(afterHops.providerThread.nativeConversationHeadRef?.nativeId, newest.uuid);
+
+        // A turn that only the first copy still has: continue in a new copy of that session.
+        const firstCopy = yield* fileSystem.readFileString(forkPath);
+        const beforeCompaction = yield* h.runtime.rollbackThread({
+          providerThread: {
+            ...applied!,
+            nativeThreadRef: { ...applied!.nativeThreadRef!, nativeId: newest.sessionId },
+          },
+          target: {
+            ...target,
+            providerTurn: {
+              ...target.providerTurn,
+              nativeTurnRef: { ...target.providerTurn.nativeTurnRef, nativeId: uuid(3) },
+            },
+          },
+          providerThreadTurns: [],
+        });
+        const rewoundId = beforeCompaction.providerThread.nativeThreadRef?.nativeId;
+        assert.isNull(beforeCompaction.providerThread.nativeConversationHeadRef);
+        assert.notInclude([prepared.nativeThreadId, newest.sessionId, sourceSessionId], rewoundId);
+        const rewound = (yield* fileSystem.readFileString(
+          NodePath.join(projectDir, `${rewoundId}.jsonl`),
+        ))
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line));
+        const rewoundHead = rewound.findLast((row) => row.uuid && row.forkedFrom);
+        const copiedCut = firstCopy
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line))
+          .find((row) => row.forkedFrom?.messageUuid === uuid(3));
+        assert.deepEqual(rewoundHead.forkedFrom, {
+          sessionId: prepared.nativeThreadId,
+          messageUuid: copiedCut.uuid,
+        });
+        assert.equal(yield* fileSystem.readFileString(forkPath), firstCopy);
       }).pipe(Effect.provide(layerAdapterTest)),
   );
 

@@ -53,6 +53,8 @@ type FileWrite = NonNullable<ReturnType<typeof fileWrite>>;
 // Keeps only each entry's parent link and memory write, so a long transcript is never held whole.
 interface TranscriptEntrySummary {
   readonly parentUuid: string | undefined;
+  /** The session a first entry was copied from; its parent is there. */
+  readonly source: string | undefined;
   readonly write: FileWrite | undefined;
 }
 
@@ -68,7 +70,8 @@ export function createClaudeAutoMemoryRestoreCollector(
   let lastUuid: string | undefined;
 
   return {
-    push(line: string): void {
+    /** `older` lines come from a session this one was copied from. */
+    push(line: string, older = false): void {
       if (line.length === 0) return;
       let entry: unknown;
       try {
@@ -80,13 +83,35 @@ export function createClaudeAutoMemoryRestoreCollector(
       if (uuid === undefined || field(entry, "isSidechain") === true) return;
       const result = field(entry, "toolUseResult");
       const filePath = stringOrUndefined(field(result, "filePath"));
+      const parentUuid =
+        stringOrUndefined(field(entry, "parentUuid")) ??
+        stringOrUndefined(field(entry, "logicalParentUuid"));
+      const forkedFrom = field(entry, "forkedFrom");
       entries.set(uuid, {
-        parentUuid:
-          stringOrUndefined(field(entry, "parentUuid")) ??
-          stringOrUndefined(field(entry, "logicalParentUuid")),
+        // A copy made at a compaction starts there; the original has what came before.
+        parentUuid: parentUuid ?? stringOrUndefined(field(forkedFrom, "messageUuid")),
+        source:
+          parentUuid === undefined ? stringOrUndefined(field(forkedFrom, "sessionId")) : undefined,
         write: filePath !== undefined && isMemoryPath(filePath) ? fileWrite(result) : undefined,
       });
-      lastUuid = uuid;
+      if (!older) lastUuid = uuid;
+    },
+    /** The session to read next, when the walk to `cursorUuid` leaves the ones read so far. */
+    nextSource(input: {
+      readonly headUuid: string | undefined;
+      readonly cursorUuid: string | null;
+    }): string | undefined {
+      const visited = new Set<string>();
+      let source: string | undefined;
+      let uuid = input.headUuid ?? lastUuid;
+      while (uuid !== undefined && uuid !== input.cursorUuid && !visited.has(uuid)) {
+        visited.add(uuid);
+        const entry = entries.get(uuid);
+        if (entry === undefined) return source;
+        source = entry.source;
+        uuid = entry.parentUuid;
+      }
+      return undefined;
     },
     resolve(input: {
       readonly headUuid: string | undefined;

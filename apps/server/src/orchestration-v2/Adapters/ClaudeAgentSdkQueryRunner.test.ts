@@ -121,6 +121,86 @@ it.effect("forks a session stored under the instance's own CLAUDE_CONFIG_DIR", (
   ).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
+it.effect("copies a session from its last compaction and leaves the older history behind", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const configDir = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3-claude-compaction-fork-",
+      });
+      const uuid = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, "0")}`;
+      const user = (n: number, parent: number | null, content: string) => ({
+        ...sessionEntry(uuid(n), parent === null ? null : uuid(parent), { role: "user", content }),
+        type: "user",
+      });
+      const assistant = (n: number, parent: number, text: string) =>
+        sessionEntry(uuid(n), uuid(parent), {
+          role: "assistant",
+          content: [{ type: "text", text }],
+        });
+      const boundary = (n: number, logicalParent: number, preserved: ReadonlyArray<number>) => ({
+        ...sessionEntry(uuid(n), null, undefined),
+        type: "system",
+        subtype: "compact_boundary",
+        content: "Conversation compacted",
+        logicalParentUuid: uuid(logicalParent),
+        compactMetadata: {
+          trigger: "auto",
+          // Real logs also name a message here that was never written.
+          preservedMessages: {
+            anchorUuid: uuid(n + 1),
+            uuids: preserved.map(uuid),
+            allUuids: [...preserved.map(uuid), uuid(99)],
+          },
+        },
+      });
+      const projectDir = yield* writeClaudeSession(configDir, [
+        user(1, null, "OLD-1"),
+        assistant(2, 1, "OLD-2"),
+        boundary(3, 2, []),
+        user(4, 3, "SUMMARY-1"),
+        assistant(5, 4, "MIDDLE-DROPPED"),
+        user(6, 5, "MIDDLE-KEPT"),
+        boundary(7, 6, [6]),
+        user(8, 7, "SUMMARY-2"),
+        assistant(9, 8, 'NEW mentions "compact_boundary"'),
+        user(10, 9, "AFTER-CUT"),
+      ]);
+      const source = path.join(projectDir, `${FORK_SESSION_ID}.jsonl`);
+      const before = yield* fileSystem.readFileString(source);
+      const runner = yield* ClaudeAgentSdkQueryRunner.pipe(Effect.provide(makeTestQueryRunner()));
+      const forkAt = Effect.fnUntraced(function* (n: number) {
+        const forked = yield* runner.forkSession({
+          sessionId: FORK_SESSION_ID,
+          options: { upToMessageId: uuid(n), fromLastCompaction: "only" },
+          environment: { ...process.env, CLAUDE_CONFIG_DIR: configDir },
+          threadId: ThreadId.make("thread-compaction-fork"),
+          providerSessionId: ProviderSessionId.make("session-compaction-fork"),
+        });
+        const rows = (yield* fileSystem.readFileString(
+          path.join(projectDir, `${forked.sessionId}.jsonl`),
+        ))
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line));
+        return rows.flatMap((row) =>
+          row.forkedFrom?.sessionId === FORK_SESSION_ID ? [row.forkedFrom.messageUuid] : [],
+        );
+      });
+
+      assert.sameMembers(yield* forkAt(9), [6, 7, 8, 9].map(uuid));
+      // An older turn is copied with the summary that was in effect then.
+      assert.sameMembers(yield* forkAt(6), [3, 4, 5, 6].map(uuid));
+      assert.sameMembers(yield* forkAt(2), [1, 2].map(uuid));
+      assert.equal(yield* fileSystem.readFileString(source), before);
+      const files = yield* fileSystem.readDirectory(projectDir);
+      assert.lengthOf(files, 4);
+      assert.isTrue(files.every((file) => file.endsWith(".jsonl")));
+    }),
+  ).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
 it.effect("finds a subagent's launch call under the instance's own CLAUDE_CONFIG_DIR", () =>
   Effect.scoped(
     Effect.gen(function* () {

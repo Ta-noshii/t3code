@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   claudeAutoMemoryRestores,
+  createClaudeAutoMemoryRestoreCollector,
   isUnchangedSinceRemovedWrite,
 } from "./claudeAutoMemoryRollback.ts";
 
@@ -22,6 +23,32 @@ const restores = (
   });
 
 describe("claudeAutoMemoryRestores", () => {
+  it("follows a copy that starts at a compaction into the session it came from", () => {
+    const write = (content: string, originalFile: string | null) => ({
+      type: "create",
+      filePath: `${MEMORY}/note.md`,
+      content,
+      originalFile,
+    });
+    const collector = createClaudeAutoMemoryRestoreCollector((path) => path.startsWith(MEMORY));
+    const copied = { parentUuid: null, forkedFrom: { sessionId: "old", messageUuid: "boundary" } };
+    collector.push(JSON.stringify({ uuid: "copied-boundary", ...copied }));
+    collector.push(line("new", "copied-boundary", write("two", "one")));
+    const walk = { headUuid: undefined, cursorUuid: "cursor" };
+    expect(collector.nextSource(walk)).toBe("old");
+
+    collector.push(line("cursor", null), true);
+    collector.push(line("removed", "cursor", write("one", null)), true);
+    collector.push(
+      JSON.stringify({ uuid: "boundary", parentUuid: null, logicalParentUuid: "removed" }),
+      true,
+    );
+    expect(collector.nextSource(walk)).toBeUndefined();
+    expect(collector.resolve(walk)).toEqual([
+      { filePath: `${MEMORY}/note.md`, expected: "two", restore: null },
+    ]);
+  });
+
   const transcript = [
     line("a", null, {
       type: "create",

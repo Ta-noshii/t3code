@@ -289,7 +289,11 @@ export class ClaudeSettingsLaunchArgError extends Schema.TaggedError<ClaudeSetti
 
 export interface ClaudeAgentSdkSessionForkInput {
   readonly sessionId: string;
-  readonly options: ForkSessionOptions;
+  /**
+   * `fromLastCompaction` copies only what Claude still loads at `upToMessageId`. Where that is not
+   * possible, "prefer" copies the whole session and "only" fails.
+   */
+  readonly options: ForkSessionOptions & { readonly fromLastCompaction?: "only" | "prefer" };
   readonly environment: NodeJS.ProcessEnv;
   readonly threadId: ThreadId;
   readonly providerSessionId: OrchestrationV2ProviderSession["id"];

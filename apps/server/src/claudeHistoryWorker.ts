@@ -5,6 +5,8 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import * as Schema from "effect/Schema";
 
+import { forkFromLastCompaction } from "./claudeCompactionFork.ts";
+
 // Bundled import.meta.main is always true; imports must have no side effects.
 const decodeHistoryOptions = Schema.decodeSync(
   Schema.fromJsonString(
@@ -15,6 +17,7 @@ const decodeHistoryOptions = Schema.decodeSync(
       title: Schema.optionalKey(Schema.String),
       agentId: Schema.optionalKey(Schema.String),
       limit: Schema.optionalKey(Schema.Number),
+      fromLastCompaction: Schema.optionalKey(Schema.Literals(["only", "prefer"])),
     }),
   ),
 );
@@ -24,18 +27,31 @@ export async function runClaudeHistoryWorker(
   sessionId: string | undefined,
   rawOptions: string | undefined,
 ): Promise<void> {
-  const { agentId, ...options } = decodeHistoryOptions(rawOptions ?? "{}");
+  const { agentId, fromLastCompaction, ...options } = decodeHistoryOptions(rawOptions ?? "{}");
   if (!sessionId) throw new Error("Claude history session id is required.");
+  const fork = () =>
+    forkSession(sessionId, options).then(async (forked) => {
+      const headMessageId = await getSessionMessages(forked.sessionId, options)
+        .then((messages) => messages.at(-1)?.uuid)
+        .catch(() => undefined);
+      return headMessageId === undefined ? forked : { ...forked, headMessageId };
+    });
   const result =
     method === "getSessionMessages"
       ? await getSessionMessages(sessionId, options)
       : method === "forkSession"
-        ? await forkSession(sessionId, options).then(async (forked) => {
-            const headMessageId = await getSessionMessages(forked.sessionId, options)
-              .then((messages) => messages.at(-1)?.uuid)
-              .catch(() => undefined);
-            return headMessageId === undefined ? forked : { ...forked, headMessageId };
-          })
+        ? ((fromLastCompaction && options.upToMessageId !== undefined
+            ? await forkFromLastCompaction({
+                sessionId,
+                messageId: options.upToMessageId,
+                fork,
+              })
+            : undefined) ??
+          (fromLastCompaction === "only"
+            ? (() => {
+                throw new Error("The session cannot be copied from its last compaction.");
+              })()
+            : await fork()))
         : method === "getSubagentMessages" && agentId !== undefined
           ? await getSubagentMessages(sessionId, agentId, options)
           : (() => {

@@ -54,6 +54,16 @@ const isCompactionEntry = (entry: Entry) =>
   (field(entry, "type") === "system" && field(entry, "subtype") === "compact_boundary") ||
   field(entry, "isCompactSummary") === true;
 
+/** Whether a transcript line is a compaction, rather than text or output that mentions one. */
+export function isClaudeCompactBoundaryLine(line: string) {
+  try {
+    const entry: unknown = JSON.parse(line);
+    return field(entry, "type") === "system" && field(entry, "subtype") === "compact_boundary";
+  } catch {
+    return false;
+  }
+}
+
 // A tool result, or an assistant message that ended without calling a tool.
 const isCompletedEntry = (entry: Entry) => {
   const message = field(entry, "message");

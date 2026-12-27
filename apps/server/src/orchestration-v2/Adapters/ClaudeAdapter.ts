@@ -32,6 +32,7 @@ import {
   mergeClaudeWorkflowProgress,
   parseClaudeWorkflowRunHandles,
 } from "./claudeWorkflowProgress.ts";
+import { claudeLastCompactionOffset } from "./claudeCompactionOffset.ts";
 import {
   createClaudeAutoMemoryRestoreCollector,
   isUnchangedSinceRemovedWrite,
@@ -385,9 +386,9 @@ const CLAUDE_AUTO_COMPACT_RESERVE_TOKENS = 33_000;
 
 // A /compact of a large session takes minutes; one still running after this is stuck.
 const CLAUDE_BACKGROUND_COMPACTION_TIMEOUT = "20 minutes";
-// Every switch to a copy keeps the log it came from, for rewinds past the compaction. Past this
-// size each one costs too much disk, so the session compacts in place.
-const CLAUDE_BACKGROUND_COMPACTION_MAX_BYTES = 500 * 1024 * 1024;
+// A copy holds what the session wrote since its last compaction, and the log it came from stays
+// for rewinds. Past this size a copy costs too much disk, so the session compacts in place.
+const CLAUDE_BACKGROUND_COMPACTION_MAX_BYTES = 50 * 1024 * 1024;
 
 // Claude Code's isEnvTruthy.
 function isClaudeEnvTruthy(value: string | undefined): boolean {
@@ -16107,15 +16108,27 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 rest.length > 0
               );
             });
-            yield* fileSystem.stream(transcriptPath).pipe(
-              Stream.decodeText(),
-              Stream.splitLines,
-              Stream.runForEach((line) => Effect.sync(() => collector.push(line))),
-            );
-            const restores = collector.resolve({
+            const collect = (path: string, older: boolean) =>
+              fileSystem.stream(path).pipe(
+                Stream.decodeText(),
+                Stream.splitLines,
+                Stream.runForEach((line) => Effect.sync(() => collector.push(line, older))),
+              );
+            yield* collect(transcriptPath, false);
+            const walk = {
               headUuid: yield* getNativeConversationHeadId(input.providerThread),
               cursorUuid: input.cursorUuid,
-            });
+            };
+            const read = new Set([input.nativeThreadId]);
+            for (;;) {
+              const source = collector.nextSource(walk);
+              if (source === undefined || read.has(source)) break;
+              read.add(source);
+              const sourcePath = yield* locateClaudeTranscript(source);
+              if (sourcePath === undefined) break;
+              yield* collect(sourcePath, true);
+            }
+            const restores = collector.resolve(walk);
             for (const restore of restores) {
               const current = yield* fileSystem
                 .readFileString(restore.filePath)
@@ -17926,16 +17939,41 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           );
         });
 
+        // Where the line of the last compaction starts, read from the end; 0 without one.
+        const lastCompactionOffset = Effect.fn("ClaudeAdapter.lastCompactionOffset")(function* (
+          transcriptPath: string,
+        ) {
+          const handle = yield* fileSystem.open(transcriptPath, { flag: "r" });
+          const readAt = Effect.fnUntraced(function* (start: number, length: number) {
+            yield* handle.seek(BigInt(start), "start");
+            const bytes = Buffer.alloc(length);
+            let filled = 0;
+            while (filled < length) {
+              const read = Number(yield* handle.read(bytes.subarray(filled)));
+              if (read === 0) break;
+              filled += read;
+            }
+            return bytes.subarray(0, filled);
+          });
+          return yield* claudeLastCompactionOffset(Number((yield* handle.stat).size), readAt);
+        }, Effect.scoped);
+
         // Long sessions reach hundreds of MB, so a transcript is streamed and never held whole.
         const readTranscript = Effect.fn("ClaudeAdapter.readTranscript")(function* (
           nativeThreadId: string,
-          options?: ClaudeTranscriptReadOptions,
+          options?: ClaudeTranscriptReadOptions & {
+            /** Skips what the session's last compaction replaced. */
+            readonly fromLastCompaction?: boolean;
+          },
         ) {
           const transcriptPath = yield* locateClaudeTranscript(nativeThreadId);
           if (transcriptPath === undefined) return undefined;
           const reader = claudeTranscriptReader(options);
+          const offset = options?.fromLastCompaction
+            ? yield* lastCompactionOffset(transcriptPath)
+            : 0;
           yield* fileSystem
-            .stream(transcriptPath)
+            .stream(transcriptPath, { offset })
             .pipe(Stream.runForEach((chunk) => Effect.sync(() => reader.push(chunk))));
           return { path: transcriptPath, ...reader.end() };
         });
@@ -17993,26 +18031,30 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           );
 
         // A background compaction moves the thread to a copy whose entries have new ids, so a
-        // cursor recorded before it names the source's entry; find the copy of it.
+        // cursor recorded before it names the source's entry; find the copy of it. A copy starts at
+        // the compaction before it, so an older entry is only in the session it came from.
         const resolveCopiedCursor: (
           nativeThreadId: string,
           cursor: string,
           visited?: ReadonlySet<string>,
-        ) => Effect.Effect<string | undefined> = Effect.fn("ClaudeAdapter.resolveCopiedCursor")(
+        ) => Effect.Effect<
+          { readonly nativeThreadId: string; readonly cursor: string } | undefined
+        > = Effect.fn("ClaudeAdapter.resolveCopiedCursor")(
           function* (nativeThreadId: string, cursor: string, visited = new Set<string>()) {
             if (visited.has(nativeThreadId)) return undefined;
             const seen = new Set(visited).add(nativeThreadId);
             const transcript = yield* readTranscript(nativeThreadId);
             if (transcript === undefined) return undefined;
             const found = claudeCursorInTranscript(transcript.entries, cursor);
-            if (found.uuid !== undefined) return found.uuid;
+            if (found.uuid !== undefined) return { nativeThreadId, cursor: found.uuid };
             for (const source of found.sources) {
-              const sourceCursor = yield* resolveCopiedCursor(source, cursor, seen);
+              const inSource = yield* resolveCopiedCursor(source, cursor, seen);
+              if (inSource === undefined) continue;
               const copy =
-                sourceCursor === undefined
-                  ? undefined
-                  : claudeCopyOf(transcript.entries, source, sourceCursor);
-              if (copy !== undefined) return copy;
+                inSource.nativeThreadId === source
+                  ? claudeCopyOf(transcript.entries, source, inSource.cursor)
+                  : undefined;
+              return copy === undefined ? inSource : { nativeThreadId, cursor: copy };
             }
             return undefined;
           },
@@ -18204,11 +18246,16 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             const sourcePath = yield* locateClaudeTranscript(sourceNativeThreadId);
             if (
               sourcePath !== undefined &&
-              (yield* fileSystem.stat(sourcePath)).size > CLAUDE_BACKGROUND_COMPACTION_MAX_BYTES
+              Number((yield* fileSystem.stat(sourcePath)).size) -
+                (yield* lastCompactionOffset(sourcePath)) >
+                CLAUDE_BACKGROUND_COMPACTION_MAX_BYTES
             ) {
               return null;
             }
-            const source = yield* readTranscript(sourceNativeThreadId, { live: true });
+            const source = yield* readTranscript(sourceNativeThreadId, {
+              live: true,
+              fromLastCompaction: true,
+            });
             const cutPoint =
               source === undefined ? undefined : claudeCompactionCutPoint(source.entries);
             if (cutPoint === undefined) return null;
@@ -18216,7 +18263,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               queryRunner
                 .forkSession({
                   sessionId: sourceNativeThreadId,
-                  options: { upToMessageId: cutPoint, title: CLAUDE_COMPACTION_TITLE },
+                  options: {
+                    upToMessageId: cutPoint,
+                    title: CLAUDE_COMPACTION_TITLE,
+                    fromLastCompaction: "only",
+                  },
                   environment: adapterOptions.environment,
                   threadId,
                   providerSessionId: input.providerSessionId,
@@ -18232,8 +18283,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 Exit.isFailure(exit) ? discardPreparedCompaction(copy) : Effect.void,
             );
             if (prepared.nativeThreadId === sourceNativeThreadId) return null;
-            if (source?.backgroundTasks) {
-              const copy = yield* readTranscript(prepared.nativeThreadId);
+            const copy = yield* readTranscript(prepared.nativeThreadId);
+            if (copy === undefined || copy.backgroundTasks) {
               if (!copy || !isUnusedClaudeCompaction(copy.entries)) {
                 return yield* backgroundCompactionError(
                   "Claude could not detach background tasks from the copy",
@@ -18314,7 +18365,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             )
               return null;
             const readSource = (live: boolean) =>
-              readTranscript(source, { live, keepAfter: prepared.cutPoint });
+              readTranscript(source, {
+                live,
+                keepAfter: prepared.cutPoint,
+                fromLastCompaction: true,
+              });
             const planTail = (
               sourceEntries: ReadonlyArray<object> | undefined,
               sourceLive = false,
@@ -19040,11 +19095,14 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               deliveredAppContext.set(resolveAdoptedNativeThreadId(nativeThreadId), new Map());
               const now = yield* DateTime.now;
               const recordedCursor = yield* resolveClaudeRollbackResumeSessionAt(rollbackInput);
-              const resumeSessionAt =
+              const resumePoint =
                 recordedCursor === null
-                  ? null
-                  : ((yield* resolveCopiedCursor(nativeThreadId, recordedCursor)) ??
-                    recordedCursor);
+                  ? undefined
+                  : ((yield* resolveCopiedCursor(nativeThreadId, recordedCursor)) ?? {
+                      nativeThreadId,
+                      cursor: recordedCursor,
+                    });
+              const resumeSessionAt = resumePoint?.cursor ?? null;
               // A turn rollback without a cursor has nothing native to remove.
               if (rollbackInput.target.type === "thread_start" || resumeSessionAt !== null) {
                 yield* undoRemovedAutoMemoryWrites({
@@ -19081,6 +19139,44 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
 
               const { claudeDeliveredAppContext: _delivered, ...nativeMetadata } =
                 rollbackInput.providerThread.nativeMetadata ?? {};
+              const threadId = rollbackInput.providerThread.appThreadId;
+              const nativeThreadRef = rollbackInput.providerThread.nativeThreadRef;
+              if (
+                resumePoint !== undefined &&
+                resumePoint.nativeThreadId !== nativeThreadId &&
+                nativeThreadRef !== null &&
+                threadId !== null
+              ) {
+                // The turn is only in a session this one was copied from. Others can come from
+                // that session too, so continue in a new copy of it and leave it as it is.
+                const forked = yield* queryRunner.forkSession({
+                  sessionId: resumePoint.nativeThreadId,
+                  options: { upToMessageId: resumePoint.cursor, fromLastCompaction: "prefer" },
+                  environment: adapterOptions.environment,
+                  threadId,
+                  providerSessionId: input.providerSessionId,
+                });
+                yield* Ref.update(openedNativeThreads, (current) =>
+                  new Set(current).add(forked.sessionId),
+                );
+                deliveredAppContext.set(forked.sessionId, new Map());
+                // The next turn must rename the fork to the thread title.
+                const { title: _title, ...forkMetadata } = nativeMetadata;
+                return {
+                  providerThread: {
+                    ...rollbackInput.providerThread,
+                    nativeThreadRef: { ...nativeThreadRef, nativeId: forked.sessionId },
+                    nativeMetadata: forkMetadata,
+                    providerSessionId: input.providerSessionId,
+                    nativeConversationHeadRef: null,
+                    status: "idle" as const,
+                    lastRunOrdinal: rollbackInput.target.appRunOrdinal,
+                    updatedAt: now,
+                  },
+                  messages: [],
+                  runtimeRequests: [],
+                };
+              }
               return {
                 providerThread: {
                   ...rollbackInput.providerThread,
@@ -19130,17 +19226,17 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               const sourceNativeThreadId = yield* getNativeThreadId(forkInput.sourceProviderThread);
               yield* closeLiveQueryForNativeThread(sourceNativeThreadId);
               const recordedCursor = yield* resolveClaudeForkUpToMessageId(forkInput);
-              const upToMessageId =
+              const forkPoint =
                 recordedCursor === undefined
                   ? undefined
-                  : ((yield* resolveCopiedCursor(sourceNativeThreadId, recordedCursor)) ??
-                    recordedCursor);
+                  : yield* resolveCopiedCursor(sourceNativeThreadId, recordedCursor);
+              const upToMessageId = forkPoint?.cursor ?? recordedCursor;
               // A moved project still has its transcript under the original cwd.
               // Let the SDK find the session by ID within this Claude home.
               const forkOptions: ForkSessionOptions =
                 upToMessageId === undefined ? {} : { upToMessageId };
               const forked = yield* queryRunner.forkSession({
-                sessionId: sourceNativeThreadId,
+                sessionId: forkPoint?.nativeThreadId ?? sourceNativeThreadId,
                 options: forkOptions,
                 environment: adapterOptions.environment,
                 threadId: forkInput.targetThreadId,
