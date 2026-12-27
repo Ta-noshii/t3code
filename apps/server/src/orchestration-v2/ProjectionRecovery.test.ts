@@ -1,3 +1,9 @@
+/* oxlint-disable effecttsgo/node-builtin-import -- the test leaves a real process and its files behind, as a stopped server does */
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
@@ -36,7 +42,9 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as Statement from "effect/sql/Statement";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { detachedClaudeCliRoot } from "./Adapters/claudeDetachedCli.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -223,6 +231,87 @@ it.effect.each(["startup", "shutdown"] as const)(
       }
       assert.deepEqual(yield* projections.getRecoveryThreadIds("runtime"), []);
     }).pipe(Effect.provide(layerRecoveryTest)),
+);
+
+// The CLI keeps its background work through a restart, so recovery has no event to write for the
+// thread. Its reconnect must be queued all the same, or the finished work never reaches the thread.
+// oxlint-disable-next-line t3code/no-global-process-runtime -- the test needs a real /proc, so the real platform decides
+it.effect.skipIf(process.platform !== "linux")(
+  "reconnects an idle thread whose CLI still runs background work",
+  () =>
+    Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+      const outbox = yield* EffectOutbox.EffectOutboxV2;
+      const { stateDir } = yield* ServerConfig.ServerConfig;
+      const now = yield* DateTime.now;
+      const threadId = yield* createThread("live-cli");
+      const providerThreadId = ProviderThreadId.make("provider-thread:live-cli");
+      yield* projections.apply({
+        id: EventId.make("event:live-cli:provider-thread"),
+        type: "provider-thread.updated",
+        threadId,
+        driver,
+        providerInstanceId,
+        occurredAt: now,
+        payload: {
+          id: providerThreadId,
+          appThreadId: threadId,
+          ownerNodeId: null,
+          driver,
+          providerInstanceId,
+          providerSessionId: null,
+          nativeThreadRef: { driver, nativeId: "native:live-cli", strength: "strong" },
+          nativeConversationHeadRef: null,
+          status: "idle",
+          firstRunOrdinal: 1,
+          lastRunOrdinal: 1,
+          handoffIds: [],
+          forkedFrom: null,
+          createdAt: now,
+          updatedAt: now,
+          pendingBackgroundTasks: [{ taskId: "task", kind: "command", description: "sleep 25" }],
+        },
+      });
+      const runId = yield* createRun(threadId, "completed", { providerThreadId });
+
+      const directory = NodePath.join(detachedClaudeCliRoot(stateDir), "live-cli");
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const cli = NodeChildProcess.spawn("sleep", ["60"], {
+            env: { ...process.env, T3CODE_CLAUDE_DETACHED_ID: "live-cli" },
+            stdio: "ignore",
+          });
+          NodeFS.mkdirSync(directory, { recursive: true });
+          NodeFS.writeFileSync(NodePath.join(directory, "pid"), String(cli.pid));
+          NodeFS.writeFileSync(NodePath.join(directory, "out"), '{"type":"result"}\n');
+          NodeFS.writeFileSync(
+            NodePath.join(directory, "meta.json"),
+            JSON.stringify({ version: 1, id: "live-cli", threadId, sessionId: "native:live-cli" }),
+          );
+          return cli;
+        }),
+        (cli) => Effect.sync(() => cli.kill("SIGKILL")),
+      );
+
+      yield* recovery.recover;
+      const queued = yield* outbox.get(`effect:restart-continuation:${runId}`);
+      assert.deepEqual(Option.getOrUndefined(queued)?.request, {
+        type: "provider-runtime.continue",
+        sourceRunId: runId,
+        processLossCount: 1,
+      });
+    }).pipe(
+      Effect.provide(
+        layerRecoveryTest.pipe(
+          Layer.provideMerge(
+            ServerConfig.layerTest(process.cwd(), { prefix: "t3-live-cli-" }).pipe(
+              Layer.provide(NodeServices.layer),
+            ),
+          ),
+        ),
+      ),
+    ),
 );
 
 it.effect.each(["startup", "shutdown"] as const)(

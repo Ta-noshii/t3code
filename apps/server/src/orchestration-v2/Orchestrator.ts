@@ -9191,7 +9191,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           },
           source,
           now,
-          isRestartNoteSource(source, projection.providerTurns),
+          // A CLI that outlived the server can wait on background work after its turn ended.
+          command.restartReattach === true || isRestartNoteSource(source, projection.providerTurns),
         ) !== undefined ||
         (yield* stopReachedRun(command, command.threadId, source.id))
       ) {

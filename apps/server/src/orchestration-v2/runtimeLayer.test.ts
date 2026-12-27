@@ -3741,23 +3741,26 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
   );
 
   it.effect.each([
-    ["completed", "shell", false],
-    ["cancelled", "shell", false],
-    ["completed", "watchdog-monitor", false],
-    ["failed", "awaited-monitor", false],
-    ["completed", "awaited-monitor", true],
+    ["completed", "shell", false, false],
+    ["cancelled", "shell", false, false],
+    ["completed", "watchdog-monitor", false, false],
+    ["failed", "awaited-monitor", false, false],
+    ["completed", "awaited-monitor", true, false],
+    ["completed", "shell", true, true],
   ] as const)(
-    "admits a restart continuation of a %s run that lost a %s: %s",
-    ([status, kind, admitted]) =>
+    "admits a restart continuation of a %s run with a %s: %s (CLI outlived the server: %s)",
+    ([status, kind, admitted, restartReattach]) =>
       Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const eventSink = yield* EventSink.EventSinkV2;
-        const threadId = ThreadId.make(`runtime-layer-restart-${status}-${kind}-source`);
+        const threadId = ThreadId.make(
+          `runtime-layer-restart-${status}-${kind}-${restartReattach}-source`,
+        );
         yield* orchestrator.dispatch({
           type: "thread.create",
           createdBy: "user",
           creationSource: "web",
-          commandId: CommandId.make(`restart-${status}-${kind}-create`),
+          commandId: CommandId.make(`restart-${status}-${kind}-${restartReattach}-create`),
           threadId,
           projectId: ProjectId.make("restart-project"),
           title: "Restart",
@@ -3771,9 +3774,9 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           type: "message.dispatch",
           createdBy: "user",
           creationSource: "web",
-          commandId: CommandId.make(`restart-${status}-${kind}-user-message`),
+          commandId: CommandId.make(`restart-${status}-${kind}-${restartReattach}-user-message`),
           threadId,
-          messageId: MessageId.make(`restart-${status}-${kind}-user-message`),
+          messageId: MessageId.make(`restart-${status}-${kind}-${restartReattach}-user-message`),
           text: "Original work",
           attachments: [],
           modelSelection,
@@ -3782,38 +3785,57 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         const original = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
         const now = yield* DateTime.now;
         yield* eventSink.commitCommand({
-          commandId: CommandId.make(`restart-${status}-${kind}-reconcile`),
+          commandId: CommandId.make(`restart-${status}-${kind}-${restartReattach}-reconcile`),
           threadId,
           commandType: "provider-runtime.reconcile",
           acceptedAt: now,
           events: [
             {
-              id: EventId.make(`restart-${status}-${kind}-run`),
+              id: EventId.make(`restart-${status}-${kind}-${restartReattach}-run`),
               type: "run.updated",
               threadId,
               runId: original.id,
               occurredAt: now,
               payload: { ...original, status, completedAt: now },
             },
-            {
-              id: EventId.make(`restart-${status}-${kind}-work`),
-              type: "run.background-work-cancelled",
-              threadId,
-              runId: original.id,
-              occurredAt: now,
-              payload: {
-                runId: original.id,
-                restartCancelledBackgroundWork: [
-                  kind === "shell"
-                    ? { kind, label: "sleep 25" }
-                    : {
-                        kind: "monitor",
-                        label: "sleep 25",
-                        ...(kind === "awaited-monitor" ? { awaited: true as const } : {}),
-                      },
-                ],
-              },
-            },
+            restartReattach
+              ? {
+                  id: EventId.make(`restart-${status}-${kind}-turn`),
+                  type: "provider-turn.updated",
+                  threadId,
+                  runId: original.id,
+                  occurredAt: now,
+                  payload: {
+                    id: ProviderTurnId.make(`restart-${status}-${kind}-turn`),
+                    providerThreadId: original.providerThreadId!,
+                    nodeId: original.rootNodeId!,
+                    runAttemptId: original.activeAttemptId,
+                    nativeTurnRef: null,
+                    ordinal: 1,
+                    status: "completed",
+                    startedAt: now,
+                    completedAt: now,
+                  },
+                }
+              : {
+                  id: EventId.make(`restart-${status}-${kind}-${restartReattach}-work`),
+                  type: "run.background-work-cancelled",
+                  threadId,
+                  runId: original.id,
+                  occurredAt: now,
+                  payload: {
+                    runId: original.id,
+                    restartCancelledBackgroundWork: [
+                      kind === "shell"
+                        ? { kind, label: "sleep 25" }
+                        : {
+                            kind: "monitor",
+                            label: "sleep 25",
+                            ...(kind === "awaited-monitor" ? { awaited: true as const } : {}),
+                          },
+                    ],
+                  },
+                },
           ],
           effects: [],
         });
@@ -3821,14 +3843,15 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           type: "message.dispatch",
           createdBy: "agent",
           creationSource: "server",
-          commandId: CommandId.make(`restart-${status}-${kind}-continuation`),
+          commandId: CommandId.make(`restart-${status}-${kind}-${restartReattach}-continuation`),
           threadId,
-          messageId: MessageId.make(`restart-${status}-${kind}-continuation`),
+          messageId: MessageId.make(`restart-${status}-${kind}-${restartReattach}-continuation`),
           text: "Note: the T3 server restarted.",
           attachments: [],
           modelSelection,
           dispatchMode: { type: "start_immediately" },
           restartContinuationOfRunId: original.id,
+          ...(restartReattach ? { restartReattach } : {}),
         });
         const projection = yield* orchestrator.getThreadProjection(threadId);
         assert.equal(projection.runs[0]?.status, status);

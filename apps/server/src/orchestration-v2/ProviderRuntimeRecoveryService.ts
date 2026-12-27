@@ -1212,6 +1212,19 @@ export const make = Effect.gen(function* () {
           );
         cancelledEffectIds = retiredEffectIds;
         retiredEffects = retiredEffectIds.length;
+        // A thread whose CLI kept its background work has nothing to correct, and still reconnects.
+        if (effects.length > 0) {
+          yield* eventSink.writeWithEffects({ commandId, events: [], effects }).pipe(
+            Effect.mapError(
+              (cause) =>
+                new ProviderRuntimeRecoveryError({
+                  operation: "reconcile",
+                  threadId: projection.thread.id,
+                  cause,
+                }),
+            ),
+          );
+        }
       } else {
         const result = yield* eventSink
           .commitCommand({
