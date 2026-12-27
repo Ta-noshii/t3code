@@ -8208,6 +8208,37 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
       }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect.each([
+    { reattach: true, reattached: true, prompts: 0 },
+    // The CLI died before the new server could take it over.
+    { reattach: true, reattached: false, prompts: 1 },
+    // A Resume the user pressed asks for a new turn even in a CLI that is still there.
+    { reattach: false, reattached: true, prompts: 1 },
+  ] as const)(
+    "prompts a resumed turn unless its CLI was taken over (reattach=$reattach, reattached=$reattached)",
+    ({ reattach, reattached, prompts }) =>
+      Effect.gen(function* () {
+        const h = yield* makeClaudeHarness({
+          query: { reattached: (processIndex) => processIndex === 1 && reattached },
+        });
+        const input = yield* h.startTurn("Initial task");
+        yield* h.finishTurn("Started the build in the background.");
+        const before = h.claude.offers().length;
+        const { message, ...turn } = input;
+        yield* h.runtime.resumeTurn!({
+          ...turn,
+          ...(reattach ? { reattach } : {}),
+          providerTurnOrdinal: 2,
+          messageId: message.messageId,
+        });
+        assert.equal(h.claude.processCount(), 2);
+        assert.lengthOf(h.claude.offers().slice(before), prompts);
+        // The result of the turn the CLI was already in settles the run.
+        yield* h.claude.emitAndWait(turnOneResult);
+        yield* h.awaitTerminal(2);
+      }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("resumes the session a /clear selected after the Claude process is replaced", () =>
     Effect.gen(function* () {
       const h = yield* makeClaudeHarness();

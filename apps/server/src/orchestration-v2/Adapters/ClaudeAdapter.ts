@@ -2001,7 +2001,7 @@ export const makeClaudeQueryRunner = (
               reattach !== undefined
                 ? DetachedClaudeCli.reattachDetachedClaude(reattach, {
                     ...processOptions,
-                    settleIdle: input.resume === true,
+                    settleIdle: input.reattach === true,
                   })
                 : DetachedClaudeCli.launchDetachedClaude({
                     root: cliRoot,
@@ -2469,6 +2469,7 @@ export const makeClaudeQueryRunner = (
               }),
             ),
           ),
+        reattached: reattach !== undefined,
         renameSession: (title) =>
           Effect.tryPromise({
             try: () =>
@@ -16674,6 +16675,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                         stalledMcpServers.has(startupKey(queryOptions, program, name)),
                     }),
                   ...(turnInput.resume ? { resume: true } : {}),
+                  ...(turnInput.reattach ? { reattach: true } : {}),
                   onStartupPhase: (phase) => reportStartupPhase(phase ?? openPhase),
                 })
                 .pipe(
@@ -17495,7 +17497,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 }
               }),
             );
-            if (userMessage !== null) {
+            // A CLI that was taken over is still in its own turn, or already done with it. A prompt
+            // would start another turn and read as if its work had been cut off.
+            const tookOver = turnInput.reattach === true && querySession.query.reattached === true;
+            if (userMessage !== null && !tookOver) {
               yield* sdkMessageLock.withPermits(1)(
                 Effect.gen(function* () {
                   if ((yield* Ref.get(activeTurn)) === context) yield* offerUserMessage;

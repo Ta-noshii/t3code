@@ -686,6 +686,8 @@ export interface ProviderAdapterTurnInput {
   readonly providerTurnOrdinal: number;
   readonly restartContinuationOfRunId?: RunId;
   readonly resume?: true;
+  /** With `resume`: the agent process outlived the server, so it gets no prompt if it is taken over. */
+  readonly reattach?: true;
   readonly attemptId: RunAttemptId;
   readonly rootNodeId: NodeId;
   readonly providerThread: OrchestrationV2ProviderThread;

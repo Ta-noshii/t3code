@@ -185,6 +185,8 @@ export interface ClaudeAgentSdkQueryOpenInput {
   readonly retryMcpInBackground?: (name: string) => boolean;
   readonly mcpSession?: McpProviderSessionConfig | undefined;
   readonly resume?: true;
+  /** With `resume`: the turn only takes over a CLI that outlived the server and sends no prompt. */
+  readonly reattach?: true;
   /** A helper process beside the thread's agent: Force stop and OOM reports keep the agent's. */
   readonly untracked?: true;
   readonly options: ClaudeAgentSdkQueryOptions;
@@ -212,6 +214,8 @@ export interface ClaudeAgentSdkQuerySession {
   readonly backgroundTasks: (
     toolUseId: string,
   ) => Effect.Effect<boolean, ClaudeAgentSdkQueryRunnerError>;
+  /** This query took over a CLI a previous server left instead of starting one. */
+  readonly reattached?: boolean;
   readonly lostStdioRoute?: () => boolean;
   readonly retriedMcpServers?: ReadonlyArray<string>;
   readonly failedStdio?: () => ReadonlyArray<string>;

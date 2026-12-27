@@ -507,6 +507,7 @@ export interface FakeClaudeQueryOptions {
   readonly onStopTask?: QueryHook<string>;
   readonly onBackgroundTasks?: QueryHook<string, boolean>;
   readonly onForkSession?: ClaudeAdapter.ClaudeAgentSdkQueryRunnerShape["forkSession"];
+  readonly reattached?: (processIndex: number) => boolean;
   readonly hasListeningServer?: ClaudeAdapter.ClaudeAgentSdkQuerySession["hasListeningServer"];
   readonly mcp?: Partial<
     Pick<
@@ -931,6 +932,7 @@ export const makeFakeClaudeQueryRunner = Effect.fn("ClaudeQueryFake.make")(funct
           }).pipe(
             Effect.andThen(options.onStopTask?.(taskId, controller, processIndex) ?? Effect.void),
           ),
+        reattached: options.reattached?.(processIndex) ?? false,
         lostStdioRoute: options.mcp?.lostStdioRoute ?? (() => false),
         mcpServerStatus: options.mcp?.mcpServerStatus ?? Effect.succeed([]),
         readMcpResource:

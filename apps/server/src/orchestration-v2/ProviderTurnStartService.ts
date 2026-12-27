@@ -3672,6 +3672,7 @@ export const layer: Layer.Layer<
         ),
         providerTurnOrdinal: nextProviderTurnOrdinal(projection, providerThread.id, attempt.id),
         resume: (manualResume && unsentResumeMessage === undefined) || reattach,
+        reattach,
         nativeThreadHasTurns:
           acceptedAttempts.some(
             (source) =>
