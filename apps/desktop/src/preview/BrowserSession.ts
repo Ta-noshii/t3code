@@ -943,14 +943,19 @@ ${{ url: truncateForPrompt(url) }}`),
               callback(next === requestHeaders ? {} : { requestHeaders: next });
             },
           );
-          // Notion only tells the person that saving failed, never why.
+          // Notion only tells the person that saving failed, never why. A span also reaches the log file.
           const notionSaves = { urls: ["https://*.notion.com/api/v3/saveTransactions*"] };
+          const recordFailedSave = (attributes: Record<string, unknown>) =>
+            runFork(
+              Effect.logWarning("Notion could not save.", attributes).pipe(
+                Effect.withSpan("desktop.notion.saveFailed", { attributes }),
+              ),
+            );
           browserSession.webRequest.onCompleted(notionSaves, ({ statusCode }) => {
-            if (statusCode >= 400)
-              runFork(Effect.logWarning("Notion refused a save.", { statusCode }));
+            if (statusCode >= 400) recordFailedSave({ statusCode });
           });
           browserSession.webRequest.onErrorOccurred(notionSaves, ({ error }) => {
-            runFork(Effect.logWarning("A Notion save did not get through.", { error }));
+            recordFailedSave({ error });
           });
           return browserSession;
         },

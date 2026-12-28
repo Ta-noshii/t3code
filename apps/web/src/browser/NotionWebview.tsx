@@ -1,6 +1,6 @@
 import { EnvironmentId } from "@t3tools/contracts";
 import { T } from "gt-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { previewBridge } from "~/components/preview/previewBridge";
@@ -12,7 +12,7 @@ import { acquireDesktopTab, withDesktopTab } from "./desktopTabLifetime";
 import { resolveHostedBrowserWebviewWrapperStyle } from "./hostedBrowserWebviewStyle";
 import {
   isNotionLoginPage,
-  isNotionPageAfterLogin,
+  isNotionSignedInPage,
   NOTION_URL,
   notionLoginHandoff,
   notionStartPage,
@@ -60,7 +60,9 @@ function NotionGuest({ active }: { readonly active: boolean }) {
   const config = usePreviewWebviewConfig(NOTION_LOGIN_SCOPE);
   const [generation, setGeneration] = useState(0);
   const [webview, setWebview] = useState<HTMLElementTagNameMap["webview"] | null>(null);
-  const [loggedOut, setLoggedOut] = useState(false);
+  const [url, setUrl] = useState("");
+  const loggedOut = isNotionLoginPage(url);
+  const openedStartPage = useRef<string | null>(null);
   const configuredPage = notionStartPage(
     [...useServerConfigs().values()].map((server) => server.settings.notionPage),
   );
@@ -77,26 +79,22 @@ function NotionGuest({ active }: { readonly active: boolean }) {
       withDesktopTab(NOTION_TAB_ID, () =>
         bridge.registerWebview(NOTION_TAB_ID, webview.getWebContentsId()),
       );
-    const reload = () => setGeneration((current) => current + 1);
+    const reload = () => {
+      openedStartPage.current = null;
+      setUrl("");
+      setGeneration((current) => current + 1);
+    };
     // Clicks in the page never reach this document, so replay one to close open menus.
     const closeMenus = () =>
       webview.dispatchEvent(
         new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }),
       );
-    let loginSeen = false;
     const navigated = (event: Event) => {
       const { url, isMainFrame = true } = event as Event & {
         readonly url: string;
         readonly isMainFrame?: boolean;
       };
-      if (!isMainFrame) return;
-      const login = isNotionLoginPage(url);
-      setLoggedOut(login);
-      if (login) loginSeen = true;
-      else if (loginSeen && isNotionPageAfterLogin(url)) {
-        loginSeen = false;
-        if (startPage) void webview.loadURL(startPage).catch(() => undefined);
-      }
+      if (isMainFrame) setUrl(url);
     };
     webview.addEventListener("did-navigate", navigated);
     webview.addEventListener("did-navigate-in-page", navigated);
@@ -111,7 +109,16 @@ function NotionGuest({ active }: { readonly active: boolean }) {
       webview.removeEventListener("focus", closeMenus);
       lease.release();
     };
-  }, [webview, startPage]);
+  }, [webview]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Notion opens the last visited page, also after a login, so move on from there once
+  useEffect(() => {
+    if (loggedOut) openedStartPage.current = null;
+    if (!webview || !startPage || openedStartPage.current === startPage) return;
+    if (!isNotionSignedInPage(url)) return;
+    openedStartPage.current = startPage;
+    void webview.loadURL(startPage).catch(() => undefined);
+  }, [webview, startPage, url, loggedOut]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the desktop when the page is on screen
   useEffect(() => {
@@ -131,7 +138,7 @@ function NotionGuest({ active }: { readonly active: boolean }) {
         }
         // Electron needs allowpopups at attachment. React drops boolean values for unknown attributes.
         {...({ allowpopups: "true" } as unknown as { readonly allowpopups?: boolean })}
-        src={startPage ?? NOTION_URL}
+        src={NOTION_URL}
         partition={config.partition}
         webpreferences={config.webPreferences}
         {...(config.preloadUrl ? { preload: config.preloadUrl } : {})}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   isNotionLoginPage,
-  isNotionPageAfterLogin,
+  isNotionSignedInPage,
   notionLoginHandoff,
   notionStartPage,
 } from "./notionLogin";
@@ -54,9 +54,10 @@ it("opens the first Notion page a server names", () => {
 
 it.each([
   ["https://app.notion.com/Scratchpad-1", true],
+  ["https://app.notion.com/", false],
   ["https://app.notion.com/loginwithemail?code=1", false],
   ["https://app.notion.com/browser-session-handoff-to-desktop/callback?code=1", false],
   ["https://accounts.google.com/o/oauth2", false],
-])("knows whether a login ended at %s", (url, expected) => {
-  expect(isNotionPageAfterLogin(url)).toBe(expected);
+])("knows whether Notion let the person in at %s", (url, expected) => {
+  expect(isNotionSignedInPage(url)).toBe(expected);
 });

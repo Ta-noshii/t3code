@@ -11,12 +11,15 @@ export function notionStartPage(pages: Iterable<string | undefined>): string | n
   return null;
 }
 
-/** Whether a login just ended here. Notion then shows the last visited page, not the asked-for one. */
-export function isNotionPageAfterLogin(pageUrl: string): boolean {
+/**
+ * Whether Notion let the person in and shows a page of theirs. Only then is it time for the start
+ * page: signed-out visitors get an inline form there that never moves to `/login`.
+ */
+export function isNotionSignedInPage(pageUrl: string): boolean {
   const url = URL.parse(pageUrl);
   return (
     url?.origin === new URL(NOTION_URL).origin &&
-    !/^\/(?:login|signup|browser-session)/u.test(url.pathname)
+    !/^\/(?:$|login|signup|browser-session)/u.test(url.pathname)
   );
 }
 
