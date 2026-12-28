@@ -1884,6 +1884,8 @@ export const ServerSettings = Schema.Struct({
 
   /** Sent by the Usage tab with each summary request to this environment; edit in settings.json. Invalid values are ignored. */
   usageModelFilter: ForwardCompatibleOptional(UsageModelFilter),
+  /** The Notion page the desktop app opens instead of the last visited one; edit in settings.json. */
+  notionPage: ForwardCompatibleOptional(TrimmedNonEmptyString),
   /** MCP servers T3 adds to every provider session, keyed by server name. */
   mcpServers: McpServers.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   codexMcpToolApprovals: Schema.Array(CodexMcpToolApproval).pipe(

@@ -196,7 +196,11 @@ describe("BrowserSession", () => {
         getSpellCheckerLanguages: vi.fn(() => ["en-US"]),
         availableSpellCheckerLanguages: ["de-DE", "en-GB", "en-US", "fr-FR"],
         setSpellCheckerLanguages: vi.fn(),
-        webRequest: { onBeforeSendHeaders: vi.fn() },
+        webRequest: {
+          onBeforeSendHeaders: vi.fn(),
+          onCompleted: vi.fn(),
+          onErrorOccurred: vi.fn(),
+        },
       };
       sessions.set(partition, browserSession);
       return browserSession;
@@ -258,7 +262,11 @@ describe("BrowserSession", () => {
           getSpellCheckerLanguages: vi.fn(() => ["en-US"]),
           availableSpellCheckerLanguages: ["en-US"],
           setSpellCheckerLanguages: vi.fn(),
-          webRequest: { onBeforeSendHeaders: vi.fn() },
+          webRequest: {
+            onBeforeSendHeaders: vi.fn(),
+            onCompleted: vi.fn(),
+            onErrorOccurred: vi.fn(),
+          },
         };
         sessions.set(partition, browserSession);
         return browserSession;

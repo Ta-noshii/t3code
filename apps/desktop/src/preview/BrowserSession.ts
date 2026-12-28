@@ -943,6 +943,15 @@ ${{ url: truncateForPrompt(url) }}`),
               callback(next === requestHeaders ? {} : { requestHeaders: next });
             },
           );
+          // Notion only tells the person that saving failed, never why.
+          const notionSaves = { urls: ["https://*.notion.com/api/v3/saveTransactions*"] };
+          browserSession.webRequest.onCompleted(notionSaves, ({ statusCode }) => {
+            if (statusCode >= 400)
+              runFork(Effect.logWarning("Notion refused a save.", { statusCode }));
+          });
+          browserSession.webRequest.onErrorOccurred(notionSaves, ({ error }) => {
+            runFork(Effect.logWarning("A Notion save did not get through.", { error }));
+          });
           return browserSession;
         },
         catch: (cause) =>

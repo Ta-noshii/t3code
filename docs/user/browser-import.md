@@ -21,3 +21,9 @@ This is a one-time copy—later login changes stay separate, and some sites may 
 When the Notion page asks you to log in, choose **Use my browser's login**. Your browser opens, and if you're signed in to Notion there it asks to open T3 Code and logs you in. This works on Windows and Linux, including with Chrome and Edge.
 
 T3 Code opens `notion://` links while it waits, up to 10 minutes. Afterwards the Notion app gets them back if you have it installed.
+
+Notion opens the page you visited last. To always start on one page, such as a to-do board, add its link to `<t3-home>/userdata/settings.json`. For a database, copy the link of the view you want:
+
+```json
+{ "notionPage": "https://app.notion.com/p/<page>?v=<view>" }
+```

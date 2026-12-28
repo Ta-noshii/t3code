@@ -5,11 +5,18 @@ import { useShallow } from "zustand/react/shallow";
 
 import { previewBridge } from "~/components/preview/previewBridge";
 import { Button } from "~/components/ui/button";
+import { useServerConfigs } from "~/state/entities";
 
 import { useBrowserSurfaceStore } from "./browserSurfaceStore";
 import { acquireDesktopTab, withDesktopTab } from "./desktopTabLifetime";
 import { resolveHostedBrowserWebviewWrapperStyle } from "./hostedBrowserWebviewStyle";
-import { isNotionLoginPage, NOTION_URL, notionLoginHandoff } from "./notionLogin";
+import {
+  isNotionLoginPage,
+  isNotionPageAfterLogin,
+  NOTION_URL,
+  notionLoginHandoff,
+  notionStartPage,
+} from "./notionLogin";
 import { usePreviewWebviewConfig } from "./previewWebviewConfigState";
 
 /** Notion's page belongs to no thread, so it has a tab id of its own. */
@@ -54,6 +61,12 @@ function NotionGuest({ active }: { readonly active: boolean }) {
   const [generation, setGeneration] = useState(0);
   const [webview, setWebview] = useState<HTMLElementTagNameMap["webview"] | null>(null);
   const [loggedOut, setLoggedOut] = useState(false);
+  const configuredPage = notionStartPage(
+    [...useServerConfigs().values()].map((server) => server.settings.notionPage),
+  );
+  // Keeps the page when its server disconnects, so Notion does not navigate away.
+  const [startPage, setStartPage] = useState(configuredPage);
+  if (configuredPage !== null && configuredPage !== startPage) setStartPage(configuredPage);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the page with the desktop, which handles its popups, links, zoom and sound
   useEffect(() => {
@@ -70,12 +83,20 @@ function NotionGuest({ active }: { readonly active: boolean }) {
       webview.dispatchEvent(
         new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }),
       );
+    let loginSeen = false;
     const navigated = (event: Event) => {
       const { url, isMainFrame = true } = event as Event & {
         readonly url: string;
         readonly isMainFrame?: boolean;
       };
-      if (isMainFrame) setLoggedOut(isNotionLoginPage(url));
+      if (!isMainFrame) return;
+      const login = isNotionLoginPage(url);
+      setLoggedOut(login);
+      if (login) loginSeen = true;
+      else if (loginSeen && isNotionPageAfterLogin(url)) {
+        loginSeen = false;
+        if (startPage) void webview.loadURL(startPage).catch(() => undefined);
+      }
     };
     webview.addEventListener("did-navigate", navigated);
     webview.addEventListener("did-navigate-in-page", navigated);
@@ -90,7 +111,7 @@ function NotionGuest({ active }: { readonly active: boolean }) {
       webview.removeEventListener("focus", closeMenus);
       lease.release();
     };
-  }, [webview]);
+  }, [webview, startPage]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the desktop when the page is on screen
   useEffect(() => {
@@ -110,7 +131,7 @@ function NotionGuest({ active }: { readonly active: boolean }) {
         }
         // Electron needs allowpopups at attachment. React drops boolean values for unknown attributes.
         {...({ allowpopups: "true" } as unknown as { readonly allowpopups?: boolean })}
-        src={NOTION_URL}
+        src={startPage ?? NOTION_URL}
         partition={config.partition}
         webpreferences={config.webPreferences}
         {...(config.preloadUrl ? { preload: config.preloadUrl } : {})}

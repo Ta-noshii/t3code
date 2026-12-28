@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isNotionLoginPage, notionLoginHandoff } from "./notionLogin";
+import {
+  isNotionLoginPage,
+  isNotionPageAfterLogin,
+  notionLoginHandoff,
+  notionStartPage,
+} from "./notionLogin";
 
 describe("isNotionLoginPage", () => {
   it.each([
@@ -37,4 +42,21 @@ it("leaves the verifier where Notion's callback page looks for it", () => {
     value: { codeVerifier: 'quote"backslash\\', codeChallenge: "challenge", expiresAt: 301_000 },
   });
   expect(new URL(handoff.url).searchParams.get("code")).toBe("a+b/c&d");
+});
+
+it("opens the first Notion page a server names", () => {
+  const board = "https://app.notion.com/p/board?v=view";
+  expect(notionStartPage([undefined, "https://example.com/p/board", "nonsense", board])).toBe(
+    board,
+  );
+  expect(notionStartPage([undefined])).toBeNull();
+});
+
+it.each([
+  ["https://app.notion.com/Scratchpad-1", true],
+  ["https://app.notion.com/loginwithemail?code=1", false],
+  ["https://app.notion.com/browser-session-handoff-to-desktop/callback?code=1", false],
+  ["https://accounts.google.com/o/oauth2", false],
+])("knows whether a login ended at %s", (url, expected) => {
+  expect(isNotionPageAfterLogin(url)).toBe(expected);
 });

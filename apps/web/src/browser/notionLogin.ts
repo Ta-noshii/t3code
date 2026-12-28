@@ -2,6 +2,24 @@ import type { DesktopNotionLoginResult } from "@t3tools/contracts";
 
 export const NOTION_URL = "https://app.notion.com/";
 
+/** The page to open from the first server that names one. Other sites are ignored. */
+export function notionStartPage(pages: Iterable<string | undefined>): string | null {
+  for (const page of pages) {
+    const url = page ? URL.parse(page) : null;
+    if (url?.origin === new URL(NOTION_URL).origin) return url.href;
+  }
+  return null;
+}
+
+/** Whether a login just ended here. Notion then shows the last visited page, not the asked-for one. */
+export function isNotionPageAfterLogin(pageUrl: string): boolean {
+  const url = URL.parse(pageUrl);
+  return (
+    url?.origin === new URL(NOTION_URL).origin &&
+    !/^\/(?:login|signup|browser-session)/u.test(url.pathname)
+  );
+}
+
 /** Whether the page asks to log in. Notion shows `/login` and `/signup` to signed-out visitors. */
 export function isNotionLoginPage(pageUrl: string): boolean {
   const url = URL.parse(pageUrl);
