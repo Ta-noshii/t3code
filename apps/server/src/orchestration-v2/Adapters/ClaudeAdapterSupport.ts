@@ -216,6 +216,8 @@ export interface ClaudeAgentSdkQuerySession {
   ) => Effect.Effect<boolean, ClaudeAgentSdkQueryRunnerError>;
   /** This query took over a CLI a previous server left instead of starting one. */
   readonly reattached?: boolean;
+  /** The background tasks that CLI had running when it was taken over. */
+  readonly reattachedTaskIds?: ReadonlySet<string>;
   readonly lostStdioRoute?: () => boolean;
   readonly retriedMcpServers?: ReadonlyArray<string>;
   readonly failedStdio?: () => ReadonlyArray<string>;

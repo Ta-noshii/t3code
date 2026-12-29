@@ -11,6 +11,7 @@ import { spawnNative } from "../../process/launchedChild.ts";
 import {
   launchDetachedClaude,
   reattachDetachedClaude,
+  runningBackgroundTaskIds,
   scanDetachedClaudeClis,
 } from "./claudeDetachedCli.ts";
 
@@ -45,6 +46,27 @@ const alive = (pid: number) => {
 };
 
 describe("detached Claude CLI", () => {
+  it("knows which background tasks ran where the last server stopped reading", () => {
+    const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "claude-cli-"));
+    const level = (...ids: Array<string>) =>
+      `${JSON.stringify({
+        type: "system",
+        subtype: "background_tasks_changed",
+        tasks: ids.map((task_id) => ({ task_id, task_type: "local_bash" })),
+      })}\n`;
+    const entry = (offset: number) => {
+      NodeFS.writeFileSync(NodePath.join(directory, "offset"), String(offset));
+      return { directory } as Parameters<typeof runningBackgroundTaskIds>[0];
+    };
+    const filler = `${JSON.stringify({ type: "user", text: "x".repeat(600_000) })}\n`;
+    const read = `${level("a")}${level("a", "b")}${filler}${filler}`;
+    NodeFS.writeFileSync(NodePath.join(directory, "out"), `${read}${level()}`);
+    assert.deepStrictEqual([...runningBackgroundTaskIds(entry(read.length))], ["a", "b"]);
+    assert.deepStrictEqual([...runningBackgroundTaskIds(entry(level("a").length))], ["a"]);
+    assert.deepStrictEqual([...runningBackgroundTaskIds(entry(0))], []);
+    NodeFS.rmSync(directory, { recursive: true });
+  });
+
   it.live("outlives its release, is taken back with an idle result, and cleans up on exit", () =>
     Effect.promise(async () => {
       const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "claude-cli-"));

@@ -201,6 +201,57 @@ function scanStdout(path: string): {
   }
 }
 
+const readOffset = (directory: string) => {
+  const offset = Number(readText(NodePath.join(directory, "offset"))?.trim() ?? 0);
+  return Number.isFinite(offset) && offset >= 0 ? offset : 0;
+};
+
+/**
+ * The background tasks the CLI had running where the last server stopped reading. The CLI only
+ * announces changes, so whoever takes it over would otherwise believe it has none.
+ */
+export function runningBackgroundTaskIds(entry: DetachedClaudeCliEntry): ReadonlySet<string> {
+  const marker = '"background_tasks_changed"';
+  let fd: number | undefined;
+  try {
+    fd = NodeFS.openSync(NodePath.join(entry.directory, "out"), "r");
+    let end = readOffset(entry.directory);
+    // The start of a line whose rest was in the chunk read before.
+    let tail = Buffer.alloc(0);
+    while (end > 0) {
+      const start = Math.max(0, end - READ_CHUNK);
+      const chunk = Buffer.alloc(end - start);
+      NodeFS.readSync(fd, chunk, 0, chunk.length, start);
+      const text = Buffer.concat([chunk, tail]);
+      const firstLine = start === 0 ? 0 : text.indexOf(10) + 1;
+      if (start > 0 && firstLine === 0) {
+        tail = text;
+        end = start;
+        continue;
+      }
+      const lines = text.toString("utf8", firstLine).split("\n");
+      for (const line of lines.toReversed()) {
+        if (!line.includes(marker)) continue;
+        try {
+          const frame = JSON.parse(line);
+          if (frame.type !== "system" || frame.subtype !== "background_tasks_changed") continue;
+          return new Set(
+            frame.tasks.flatMap((task: { readonly task_id?: unknown }) =>
+              typeof task.task_id === "string" ? [task.task_id] : [],
+            ),
+          );
+        } catch {}
+      }
+      tail = text.subarray(0, firstLine);
+      end = start;
+    }
+  } catch {
+  } finally {
+    if (fd !== undefined) NodeFS.closeSync(fd);
+  }
+  return new Set();
+}
+
 const removeDirectory = (directory: string) => {
   try {
     NodeFS.rmSync(directory, { recursive: true, force: true });
@@ -711,13 +762,11 @@ export function reattachDetachedClaude(
   entry: DetachedClaudeCliEntry,
   options: DetachedClaudeProcessOptions & { readonly settleIdle: boolean },
 ): DetachedClaudeProcess {
-  const offsetText = readText(NodePath.join(entry.directory, "offset"))?.trim();
-  const offset = offsetText === undefined ? 0 : Number(offsetText);
   const outPath = NodePath.join(entry.directory, "out");
   const scan = scanStdout(outPath);
   // Only a CLI that was already idle when the last server stopped reading needs one; a turn
   // that ended since brings its own result in the replay.
-  const startOffset = Number.isFinite(offset) && offset >= 0 ? offset : 0;
+  const startOffset = readOffset(entry.directory);
   const idleResult =
     options.settleIdle && scan.idle && scan.lastResultStart < startOffset
       ? JSON.stringify({

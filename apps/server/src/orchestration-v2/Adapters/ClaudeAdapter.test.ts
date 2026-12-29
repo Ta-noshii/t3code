@@ -8342,6 +8342,43 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
       }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("a taken over CLI keeps the background work its thread waits on", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness({
+        query: { reattached: () => true, reattachedTaskIds: new Set([WAKE_TASK_ID]) },
+      });
+      const watcher = {
+        taskId: WAKE_TASK_ID,
+        kind: "command",
+        command: "python3 watch.py",
+        description: WAKE_TASK_DESCRIPTION,
+        nativeItemId: WAKE_TOOL_USE_ID,
+        awaited: true,
+      } as const;
+      const wakeup = {
+        taskId: "claude-scheduled-wakeup",
+        kind: "background_task",
+        description: "Scheduled wakeup",
+      } as const;
+      const { message, ...turn } = yield* h.buildTurnInput("Watch the chat.", {
+        providerThread: {
+          ...h.providerThread,
+          // What the previous server saved. One command ended before it stopped.
+          pendingBackgroundTasks: [watcher, { taskId: "ended", kind: "command" }, wakeup],
+        },
+      });
+      yield* h.runtime.resumeTurn!({ ...turn, reattach: true, messageId: message.messageId });
+      yield* h.claude.emitAndWait(turnOneResult);
+      yield* h.awaitTerminal(1);
+      assert.deepStrictEqual(h.lastProviderThread().pendingBackgroundTasks, [watcher, wakeup]);
+
+      // The CLI still reports the end of the work it was taken over with.
+      yield* h.claude.emitAndWait(wakeNotification);
+      yield* h.claude.emitAndWait(wakeAssistant);
+      yield* h.awaitContinuation(1);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("resumes the session a /clear selected after the Claude process is replaced", () =>
     Effect.gen(function* () {
       const h = yield* makeClaudeHarness();

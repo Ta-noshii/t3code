@@ -1941,6 +1941,8 @@ export const makeClaudeQueryRunner = (
               input.threadId,
               sdkOptions.resume ?? sdkOptions.sessionId,
             );
+      const reattachedTaskIds =
+        reattach === undefined ? undefined : DetachedClaudeCli.runningBackgroundTaskIds(reattach);
 
       const launch =
         reattach !== undefined ||
@@ -2471,6 +2473,7 @@ export const makeClaudeQueryRunner = (
             ),
           ),
         reattached: reattach !== undefined,
+        ...(reattachedTaskIds === undefined ? {} : { reattachedTaskIds }),
         renameSession: (title) =>
           Effect.tryPromise({
             try: () =>
@@ -4894,10 +4897,12 @@ const CLAUDE_SCHEDULED_WAKEUP_TASK: OrchestrationV2PendingBackgroundTask = {
   description: "Scheduled wakeup",
 };
 
+const CLAUDE_SESSION_CRON_TASK_PREFIX = "claude-session-cron:";
+
 // A command, not a background_task: the job is listed and stoppable without holding the thread
 // Working between runs.
 const claudeSessionCronTask = (cron: SessionCronSummary): OrchestrationV2PendingBackgroundTask => ({
-  taskId: `claude-session-cron:${cron.id}`,
+  taskId: `${CLAUDE_SESSION_CRON_TASK_PREFIX}${cron.id}`,
   kind: "command",
   description: `Scheduled job (${cron.schedule})`,
 });
@@ -7780,7 +7785,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         const scheduledWakeupsByNativeThread = new Map<string, number>();
         // CronCreate and /loop jobs live only in the Claude process; each turn's Stop hook reports
         // the full list, so the latest one replaces this record.
-        const sessionCronsByNativeThread = new Map<string, ReadonlyArray<SessionCronSummary>>();
+        const sessionCronsByNativeThread = new Map<
+          string,
+          ReadonlyArray<OrchestrationV2PendingBackgroundTask>
+        >();
         // Native threads whose current turn Claude started by itself inside the early-fire margin.
         const possibleEarlyWakeNativeThreads = new Set<string>();
         // Turn starts a due or nearly due ScheduleWakeup may have caused.
@@ -7859,7 +7867,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ...(scheduledWakeupsByNativeThread.has(nativeThreadId)
               ? [CLAUDE_SCHEDULED_WAKEUP_TASK]
               : []),
-            ...(sessionCronsByNativeThread.get(nativeThreadId) ?? []).map(claudeSessionCronTask),
+            ...(sessionCronsByNativeThread.get(nativeThreadId) ?? []),
           ];
         };
         const isClaudeMonitorTask = (input: {
@@ -8982,6 +8990,57 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           }
         });
 
+        // A CLI that outlived the previous server announces only changes to its background work, so
+        // the saved roster stands in for the state that server held in memory.
+        const restoreTakenOverBackgroundTasks = Effect.fnUntraced(function* (
+          nativeThreadId: string,
+          saved: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
+          runningTaskIds: ReadonlySet<string>,
+        ) {
+          const running = saved.filter(
+            (task) => task.kind !== "subagent" && runningTaskIds.has(task.taskId),
+          );
+          const monitors = running.filter((task) => task.kind === "monitor");
+          if (monitors.length > 0) {
+            yield* Ref.update(claudeMonitors, (current) => {
+              const tasks = new Map(current.tasks);
+              for (const task of monitors) {
+                tasks.set(task.taskId, { toolUseId: task.nativeItemId ?? "", nativeThreadId });
+              }
+              return { ...current, tasks };
+            });
+          }
+          if (running.length > 0) {
+            yield* replacePendingBackgroundTasks(
+              nativeThreadId,
+              running.map(
+                ({ awaited: _awaited, needsUserAction: _needsUserAction, ...task }) => task,
+              ),
+            );
+            yield* addTaskIdsToNativeThreadSet(
+              awaitedBackgroundTasksByNativeThread,
+              nativeThreadId,
+              running.flatMap((task) => (task.awaited ? [task.taskId] : [])),
+            );
+            yield* addTaskIdsToNativeThreadSet(
+              userActionBackgroundTasksByNativeThread,
+              nativeThreadId,
+              running.flatMap((task) => (task.needsUserAction ? [task.taskId] : [])),
+            );
+          }
+          if (saved.some((task) => task.taskId === CLAUDE_SCHEDULED_WAKEUP_TASK.taskId)) {
+            // Its time is not saved. Counting as due, it ends with the next turn Claude starts.
+            scheduledWakeupsByNativeThread.set(
+              nativeThreadId,
+              DateTime.toEpochMillis(yield* DateTime.now),
+            );
+          }
+          const crons = saved.filter((task) =>
+            task.taskId.startsWith(CLAUDE_SESSION_CRON_TASK_PREFIX),
+          );
+          if (crons.length > 0) sessionCronsByNativeThread.set(nativeThreadId, crons);
+        });
+
         // The SDK emits no initial roster; reset roster and wake eligibility when opening a live query.
         const resetBackgroundTaskStateForNativeThreadProcess = Effect.fnUntraced(function* (
           nativeThreadId: string,
@@ -8989,6 +9048,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             readonly status?: OrchestrationV2ProviderThread["status"];
             /** The process exited on its own, taking work whose outcome had not reached the agent. */
             readonly exitedUnexpectedly?: boolean;
+            /** What still runs in a CLI taken over from the previous server. */
+            readonly takenOverTaskIds?: ReadonlySet<string>;
           },
         ) {
           const roster = rosterForNativeThread(
@@ -9051,6 +9112,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           }
           if (remembered === undefined) {
             return;
+          }
+          if (options?.takenOverTaskIds !== undefined) {
+            yield* restoreTakenOverBackgroundTasks(
+              nativeThreadId,
+              remembered.pendingBackgroundTasks ?? [],
+              options.takenOverTaskIds,
+            );
           }
           if (lostBackgroundTasks.length > 0 && remembered.appThreadId !== null) {
             yield* emitProviderEvent({
@@ -16285,7 +16353,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   (yield* Ref.get(queryContext))?.nativeThreadId ?? nativeThreadId;
                 if (hookInput.hook_event_name === "Stop" && hookInput.session_crons !== undefined) {
                   if (hookInput.session_crons.length > 0) {
-                    sessionCronsByNativeThread.set(activeNativeThreadId, hookInput.session_crons);
+                    sessionCronsByNativeThread.set(
+                      activeNativeThreadId,
+                      hookInput.session_crons.map(claudeSessionCronTask),
+                    );
                   } else {
                     sessionCronsByNativeThread.delete(activeNativeThreadId);
                   }
@@ -16719,6 +16790,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           }
           yield* resetBackgroundTaskStateForNativeThreadProcess(nativeThreadId, {
             status: "active",
+            ...(querySession.reattachedTaskIds === undefined
+              ? {}
+              : { takenOverTaskIds: querySession.reattachedTaskIds }),
           });
           const closed = yield* Deferred.make<void, never>();
           // A new process reads its own compaction point; the old one's is not carried over.
