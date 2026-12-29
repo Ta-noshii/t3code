@@ -120,7 +120,10 @@ describe("Spec: Delegated Completion Delivery", () => {
 
       Story.emit(Provider.assistantMessage(child, report)),
       Story.emit(Provider.turnCompleted(child)),
-      Story.call(Provider.steerTurn, { threadId: parent, text: /\[completed\]:\nFindings: / }),
+      Story.call(Provider.steerTurn, {
+        threadId: parent,
+        text: /\[completed\][^\n]*:\nFindings: /,
+      }),
       Story.succeed(Provider.steerTurn),
     );
   });
