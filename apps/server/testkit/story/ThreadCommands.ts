@@ -829,13 +829,27 @@ export const Thread = {
   rollback: (
     threadId: ThreadId,
     targetOrdinal: number,
-    options: { readonly restoreFiles?: boolean } = {},
+    options: {
+      readonly restoreFiles?: boolean;
+      /** Finds the agent message to restart from by what it says. */
+      readonly afterMessage?: { readonly says: string; readonly text?: string };
+    } = {},
   ): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: `checkpoint.rollback (ordinal ${targetOrdinal})`,
     threadId,
     build: Effect.fn("Story.Thread.rollback")(function* (ctx, tid) {
-      const { checkpoints } = yield* projectionOf(ctx.orchestrator, tid);
+      const { checkpoints, turnItems } = yield* projectionOf(ctx.orchestrator, tid);
+      const { afterMessage } = options;
+      const item =
+        afterMessage &&
+        (yield* orFail(
+          turnItems.find(
+            (candidate) =>
+              candidate.type === "assistant_message" && candidate.text === afterMessage.says,
+          ),
+          `Thread.rollback: no agent message says ${afterMessage.says}`,
+        ));
       const checkpoint = yield* orFail(
         checkpoints.find((candidate) => candidate.ordinalWithinScope === targetOrdinal),
         `Thread.rollback: no checkpoint at ordinal ${targetOrdinal} on ${tid} (have [${checkpoints.map((c) => c.ordinalWithinScope).join(", ")}])`,
@@ -847,6 +861,14 @@ export const Thread = {
         scopeId: checkpoint.scopeId,
         checkpointId: checkpoint.id,
         ...(options.restoreFiles === undefined ? {} : { restoreFiles: options.restoreFiles }),
+        ...(item === undefined
+          ? {}
+          : {
+              afterMessage: {
+                itemId: item.id,
+                ...(afterMessage?.text === undefined ? {} : { text: afterMessage.text }),
+              },
+            }),
       };
     }),
   }),
@@ -858,6 +880,7 @@ export const Thread = {
       readonly branch?: string | null;
       readonly worktreePath?: string | null;
       readonly expectedWorktreePath?: string | null;
+      readonly notionPage?: string | null;
       readonly expectedEmpty?: boolean;
       readonly continuation?: { readonly text: string } | "resume";
     },

@@ -80,6 +80,7 @@ import {
   ThreadPullRequestWatch,
   PullRequestWatchUntil,
 } from "./threadPullRequest.ts";
+import { NotionPageUrl } from "./notionPage.ts";
 import {
   ProviderApprovalDecision,
   ProviderApprovalFullAccessOverride,
@@ -298,6 +299,14 @@ export const OrchestrationV2ContextSourcePoint = Schema.Struct({
   providerTurnRef: Schema.optional(OrchestrationV2ProviderRef),
 });
 export type OrchestrationV2ContextSourcePoint = typeof OrchestrationV2ContextSourcePoint.Type;
+
+/** An agent message a conversation restarts from. */
+export const OrchestrationV2RestartPoint = Schema.Struct({
+  itemId: TurnItemId,
+  /** What the agent said instead. Absent keeps its words. */
+  text: Schema.optional(TrimmedNonEmptyString),
+});
+export type OrchestrationV2RestartPoint = typeof OrchestrationV2RestartPoint.Type;
 
 export const OrchestrationV2ThreadForkSourcePoint = Schema.Union([
   Schema.Struct({ type: Schema.Literal("latest_stable") }),
@@ -744,6 +753,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   branchPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   /** Issues linked to this thread; optional so pre-linking servers still decode. */
   issues: Schema.optional(Schema.Array(ThreadIssueLink)),
+  /** The thread's own Notion page, for notes the person and the agent share. */
+  notionPage: Schema.optional(Schema.NullOr(NotionPageUrl)),
   activeProviderThreadId: Schema.NullOr(ProviderThreadId),
   historyOrigin: Schema.optional(OrchestrationV2ThreadHistoryOrigin),
   linkOrigin: Schema.optional(OrchestrationV2LinkOrigin),
@@ -4146,6 +4157,8 @@ export const OrchestrationV2Command = Schema.Union([
     limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecoveryUpdate)),
     /** Link (object) or unlink (null) a pull request; absent leaves it unchanged. */
     linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
+    /** The thread's own Notion page; null removes the link and leaves the page in Notion. */
+    notionPage: Schema.optional(Schema.NullOr(NotionPageUrl)),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pull-request.link"),
@@ -4438,6 +4451,8 @@ export const OrchestrationV2Command = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("checkpoint.rollback"),
     restoreFiles: Schema.optional(Schema.Boolean),
+    /** Also discards what the checkpoint's run did after this agent message. Files stay. */
+    afterMessage: Schema.optional(OrchestrationV2RestartPoint),
     commandId: CommandId,
     threadId: ThreadId,
     scopeId: CheckpointScopeId,

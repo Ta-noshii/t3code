@@ -658,6 +658,36 @@ export function claudeCursorInTranscript(
   return { uuid: copied, sources: [...sources] };
 }
 
+const MESSAGE_ITEM = /^(msg_[^:]+)(?::(text|thinking):(\d+))?$/;
+
+/**
+ * Finds an agent message's entry by its native item id, which names the nth text or thinking block
+ * of an API message. Copies keep those, so the id works in them too. Undefined for other ids.
+ */
+export function claudeMessageItemLocator(nativeItemId: string) {
+  const match = MESSAGE_ITEM.exec(nativeItemId);
+  if (match === null) return undefined;
+  const [, messageId, type = "text", index] = match;
+  return (entries: Entries) => {
+    let count = 0;
+    let last: string | undefined;
+    for (const entry of entries ?? []) {
+      const message = field(entry, "message");
+      if (field(entry, "type") !== "assistant" || field(message, "id") !== messageId) continue;
+      const content = field(message, "content");
+      if (!Array.isArray(content)) continue;
+      for (const block of content) {
+        if (field(block, "type") !== type) continue;
+        last = uuidOf(entry);
+        if (index !== undefined && count === Number(index)) return last;
+        count += 1;
+      }
+    }
+    // Older ids name only the message, whose last text is the reply.
+    return index === undefined ? last : undefined;
+  };
+}
+
 /** The entry copied from `sourceUuid` of `sourceSessionId`, when this transcript holds one. */
 export function claudeCopyOf(
   entries: Entries,

@@ -618,6 +618,44 @@ describe("waitForRevertedMessage", () => {
     });
   });
 
+  it("waits for the session's copy when a turn is cut and none comes after it", async () => {
+    vi.useFakeTimers();
+    const { state, projection } = projectionAtom();
+    const settle = (runs: typeof projection.runs, nativeId: string | null) =>
+      appAtomRegistry.set(state, {
+        data: Option.some({
+          ...projection,
+          runs,
+          providerThreads: projection.providerThreads.map((thread) => ({
+            ...thread,
+            lastRunOrdinal: 4,
+            nativeThreadRef:
+              nativeId === null
+                ? null
+                : { driver: thread.driver, nativeId, strength: "strong" as const },
+          })),
+        }),
+      });
+    settle(projection.runs, "session");
+    let reverted = false;
+    const waiting = waitForRevertedMessage(
+      threadRef,
+      4,
+      requestId,
+      async () => {},
+      undefined,
+      true,
+    ).then(() => {
+      reverted = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reverted).toBe(false);
+    settle(projection.runs, "copy");
+    await waiting;
+    vi.useRealTimers();
+    expect(reverted).toBe(true);
+  });
+
   it("rejects with the projected reason when the rollback fails for good", async () => {
     const { state, projection } = projectionAtom();
     const waiting = waitForRevertedMessage(threadRef, 1, requestId, async () => {});

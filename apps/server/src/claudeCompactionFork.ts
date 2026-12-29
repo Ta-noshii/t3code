@@ -141,6 +141,59 @@ function newestTranscript(configDir: string, sessionId: string) {
   return newest?.path;
 }
 
+const claudeConfigDir = () =>
+  process.env.CLAUDE_CONFIG_DIR?.trim() || NodePath.join(NodeOS.homedir(), ".claude");
+
+/**
+ * Makes `text` all the session's last message says. For a fresh copy only: it is removed when its
+ * last message is not Claude's. The whole block is replaced since thinking is signed.
+ */
+export async function replaceClaudeHeadText(input: {
+  readonly sessionId: string;
+  readonly messageId: string | undefined;
+  readonly text: string;
+}): Promise<void> {
+  const path = newestTranscript(claudeConfigDir(), input.sessionId);
+  if (path === undefined) throw new Error("The copied session was not found.");
+  const partial = `${path}.${NodeCrypto.randomUUID()}.tmp`;
+  try {
+    const bytes = NodeFS.readFileSync(path);
+    const at =
+      input.messageId === undefined ? -1 : bytes.lastIndexOf(`"uuid":"${input.messageId}"`);
+    const start = at < 0 ? 0 : bytes.lastIndexOf(NEWLINE, at) + 1;
+    const newline = bytes.indexOf(NEWLINE, start);
+    const end = newline < 0 ? bytes.length : newline;
+    const entry = at < 0 ? undefined : parse(bytes.subarray(start, end));
+    const message = field(entry, "message");
+    if (
+      typeof entry !== "object" ||
+      typeof message !== "object" ||
+      field(entry, "uuid") !== input.messageId ||
+      field(entry, "type") !== "assistant"
+    ) {
+      throw new Error("The session's last message is not Claude's, so it cannot be edited.");
+    }
+    const edited = {
+      ...entry,
+      message: { ...message, content: [{ type: "text", text: input.text }] },
+    };
+    NodeFS.writeFileSync(
+      partial,
+      Buffer.concat([
+        bytes.subarray(0, start),
+        Buffer.from(JSON.stringify(edited)),
+        bytes.subarray(end),
+      ]),
+      { mode: 0o600 },
+    );
+    NodeFS.renameSync(partial, path);
+  } catch (cause) {
+    NodeFS.rmSync(partial, { force: true });
+    NodeFS.rmSync(path, { force: true });
+    throw cause;
+  }
+}
+
 /**
  * Runs `fork` on a transcript cut down to what Claude still loads, in a Claude home of its own,
  * and moves the result next to the original. The original keeps the older history. Undefined when
@@ -152,8 +205,7 @@ export async function forkFromLastCompaction<Forked extends { readonly sessionId
   readonly fork: () => Promise<Forked>;
 }): Promise<Forked | undefined> {
   const configured = process.env.CLAUDE_CONFIG_DIR;
-  const configDir = configured?.trim() || NodePath.join(NodeOS.homedir(), ".claude");
-  const source = newestTranscript(configDir, input.sessionId);
+  const source = newestTranscript(claudeConfigDir(), input.sessionId);
   if (source === undefined) return undefined;
   const segment = await claudeCompactionSegment(source, input.messageId);
   if (segment === undefined) return undefined;

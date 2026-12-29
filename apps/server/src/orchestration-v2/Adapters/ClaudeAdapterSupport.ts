@@ -295,9 +295,13 @@ export interface ClaudeAgentSdkSessionForkInput {
   readonly sessionId: string;
   /**
    * `fromLastCompaction` copies only what Claude still loads at `upToMessageId`. Where that is not
-   * possible, "prefer" copies the whole session and "only" fails.
+   * possible, "prefer" copies the whole session and "only" fails. `headText` replaces what the
+   * copy's last message says.
    */
-  readonly options: ForkSessionOptions & { readonly fromLastCompaction?: "only" | "prefer" };
+  readonly options: ForkSessionOptions & {
+    readonly fromLastCompaction?: "only" | "prefer";
+    readonly headText?: string;
+  };
   readonly environment: NodeJS.ProcessEnv;
   readonly threadId: ThreadId;
   readonly providerSessionId: OrchestrationV2ProviderSession["id"];

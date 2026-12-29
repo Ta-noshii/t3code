@@ -424,4 +424,21 @@ describe("Spec: Thread Lifecycle (Settle and Archive)", () => {
       );
     },
   );
+
+  it.effect("keeps a thread's own Notion page, which a fork does not take along", () => {
+    const t1 = Thread.ref("notion-page");
+    const forked = Thread.ref("notion-page-fork");
+    const page = "https://app.notion.com/p/4438b94b10a88172be31e29c13406253";
+    return Story.make({ name: "notion-page" })(
+      Story.runningTurn(t1, "plan it"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.when(Thread.updateMetadata(t1, { notionPage: page })),
+      Story.when(Thread.updateMetadata(t1, { branch: "plan" })),
+      Story.projection(t1, ({ thread }) => assert.equal(thread.notionPage, page)),
+      Story.when(Thread.fork(t1, forked)),
+      Story.projection(forked, ({ thread }) => assert.isNull(thread.notionPage)),
+      Story.when(Thread.updateMetadata(t1, { notionPage: null })),
+      Story.projection(t1, ({ thread }) => assert.isNull(thread.notionPage)),
+    );
+  });
 });

@@ -20,6 +20,7 @@ import { EyeOffIcon, GitForkIcon, LayoutGridIcon, ReplyIcon } from "lucide-react
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
+import { RestartFromMessageButton } from "./RestartFromMessageButton";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
@@ -174,6 +175,18 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             message={row.message}
             showCopyButton={row.showAssistantCopyButton}
             copyStreaming={row.assistantCopyStreaming}
+          />
+        ) : null}
+        {!row.showAssistantMeta &&
+        !row.assistantMetaBelow &&
+        !row.message.streaming &&
+        row.projectedItem &&
+        (!folded || expanded) ? (
+          <RestartFromMessageButton
+            message={row.message}
+            projectedItem={row.projectedItem}
+            endsTurn={false}
+            floating
           />
         ) : null}
         {showSuggestedReplies ? (
@@ -351,6 +364,9 @@ function AssistantMessageMeta({
       />
       {projectedItem?.item.type === "assistant_message" ? (
         <AssistantForkButton projectedItem={projectedItem} />
+      ) : null}
+      {projectedItem && !copyStreaming ? (
+        <RestartFromMessageButton message={message} projectedItem={projectedItem} endsTurn />
       ) : null}
       {!message.streaming && projectedItem ? (
         <AssistantReplyButton message={message} itemId={projectedItem.sourceItemId} />

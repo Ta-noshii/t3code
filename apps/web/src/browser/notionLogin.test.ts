@@ -3,7 +3,9 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   isNotionLoginPage,
   isNotionSignedInPage,
+  notionAppUrl,
   notionLoginHandoff,
+  notionShownPage,
   notionStartPage,
 } from "./notionLogin";
 
@@ -60,4 +62,27 @@ it.each([
   ["https://accounts.google.com/o/oauth2", false],
 ])("knows whether Notion let the person in at %s", (url, expected) => {
   expect(isNotionSignedInPage(url)).toBe(expected);
+});
+
+it("opens a page linked under Notion's older address in the app", () => {
+  expect(notionAppUrl("https://www.notion.so/team/Plan-1?v=2")).toBe(
+    "https://app.notion.com/team/Plan-1?v=2",
+  );
+  expect(notionAppUrl("https://notion.so.example.com/Plan-1")).toBeNull();
+});
+
+const PAGE = "4438b94b10a88172be31e29c13406253";
+const CARD = "4438b94b10a881af86aa000cbd6a7533";
+
+it.each([
+  [
+    `https://app.notion.com/team/Plan-${PAGE}?pvs=4#top`,
+    `https://app.notion.com/team/Plan-${PAGE}`,
+  ],
+  [`https://app.notion.com/p/${PAGE}?v=${CARD}`, `https://app.notion.com/p/${PAGE}?v=${CARD}`],
+  [`https://app.notion.com/p/${PAGE}?v=1&p=${CARD}&pm=s`, `https://app.notion.com/p/${CARD}`],
+  ["https://app.notion.com/new", undefined],
+  [`https://example.com/${PAGE}`, undefined],
+])("reads the page shown at %s", (url, expected) => {
+  expect(notionShownPage(url)?.url).toBe(expected);
 });

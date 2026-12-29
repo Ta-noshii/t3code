@@ -6579,6 +6579,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 : {}),
             ...(command.branch === undefined ? {} : { branch: command.branch }),
             ...(command.worktreePath === undefined ? {} : { worktreePath: command.worktreePath }),
+            ...(command.notionPage === undefined ? {} : { notionPage: command.notionPage }),
             ...(command.linkedPullRequest === undefined
               ? {}
               : {
@@ -18539,6 +18540,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
       }
 
+      if (
+        command.afterMessage !== undefined &&
+        (command.restoreFiles !== false ||
+          handoffBaseline ||
+          targetOrdinal === 0 ||
+          providerThread.driver !== "claudeAgent")
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause:
+            "Only Claude can restart from an agent message, in the turn it belongs to and without restoring files.",
+        });
+      }
+
       const now = yield* DateTime.now;
       yield* emit(
         events,
@@ -18579,6 +18595,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           request: {
             type: "provider-thread.rollback",
             ...(command.restoreFiles === undefined ? {} : { restoreFiles: command.restoreFiles }),
+            ...(command.afterMessage === undefined ? {} : { afterMessage: command.afterMessage }),
             providerThreadId: providerThread.id,
             checkpointId: targetCheckpoint.id,
             scopeId: targetScope.id,

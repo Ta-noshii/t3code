@@ -8,6 +8,7 @@ import {
   getSendAllQueuedRuns,
   sendAllQueued,
   isCompactCommand,
+  messageRestartMode,
   planEditInNewThread,
   resolveLatestMergeBackRun,
   queuedRunMoves,
@@ -484,6 +485,47 @@ describe("thread workflows", () => {
         } as never,
       }),
     ).toBe(false);
+  });
+
+  it("restarts from a Claude message anywhere, and from others only at a turn that is not last", () => {
+    const mode = (
+      input: { driver?: string; nativeId?: string; runId?: string; visibility?: string },
+      endsTurn = false,
+      serverRestartsFromMessages = true,
+    ) =>
+      messageRestartMode({
+        projectedItem: {
+          visibility: input.visibility ?? "local",
+          item: {
+            type: "assistant_message",
+            status: "completed",
+            text: "Hi",
+            runId: input.runId ?? "one",
+            nativeItemRef: {
+              driver: input.driver ?? "claudeAgent",
+              nativeId: input.nativeId ?? "msg_1:text:0",
+            },
+          },
+        } as never,
+        runs: [
+          { id: "one", ordinal: 1, status: "completed" },
+          { id: "two", ordinal: 2, status: "completed" },
+          { id: "gone", ordinal: 3, status: "rolled_back" },
+        ] as never,
+        endsTurn,
+        serverRestartsFromMessages,
+      });
+    expect(mode({})).toBe("message");
+    expect(mode({ runId: "two" }, true)).toBe("message");
+    expect(mode({ nativeId: "b1f0c2ce-0000-4000-8000-000000000001" })).toBe("message");
+    expect(mode({ nativeId: "assistant:run" })).toBeNull();
+    expect(mode({ visibility: "inherited" }, true)).toBeNull();
+    // An older server would keep the whole turn, so it only offers that.
+    expect(mode({}, false, false)).toBeNull();
+    expect(mode({}, true, false)).toBe("turn");
+    expect(mode({ driver: "codex" })).toBeNull();
+    expect(mode({ driver: "codex" }, true)).toBe("turn");
+    expect(mode({ driver: "codex", runId: "two" }, true)).toBeNull();
   });
 
   it("merges the newest provider-finished run while checkpoint capture is pending", () => {

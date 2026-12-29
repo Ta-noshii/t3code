@@ -22,6 +22,12 @@ When the Notion page asks you to log in, choose **Use my browser's login**. Your
 
 T3 Code opens `notion://` links while it waits, up to 10 minutes. Afterwards the Notion app gets them back if you have it installed.
 
+### A page for each thread
+
+In the desktop app, open **Notion** in a thread's right panel and choose **Create page**. That page then opens whenever you open Notion in this thread. To use a page you already have, open it under **All of Notion** and choose **Use this page for the thread**. Agents can find the page of their thread, and set one if you ask them to.
+
+### Start page
+
 Notion opens the page you visited last. To always start on one page, such as a to-do board, add its link to `<t3-home>/userdata/settings.json`. For a database, copy the link of the view you want:
 
 ```json

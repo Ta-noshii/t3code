@@ -1046,6 +1046,8 @@ export async function waitForRevertedMessage(
   requestId: CommandId,
   revert: () => Promise<void>,
   timeoutMs = 120_000,
+  /** The turn itself is cut, so there may be no later one to go. */
+  cutsTurn = false,
 ): Promise<ReadonlyArray<string>> {
   const threadAtom = environmentThreadDetails.stateAtom(threadRef);
   const readProjection = () => Option.getOrNull(appAtomRegistry.get(threadAtom).data);
@@ -1067,7 +1069,7 @@ export async function waitForRevertedMessage(
       return latest;
     return latest === undefined || run.ordinal > latest.ordinal ? run : latest;
   }, undefined);
-  if (witness === undefined) {
+  if (witness === undefined && !cutsTurn) {
     throw new Error(
       (await getMessages())(msg("The thread has changed. Select a message to rewind again.")),
     );
@@ -1107,7 +1109,11 @@ export async function waitForRevertedMessage(
                 !initialProviderThreadIds.has(providerThread.id))) &&
             providerThread.lastRunOrdinal === (turnCount === 0 ? null : turnCount),
         ) &&
-        thread.runs.some((run) => run.id === witness.id && run.status === "rolled_back")
+        (cutsTurn
+          ? // The provider goes on in a copy of its session.
+            thread.providerThreads.find(({ id }) => id === providerThreadId)?.nativeThreadRef
+              ?.nativeId !== initialProviderThread?.nativeThreadRef?.nativeId
+          : thread.runs.some((run) => run.id === witness?.id && run.status === "rolled_back"))
       )
         finish();
     };
@@ -1770,7 +1776,10 @@ export function presentThreadShellFromProjection(
       latestRunId: latestRun?.runId ?? null,
       activeRunId: runtime?.activeRunId ?? null,
       status: runtime?.status ?? "idle",
-      pendingRuntimeRequest,
+      pendingRuntimeRequest: pendingRuntimeRequest && {
+        ...pendingRuntimeRequest,
+        readCheck: pendingRuntimeRequest.readCheck !== undefined,
+      },
       latestVisibleMessage: null,
       latestUserMessageAt:
         projection.messages.findLast((message) => message.role === "user")?.updatedAt ?? null,

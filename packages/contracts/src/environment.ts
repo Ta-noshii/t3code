@@ -220,6 +220,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Thread shells carry `handoffBlocked`. Older servers hide held runs from the shell and never
       send it, so its absence there does not mean a move would be accepted. */
   threadHandoffBlocked: Schema.optionalKey(Schema.Boolean),
+  /** `checkpoint.rollback` takes `afterMessage`. Older servers ignore it and keep the whole turn. */
+  messageRestart: Schema.optionalKey(Schema.Boolean),
+  /** `thread.metadata.update` takes `notionPage`. */
+  threadNotionPage: Schema.optionalKey(Schema.Boolean),
   /** Server has the Thread groups beta and its `threadGroupsEnabled` setting. */
   threadGroups: Schema.optionalKey(Schema.Boolean),
   /** Server's `/mcp` narrows an OAuth client's modes from `T3-Mode-Limit`, so

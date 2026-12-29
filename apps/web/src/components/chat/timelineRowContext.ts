@@ -30,6 +30,7 @@ import { type ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePre
 import { type AssistantCitationTarget } from "./AssistantCitationSource";
 import { type MessagesTimelineRow, type WorkGroupScrollAnchor } from "./MessagesTimeline.logic";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
+import type { RestartFromMessageRequest } from "./RestartFromMessageButton";
 import type { TurnItemDetailSource } from "../../state/queries";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
 
@@ -71,7 +72,7 @@ export interface TimelineRowSharedState {
   /** The host's `windowsDrivePaths` capability; on `false` a prose `C:\x` is read aloud as written. */
   windowsDrivePaths?: boolean | undefined;
   skills: ReadonlyArray<ProviderMentionSkill>;
-  runs: ReadonlyArray<HandoffTimelineRun>;
+  runs: ReadonlyArray<HandoffTimelineRun & { readonly status?: string }>;
   activeThreadEnvironmentId: EnvironmentId;
   /** Opens a sent message for editing; sending the edit replaces it and everything after it. */
   onRevertToTurnCount: (targetTurnCount: number, messageId: MessageId) => void;
@@ -109,6 +110,10 @@ export interface TimelineRowSharedState {
   onForkFromRun:
     | ((input: { readonly sourceThreadId: ThreadId; readonly runId: RunId }) => Promise<void>)
     | undefined;
+  /** Goes back to just after an agent message. Absent hides the button. */
+  onRestartFromMessage: ((request: RestartFromMessageRequest) => Promise<void>) | undefined;
+  /** Whether the server can restart from any agent message, not only a turn's end. */
+  restartsFromAnyMessage: boolean;
   /** Opens a new thread with the history before this user message and the message in its composer. Absent hides the button. */
   onEditInNewThread: ((messageId: MessageId) => Promise<void>) | undefined;
   onToggleTurnFold: (runId: RunId) => void;

@@ -7,6 +7,7 @@ import {
   NodeId,
   NonNegativeInt,
   OrchestrationV2ProviderThread,
+  OrchestrationV2RestartPoint,
   ProviderSessionId,
   RunAttemptId,
   ProviderApprovalDecision,
@@ -107,6 +108,7 @@ export const OrchestrationEffectRequestV2 = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("provider-thread.rollback"),
     restoreFiles: Schema.optional(Schema.Boolean),
+    afterMessage: Schema.optional(OrchestrationV2RestartPoint),
     providerThreadId: ProviderThreadId,
     checkpointId: CheckpointId,
     scopeId: CheckpointScopeId,

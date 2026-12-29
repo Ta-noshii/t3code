@@ -635,6 +635,17 @@ it.effect("keeps the newer MCP catalog across sessions and excludes echoed crede
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+// Copies real transcript files with the history worker.
+const layerRealQueryRunner = ClaudeAdapter.layerQueryRunner.pipe(
+  Layer.provide(PortScanner.layerTest),
+  Layer.provide(
+    Layer.succeed(
+      ProviderEventLoggers.ProviderEventLoggers,
+      ProviderEventLoggers.NoOpProviderEventLoggers,
+    ),
+  ),
+);
+
 describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () => {
   it.each([
     {
@@ -3580,17 +3591,7 @@ describe("ClaudeAdapter attachments, native fork & background compaction", () =>
         yield* fileSystem.writeFileString(sourcePath, `${beforeCut[0]}\n`);
 
         const realRunner = yield* ClaudeAdapter.ClaudeAgentSdkQueryRunner.pipe(
-          Effect.provide(
-            ClaudeAdapter.layerQueryRunner.pipe(
-              Layer.provide(PortScanner.layerTest),
-              Layer.provide(
-                Layer.succeed(
-                  ProviderEventLoggers.ProviderEventLoggers,
-                  ProviderEventLoggers.NoOpProviderEventLoggers,
-                ),
-              ),
-            ),
-          ),
+          Effect.provide(layerRealQueryRunner),
         );
         yield* fileSystem.writeFileString(
           NodePath.join(configDir, "settings.json"),
@@ -3950,6 +3951,108 @@ describe("ClaudeAdapter attachments, native fork & background compaction", () =>
         });
         assert.equal(yield* fileSystem.readFileString(forkPath), firstCopy);
       }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("restarts from an agent message in a copy, with its words replaced", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const configDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-restart-" });
+      const projectDir = NodePath.join(configDir, "projects", "-workspace");
+      yield* fileSystem.makeDirectory(projectDir, { recursive: true });
+      const olderSession = "44444444-4444-4444-8444-444444444444";
+      const session = "55555555-5555-4555-8555-555555555555";
+      const uuid = (index: number) => `dddddddd-0000-4000-8000-${String(index).padStart(12, "0")}`;
+      const entry = (index: number, type: string, message: object, extra: object = {}) =>
+        encodeJsonString({
+          type,
+          uuid: uuid(index),
+          parentUuid: index === 1 || index === 11 ? null : uuid(index - 1),
+          sessionId: index > 10 ? session : olderSession,
+          cwd: "/workspace",
+          isSidechain: false,
+          timestamp: "2026-12-10T00:00:00.000Z",
+          message,
+          ...extra,
+        });
+      const said = (id: string, block: object) => ({ role: "assistant", id, content: [block] });
+      const olderPath = NodePath.join(projectDir, `${olderSession}.jsonl`);
+      const older = `${[
+        entry(1, "user", { role: "user", content: "Fix it" }),
+        entry(2, "assistant", said("msg_1", { type: "text", text: "First" })),
+        entry(3, "assistant", said("msg_1", { type: "thinking", thinking: "Hm", signature: "s" })),
+        entry(4, "assistant", said("msg_1", { type: "text", text: "Second" })),
+        entry(
+          5,
+          "assistant",
+          said("msg_1", { type: "tool_use", id: "t", name: "Bash", input: {} }),
+        ),
+      ].join("\n")}\n`;
+      yield* fileSystem.writeFileString(olderPath, older);
+      // A background compaction left the older messages behind.
+      yield* fileSystem.writeFileString(
+        NodePath.join(projectDir, `${session}.jsonl`),
+        `${entry(11, "assistant", said("msg_2", { type: "text", text: "Third" }), {
+          forkedFrom: { sessionId: olderSession, messageUuid: uuid(9) },
+        })}\n`,
+      );
+      const realRunner = yield* ClaudeAdapter.ClaudeAgentSdkQueryRunner.pipe(
+        Effect.provide(layerRealQueryRunner),
+      );
+      const h = yield* makeClaudeHarness({
+        environment: { CLAUDE_CONFIG_DIR: configDir },
+        query: { sessionId: session, onForkSession: realRunner.forkSession },
+      });
+      yield* h.startTurn("Fix it");
+      yield* h.finishTurn("Third");
+      const restart = (afterItem: { nativeItemId: string; text?: string }) =>
+        h.runtime.rollbackThread({
+          providerThread: h.lastProviderThread(),
+          target: {
+            type: "provider_turn",
+            checkpointId: CheckpointId.make("checkpoint-restart"),
+            appRunOrdinal: 1,
+            providerTurn: h.lastProviderTurn(),
+            afterItem,
+          },
+          providerThreadTurns: [],
+        });
+      const linesOf = (sessionId: string) =>
+        fileSystem.readFileString(NodePath.join(projectDir, `${sessionId}.jsonl`)).pipe(
+          Effect.map((text) =>
+            text
+              .trim()
+              .split("\n")
+              .map((line) => JSON.parse(line))
+              .filter((row) => row.message !== undefined),
+          ),
+        );
+
+      const { providerThread } = yield* restart({
+        nativeItemId: "msg_1:text:1",
+        text: "Second, but better",
+      });
+      const copyId = providerThread.nativeThreadRef!.nativeId!;
+      assert.notInclude([session, olderSession], copyId);
+      const copy = yield* linesOf(copyId);
+      assert.deepEqual(
+        copy.map((row) => row.message.content),
+        [
+          "Fix it",
+          [{ type: "text", text: "First" }],
+          [{ type: "thinking", thinking: "Hm", signature: "s" }],
+          [{ type: "text", text: "Second, but better" }],
+        ],
+      );
+      assert.equal(providerThread.nativeConversationHeadRef?.nativeId, copy.at(-1).uuid);
+      assert.equal(yield* fileSystem.readFileString(olderPath), older);
+
+      const files = yield* fileSystem.readDirectory(projectDir);
+      const missing = yield* restart({ nativeItemId: "msg_9:text:0" }).pipe(Effect.flip);
+      assert.include(String(missing.cause), "no longer in Claude's session history");
+      // Only what Claude said can be rewritten; the copy made for it goes again.
+      yield* restart({ nativeItemId: uuid(1), text: "No" }).pipe(Effect.flip);
+      assert.deepEqual(yield* fileSystem.readDirectory(projectDir), files);
+    }).pipe(Effect.provide(layerAdapterTest)),
   );
 
   it.effect("compacts a copy whose cut still records a background task", () =>

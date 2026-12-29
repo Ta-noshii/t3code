@@ -119,6 +119,16 @@ session when it can fork one; otherwise it receives the earlier conversation as
 context. A steer cannot be edited this way, because it belongs to the turn it
 joined.
 
+## Restart from an agent message
+
+On web and desktop, hover an agent message and select **Edit and restart from here** to go back to
+just after it. You can change what the agent said first; it then remembers saying your version.
+Everything after the message leaves the chat, even in the middle of a turn, and the composer is
+ready for what should happen instead. Files stay as they are.
+
+Editing and restarting mid-turn needs a Claude thread. With other agents that support rewinding, you
+can restart from the last message of an earlier turn, with its words unchanged.
+
 ## Prompt stash
 
 On web and desktop, press `Cmd+S` (macOS) or `Ctrl+S` (Windows/Linux) to stash the current draft and its attachments (wait for uploads to finish first). Press the same shortcut in an empty composer to restore the stash (or open the stash menu if you have multiple).

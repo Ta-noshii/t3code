@@ -780,6 +780,8 @@ export type ProviderAdapterRollbackTarget =
       readonly appRunOrdinal: number;
       readonly providerTurn: OrchestrationV2ProviderTurn;
       readonly message?: Pick<OrchestrationV2ConversationMessage, "role" | "text" | "attachments">;
+      /** Ends the turn at this agent message. Adapters that cannot must fail, not keep the turn. */
+      readonly afterItem?: { readonly nativeItemId: string; readonly text?: string };
     };
 
 export interface ProviderAdapterRollbackThreadInput {

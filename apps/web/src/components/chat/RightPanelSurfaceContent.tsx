@@ -31,7 +31,7 @@ import {
   type PersistentThreadTerminalPanelProps,
 } from "../PersistentThreadTerminals";
 import { IssueGlyph } from "../issue/issuePresentation";
-import { NotionView } from "../NotionView";
+import { ThreadNotionView } from "../ThreadNotionView";
 import { getConfiguredPreviewUrls } from "../preview/previewEmptyStateLogic";
 import { pullRequestPanelContext } from "../pullRequest/pullRequestDetail.logic";
 import { PullRequestDetailGhost } from "../pullRequest/PullRequestGhosts";
@@ -463,7 +463,13 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
     case "file":
       return null;
     case "notion":
-      return <NotionView visible={visible} />;
+      return (
+        <ThreadNotionView
+          key={scopedThreadKey(threadRef)}
+          threadRef={threadRef}
+          visible={visible}
+        />
+      );
     case "canvas":
       if (props.canvasProjectId === null) return null;
       return (

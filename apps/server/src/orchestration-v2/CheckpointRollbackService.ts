@@ -3,10 +3,13 @@ import {
   CheckpointScopeId,
   type CommandId,
   isIntermediateCheckpointBaseline,
+  MessageId,
   latestProviderTurnForAttempt,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2RestartPoint,
   ProviderThreadId,
   repositoryRewindCheckpoint,
+  type RunId,
   ThreadId,
   threadCheckpointRunOrdinal,
   VcsProcessExitError,
@@ -104,6 +107,8 @@ export interface CheckpointRollbackServiceV2Shape {
     readonly checkpointId: CheckpointId;
     readonly scopeId: CheckpointScopeId;
     readonly restoreFiles?: boolean;
+    /** Also discards what the target run did after this agent message. */
+    readonly afterMessage?: OrchestrationV2RestartPoint;
     /** The rewind command: names the request when repositories are reported as left unrestored. */
     readonly requestId?: CommandId;
   }) => Effect.Effect<void, CheckpointRollbackExecutionError>;
@@ -170,12 +175,64 @@ export const layer: Layer.Layer<
       },
     );
 
+    /** The agent message to restart from and everything its run did after it. */
+    const readRunTail = Effect.fn("orchestrationV2.checkpointRollback.readRunTail")(function* (
+      threadId: ThreadId,
+      runId: RunId,
+      { itemId }: OrchestrationV2RestartPoint,
+    ) {
+      const { runs } = yield* projections.getThreadRecords(threadId, ["runs"]);
+      const run = runs.find((candidate) => candidate.id === runId);
+      const { turnItems, messages, subagents, plans } = yield* projections.getThreadRecords(
+        threadId,
+        ["turnItems", "messages", "subagents", "plans"],
+        { turnItemRunIds: [runId], messageRunIds: [runId], subagentRunIds: [runId] },
+      );
+      const kept = turnItems.find((item) => item.id === itemId);
+      if (
+        run === undefined ||
+        kept?.type !== "assistant_message" ||
+        kept.nativeItemRef?.nativeId == null ||
+        kept.parentItemId !== null
+      ) {
+        return undefined;
+      }
+      const keptMessage = messages.find((message) => message.id === kept.messageId);
+      if (keptMessage === undefined) return undefined;
+      const items = turnItems.filter((item) => item.runId === runId && item.ordinal > kept.ordinal);
+      const messageIds = new Set<string>();
+      const keptPlanIds = new Set<string>(
+        turnItems.flatMap((item) =>
+          item.runId === runId && item.ordinal <= kept.ordinal && "planId" in item
+            ? [item.planId]
+            : [],
+        ),
+      );
+      const subagentIds = new Set<string>();
+      for (const item of items) {
+        if ("messageId" in item) messageIds.add(item.messageId);
+        if (item.type === "subagent") subagentIds.add(item.subagentId);
+      }
+      return {
+        run,
+        nextRunOrdinal: runs.reduce((last, { ordinal }) => Math.max(last, ordinal), 0) + 1,
+        nativeItemId: kept.nativeItemRef.nativeId,
+        kept,
+        keptMessage,
+        items,
+        messages: messages.filter((message) => messageIds.has(message.id)),
+        subagents: subagents.filter((subagent) => subagentIds.has(subagent.id)),
+        plans: plans.filter((plan) => plan.runId === runId && !keptPlanIds.has(plan.id)),
+      };
+    });
+
     const execute = Effect.fn("orchestrationV2.checkpointRollback.execute")(function* (input: {
       readonly threadId: ThreadId;
       readonly providerThreadId: ProviderThreadId;
       readonly checkpointId: CheckpointId;
       readonly scopeId: CheckpointScopeId;
       readonly restoreFiles?: boolean;
+      readonly afterMessage?: OrchestrationV2RestartPoint;
       readonly requestId?: CommandId;
     }) {
       // A leftover folder set aside for a new checkout, kept until the session opens: the
@@ -259,7 +316,11 @@ export const layer: Layer.Layer<
       // provider conversation rewinds to that run's own turn.
       const handoffBaseline = rewindHandoff !== undefined;
       const targetOrdinal = threadCheckpointRunOrdinal(checkpoint);
+      let discardedTail: Effect.Success<ReturnType<typeof readRunTail>>;
       let rollbackTarget: ProviderAdapter.ProviderAdapterRollbackTarget;
+      if (input.afterMessage !== undefined && (restoreFiles || targetOrdinal === 0)) {
+        return yield* invalidTarget();
+      }
       if (targetOrdinal === 0 || handoffBaseline) {
         rollbackTarget = {
           type: "thread_start",
@@ -291,12 +352,27 @@ export const layer: Layer.Layer<
           attempt === undefined
             ? undefined
             : yield* projections.getRunMessage(input.threadId, attempt.runId);
+        if (input.afterMessage !== undefined) {
+          const runId = attempt?.runId;
+          discardedTail = runId && (yield* readRunTail(input.threadId, runId, input.afterMessage));
+          if (!discardedTail) return yield* invalidTarget();
+        }
         rollbackTarget = {
           type: "provider_turn",
           checkpointId: checkpoint.id,
           appRunOrdinal: targetOrdinal,
           providerTurn: targetTurn,
           ...(message === undefined ? {} : { message }),
+          ...(discardedTail === undefined
+            ? {}
+            : {
+                afterItem: {
+                  nativeItemId: discardedTail.nativeItemId,
+                  ...(input.afterMessage?.text === undefined
+                    ? {}
+                    : { text: input.afterMessage.text }),
+                },
+              }),
         };
       }
 
@@ -494,7 +570,7 @@ export const layer: Layer.Layer<
       const providerNeverStarted =
         providerThread.nativeThreadRef?.nativeId == null && providerThreadTurns.length === 0;
       const snapshot =
-        runsToRollback.length === 0 || providerNeverStarted
+        (runsToRollback.length === 0 && discardedTail === undefined) || providerNeverStarted
           ? { providerThread }
           : yield* session.rollbackThread({
               providerThread,
@@ -655,6 +731,125 @@ export const layer: Layer.Layer<
                   providerInstanceId: run.providerInstanceId,
                   occurredAt: now,
                   payload: { ...rootNode, status: "rolled_back", completedAt: now },
+                }),
+              );
+            }
+          }
+          if (discardedTail !== undefined) {
+            // Read again: a late update could have reached these rows since.
+            const tail = yield* readRunTail(
+              input.threadId,
+              discardedTail.run.id,
+              input.afterMessage!,
+            );
+            if (tail === undefined) return yield* invalidTarget();
+            const { run, kept, keptMessage } = tail;
+            const base = {
+              threadId: input.threadId,
+              providerInstanceId: run.providerInstanceId,
+              occurredAt: now,
+            };
+            // The rest of the turn moves into a rolled-back run of its own, so it is hidden and
+            // kept like any rewound turn.
+            const discardedRunId = ids.derive.run({
+              threadId: input.threadId,
+              ordinal: tail.nextRunOrdinal,
+            });
+            const discarded = { ...base, runId: discardedRunId };
+            if (tail.items.length > 0) {
+              events.push(
+                yield* makeEvent({
+                  type: "run.created",
+                  ...discarded,
+                  payload: {
+                    id: discardedRunId,
+                    threadId: input.threadId,
+                    ordinal: tail.nextRunOrdinal,
+                    providerInstanceId: run.providerInstanceId,
+                    modelSelection: run.modelSelection,
+                    providerThreadId: run.providerThreadId,
+                    // It answers no message of its own.
+                    userMessageId: MessageId.make(`message:${discardedRunId}:discarded`),
+                    rootNodeId: null,
+                    activeAttemptId: null,
+                    status: "rolled_back",
+                    requestedAt: run.requestedAt,
+                    startedAt: run.startedAt,
+                    completedAt: now,
+                    checkpointId: null,
+                    contextHandoffId: null,
+                  },
+                }),
+              );
+            }
+            for (const message of tail.messages) {
+              events.push(
+                yield* makeEvent({
+                  type: "message.updated",
+                  ...discarded,
+                  payload: { ...message, runId: discardedRunId },
+                }),
+              );
+            }
+            for (const item of tail.items) {
+              events.push(
+                yield* makeEvent({
+                  type: "turn-item.updated",
+                  ...discarded,
+                  payload: { ...item, runId: discardedRunId },
+                }),
+              );
+            }
+            for (const subagent of tail.subagents) {
+              events.push(
+                yield* makeEvent({
+                  type: "subagent.updated",
+                  ...discarded,
+                  payload: { ...subagent, runId: discardedRunId },
+                }),
+              );
+            }
+            for (const plan of tail.plans) {
+              events.push(
+                yield* makeEvent({
+                  type: "plan.updated",
+                  ...discarded,
+                  payload: { ...plan, runId: discardedRunId, status: "superseded" },
+                }),
+              );
+            }
+            const head = snapshot.providerThread.nativeConversationHeadRef;
+            const text = input.afterMessage?.text;
+            if (text !== undefined && text !== kept.text) {
+              events.push(
+                yield* makeEvent({
+                  type: "message.updated",
+                  ...base,
+                  runId: run.id,
+                  payload: { ...keptMessage, text, updatedAt: now },
+                }),
+                yield* makeEvent({
+                  type: "turn-item.updated",
+                  ...base,
+                  runId: run.id,
+                  // Its own block is gone; the head is the entry that replaced it.
+                  payload: {
+                    ...kept,
+                    text,
+                    nativeItemRef: head ?? kept.nativeItemRef,
+                    updatedAt: now,
+                  },
+                }),
+              );
+            }
+            // Later rewinds and forks end this turn where it ends now.
+            if (rollbackTarget.type === "provider_turn" && head !== null) {
+              events.push(
+                yield* makeEvent({
+                  type: "provider-turn.updated",
+                  ...base,
+                  driver: providerThread.driver,
+                  payload: { ...rollbackTarget.providerTurn, nativeTurnRef: head },
                 }),
               );
             }

@@ -1,5 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderSessionId, type OrchestrationV2Checkpoint } from "@t3tools/contracts";
+import {
+  ProviderSessionId,
+  type OrchestrationV2Checkpoint,
+  type OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
@@ -57,6 +61,78 @@ describe("Spec: Checkpoint Rollback & Conversation Rewind", () => {
       );
     },
   );
+
+  it.effect("restarts from an agent message in the middle of a turn", () => {
+    const t1 = Thread.ref("restart-from-message");
+    const visible = (p: OrchestrationV2ThreadProjection) =>
+      p.visibleTurnItems.flatMap(({ item }) =>
+        item.type === "assistant_message" || item.type === "user_message" ? [item.text] : [],
+      );
+    return Story.make({
+      name: "restart-from-message",
+      providers: { claude: { driver: "claudeAgent" } },
+    })(
+      Story.runningTurn(t1, "turn 1"),
+      Story.emit(Provider.assistantMessage(t1, "Looking", "msg_1:text:0")),
+      Story.emit(
+        Provider.plan(t1, {
+          id: "plan-after-message",
+          kind: "todo_list",
+          steps: [{ id: "step-1", text: "Later step", status: "running" }],
+        }),
+      ),
+      Story.emit(Provider.assistantMessage(t1, "Went wrong", "msg_2:text:0")),
+      Story.emit(Provider.turnCompleted(t1)),
+
+      // The message is in the latest turn, so no whole turn goes.
+      Story.when(
+        Thread.rollback(t1, 1, {
+          restoreFiles: false,
+          afterMessage: { says: "Looking", text: "Looking at the right file" },
+        }),
+      ),
+      Story.call(Provider.rollbackThread, {
+        threadId: t1,
+        target: {
+          type: "provider_turn",
+          afterItem: { nativeItemId: "msg_1:text:0", text: "Looking at the right file" },
+        },
+      }),
+      Story.succeed(Provider.rollbackThread),
+      Story.runs(t1, ["completed", "rolled_back"]),
+      Story.projection(t1, (p) => {
+        assert.deepEqual(visible(p), ["turn 1", "Looking at the right file"]);
+        assert.equal(p.plans[0]?.status, "superseded");
+        assert.include(
+          p.messages.map((message) => message.text),
+          "Looking at the right file",
+        );
+      }),
+
+      Story.when(Thread.send(t1, "turn 2")),
+      Story.turnStarts(t1, "turn 2"),
+      Story.emit(Provider.assistantMessage(t1, "Done", "msg_3:text:0")),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.runs(t1, ["completed", "rolled_back", "completed"]),
+      Story.projection(t1, (p) => {
+        assert.deepEqual(visible(p), ["turn 1", "Looking at the right file", "turn 2", "Done"]);
+      }),
+
+      // Later turns go too, and what an earlier restart discarded stays gone.
+      Story.when(
+        Thread.rollback(t1, 1, {
+          restoreFiles: false,
+          afterMessage: { says: "Looking at the right file" },
+        }),
+      ),
+      Story.call(Provider.rollbackThread, { threadId: t1 }),
+      Story.succeed(Provider.rollbackThread),
+      Story.runs(t1, ["completed", "rolled_back", "rolled_back"]),
+      Story.projection(t1, (p) => {
+        assert.deepEqual(visible(p), ["turn 1", "Looking at the right file"]);
+      }),
+    );
+  });
 
   it.effect("forgets context usage measured before a rewind to the thread start", () => {
     const t1 = Thread.ref("rollback-context-usage");

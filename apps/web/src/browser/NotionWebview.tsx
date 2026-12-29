@@ -15,8 +15,10 @@ import {
   isNotionSignedInPage,
   NOTION_URL,
   notionLoginHandoff,
+  notionShownPage,
   notionStartPage,
 } from "./notionLogin";
+import { useNotionViewStore } from "./notionViewStore";
 import { usePreviewWebviewConfig } from "./previewWebviewConfigState";
 
 /** Notion's page belongs to no thread, so it has a tab id of its own. */
@@ -60,15 +62,17 @@ function NotionGuest({ active }: { readonly active: boolean }) {
   const config = usePreviewWebviewConfig(NOTION_LOGIN_SCOPE);
   const [generation, setGeneration] = useState(0);
   const [webview, setWebview] = useState<HTMLElementTagNameMap["webview"] | null>(null);
-  const [url, setUrl] = useState("");
+  const url = useNotionViewStore((state) => state.url);
+  const page = useNotionViewStore((state) => state.page);
   const loggedOut = isNotionLoginPage(url);
-  const openedStartPage = useRef<string | null>(null);
+  const openedPage = useRef<string | null>(null);
   const configuredPage = notionStartPage(
     [...useServerConfigs().values()].map((server) => server.settings.notionPage),
   );
   // Keeps the page when its server disconnects, so Notion does not navigate away.
   const [startPage, setStartPage] = useState(configuredPage);
   if (configuredPage !== null && configuredPage !== startPage) setStartPage(configuredPage);
+  const wantedPage = page ?? startPage;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the page with the desktop, which handles its popups, links, zoom and sound
   useEffect(() => {
@@ -80,8 +84,8 @@ function NotionGuest({ active }: { readonly active: boolean }) {
         bridge.registerWebview(NOTION_TAB_ID, webview.getWebContentsId()),
       );
     const reload = () => {
-      openedStartPage.current = null;
-      setUrl("");
+      openedPage.current = null;
+      useNotionViewStore.getState().navigated("");
       setGeneration((current) => current + 1);
     };
     // Clicks in the page never reach this document, so replay one to close open menus.
@@ -94,7 +98,7 @@ function NotionGuest({ active }: { readonly active: boolean }) {
         readonly url: string;
         readonly isMainFrame?: boolean;
       };
-      if (isMainFrame) setUrl(url);
+      if (isMainFrame) useNotionViewStore.getState().navigated(url);
     };
     webview.addEventListener("did-navigate", navigated);
     webview.addEventListener("did-navigate-in-page", navigated);
@@ -111,14 +115,17 @@ function NotionGuest({ active }: { readonly active: boolean }) {
     };
   }, [webview]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Notion opens the last visited page, also after a login, so move on from there once
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Notion opens the last visited page, also after a login, so move on to the wanted one once
   useEffect(() => {
-    if (loggedOut) openedStartPage.current = null;
-    if (!webview || !startPage || openedStartPage.current === startPage) return;
+    if (loggedOut) openedPage.current = null;
+    if (!webview || !wantedPage || openedPage.current === wantedPage) return;
     if (!isNotionSignedInPage(url)) return;
-    openedStartPage.current = startPage;
-    void webview.loadURL(startPage).catch(() => undefined);
-  }, [webview, startPage, url, loggedOut]);
+    openedPage.current = wantedPage;
+    // The view is already there, as after making the page.
+    const wantedId = notionShownPage(wantedPage)?.id;
+    if (wantedId !== undefined && notionShownPage(url)?.id === wantedId) return;
+    void webview.loadURL(wantedPage).catch(() => undefined);
+  }, [webview, wantedPage, url, loggedOut]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the desktop when the page is on screen
   useEffect(() => {

@@ -3700,26 +3700,30 @@ export default function ChatView(props: ChatViewProps) {
   );
   const openSurfaceInMainView = useOpenSurfaceInMainView(activeThreadRef);
   const sendSideChatStable = useStableCallback(sideChat.open);
-  const { onEditInNewThreadStable, onForkFromRunStable, onRevertToTurnCountStable } =
-    useTimelineRewind({
-      environmentId,
-      routeThreadRef,
-      routeThreadKey,
-      currentRouteThreadKeyRef,
-      serverProjection,
-      activeThread,
-      timelineMessages,
-      phase,
-      isSendBusy,
-      isRevertingCheckpoint,
-      supportsConversationRollback,
-      activeEnvironmentUnavailable,
-      activeEnvironmentUnavailableLabel,
-      promptRef,
-      composerRef,
-      composerDraftTarget,
-      setThreadError,
-    });
+  const {
+    onEditInNewThreadStable,
+    onForkFromRunStable,
+    onRestartFromMessageStable,
+    onRevertToTurnCountStable,
+  } = useTimelineRewind({
+    environmentId,
+    routeThreadRef,
+    routeThreadKey,
+    currentRouteThreadKeyRef,
+    serverProjection,
+    activeThread,
+    timelineMessages,
+    phase,
+    isSendBusy,
+    isRevertingCheckpoint,
+    supportsConversationRollback,
+    activeEnvironmentUnavailable,
+    activeEnvironmentUnavailableLabel,
+    promptRef,
+    composerRef,
+    composerDraftTarget,
+    setThreadError,
+  });
   const [isCopyingThread, setIsCopyingThread] = useState(false);
   const onCopyToEnvironment = async (target: CopyTargetOption) => {
     const targetEnvironmentId = target.environmentId;
@@ -4779,6 +4783,12 @@ export default function ChatView(props: ChatViewProps) {
                   announceTurnStatus={!isProviderSubagent}
                   onOpenToolDiff={parentPanel?.openToolDiff ?? onOpenToolDiffStable}
                   {...(canForkInView ? { onForkFromRun: onForkFromRunStable } : {})}
+                  {...(canForkInView && supportsConversationRollback && !isProviderSubagent
+                    ? { onRestartFromMessage: onRestartFromMessageStable }
+                    : {})}
+                  restartsFromAnyMessage={
+                    serverConfig?.environment.capabilities.messageRestart === true
+                  }
                   {...(!embedded ? { onEditInNewThread: onEditInNewThreadStable } : {})}
                   onOpenThread={onOpenRelatedThreadStable}
                   subagentRequests={subagentRequests}

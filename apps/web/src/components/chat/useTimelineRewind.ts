@@ -45,6 +45,7 @@ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { addRestoredComposerAttachments, rewindToMessage } from "./chatViewSend";
 import { makeThreadErrorSetter, prepareRevertedMessageAttachments } from "../ChatView.logic";
+import type { RestartFromMessageRequest } from "./RestartFromMessageButton";
 interface TimelineRewindInput {
   readonly environmentId: EnvironmentId;
   readonly routeThreadRef: ScopedThreadRef;
@@ -187,6 +188,51 @@ export function useTimelineRewind(input: TimelineRewindInput) {
   };
   const onRevertToTurnCountStable = useStableCallback(onRevertToTurnCount);
 
+  const onRestartFromMessage = async (request: RestartFromMessageRequest) => {
+    if (!activeThread || isRevertingCheckpoint || phase === "running" || isSendBusy) return;
+    if (activeEnvironmentUnavailable && activeEnvironmentUnavailableLabel) {
+      setThreadError(
+        activeThread.id,
+        m(
+          msg`Reconnect ${{ environment: activeEnvironmentUnavailableLabel }} before restarting from a message.`,
+        ),
+      );
+      return;
+    }
+    useComposerDraftStore.setState((store) => ({
+      rewindingThreadKeys: new Set(store.rewindingThreadKeys).add(routeThreadKey),
+    }));
+    setThreadError(activeThread.id, null);
+    const rewind = await rewindToMessage({
+      message: request.message,
+      environmentId,
+      routeThreadRef,
+      threadId: activeThread.id,
+      turnCount: request.turnCount,
+      restoreFiles: false,
+      restoreComposer: false,
+      ...(request.afterMessage === undefined ? {} : { afterMessage: request.afterMessage }),
+      checkpoint: findRevertCheckpoint(serverProjection, request.turnCount),
+      draftTarget: composerDraftTarget,
+      composerHasPendingAttachments: false,
+      createAssetUrl: createAttachmentAssetUrl,
+      revertThreadCheckpoint,
+    });
+    useComposerDraftStore.setState((store) => {
+      const remaining = new Set(store.rewindingThreadKeys);
+      remaining.delete(routeThreadKey);
+      return { rewindingThreadKeys: remaining };
+    });
+    if (rewind.error !== null) {
+      setThreadError(activeThread.id, rewind.error);
+      return;
+    }
+    requestAnimationFrame(() => {
+      if (currentRouteThreadKeyRef.current === routeThreadKey) composerRef.current?.focusAtEnd();
+    });
+  };
+  const onRestartFromMessageStable = useStableCallback(onRestartFromMessage);
+
   const onForkFromRun = async (input: {
     readonly sourceThreadId: ThreadId;
     readonly runId: RunId;
@@ -240,12 +286,17 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     if (activeEnvironmentUnavailable && activeEnvironmentUnavailableLabel) {
       setThreadError(
         activeThread.id,
-        `Reconnect ${activeEnvironmentUnavailableLabel} before editing in a new thread.`,
+        m(
+          msg`Reconnect ${{ environment: activeEnvironmentUnavailableLabel }} before editing in a new thread.`,
+        ),
       );
       return;
     }
     if (phase === "running" || isSendBusy) {
-      setThreadError(activeThread.id, "Interrupt the current turn before editing in a new thread.");
+      setThreadError(
+        activeThread.id,
+        m(msg("Interrupt the current turn before editing in a new thread.")),
+      );
       return;
     }
     // Read at click time: the full rows carry assistant text the transcript needs, and
@@ -262,7 +313,9 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     if (plan.type === "history_not_loaded") {
       setThreadError(
         activeThread.id,
-        "Load the earlier messages at the top of this thread, then edit this message again.",
+        m(
+          msg("Load the earlier messages at the top of this thread, then edit this message again."),
+        ),
       );
       return;
     }
@@ -335,10 +388,14 @@ export function useTimelineRewind(input: TimelineRewindInput) {
           }
           toastManager.add({
             type: "info",
-            title: "Earlier messages go with your next message",
+            title: m(msg("Earlier messages go with your next message")),
             description: canAttachFiles
-              ? `The ${plan.earlierMessages.length} earlier messages are attached as earlier-conversation.md.`
-              : `The ${plan.earlierMessages.length} earlier messages were added to the prompt.`,
+              ? m(
+                  msg`The ${{ count: plan.earlierMessages.length }} earlier messages are attached as earlier-conversation.md.`,
+                )
+              : m(
+                  msg`The ${{ count: plan.earlierMessages.length }} earlier messages were added to the prompt.`,
+                ),
           });
         }
       }
@@ -355,7 +412,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     await run().catch((error: unknown) =>
       setThreadError(
         activeThread.id,
-        error instanceof Error ? error.message : "Failed to edit in a new thread.",
+        error instanceof Error ? error.message : m(msg("Failed to edit in a new thread.")),
       ),
     );
   };
@@ -363,6 +420,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
   return {
     onEditInNewThreadStable,
     onForkFromRunStable,
+    onRestartFromMessageStable,
     onRevertToTurnCountStable,
   };
 }

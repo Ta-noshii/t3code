@@ -2,6 +2,7 @@ import {
   CommandId,
   type EnvironmentId,
   type ModelSelection,
+  type OrchestrationV2RestartPoint,
   type ScopedThreadRef,
   type ThreadId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
@@ -368,6 +369,8 @@ export async function rewindToMessage(input: {
   readonly turnCount: number;
   readonly restoreFiles: boolean;
   readonly restoreComposer?: boolean;
+  /** Keeps the turn only up to this agent message. */
+  readonly afterMessage?: OrchestrationV2RestartPoint;
   readonly checkpoint: ReturnType<typeof findRevertCheckpoint>;
   readonly draftTarget: ScopedThreadRef | DraftId;
   readonly composerHasPendingAttachments: boolean;
@@ -381,6 +384,7 @@ export async function rewindToMessage(input: {
       threadId: ThreadId;
       turnCount: number;
       restoreFiles: boolean;
+      afterMessage?: OrchestrationV2RestartPoint;
       checkpointId?: string;
       scopeId?: string;
     };
@@ -417,6 +421,7 @@ export async function rewindToMessage(input: {
             threadId: input.threadId,
             turnCount: input.turnCount,
             restoreFiles: input.restoreFiles,
+            ...(input.afterMessage === undefined ? {} : { afterMessage: input.afterMessage }),
             ...(input.checkpoint === undefined
               ? {}
               : { checkpointId: input.checkpoint.id, scopeId: input.checkpoint.scopeId }),
@@ -424,6 +429,8 @@ export async function rewindToMessage(input: {
         });
         if (result._tag === "Failure") throw squashAtomCommandFailure(result);
       },
+      undefined,
+      input.afterMessage !== undefined,
     );
     if (unrestored.length > 0) {
       toastManager.add({

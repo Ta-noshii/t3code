@@ -588,6 +588,9 @@ export const layerExecutor: Layer.Layer<
                 checkpointId: effect.request.checkpointId,
                 scopeId: effect.request.scopeId,
                 requestId: effect.commandId,
+                ...(effect.request.afterMessage === undefined
+                  ? {}
+                  : { afterMessage: effect.request.afterMessage }),
                 ...(effect.request.restoreFiles === undefined
                   ? {}
                   : { restoreFiles: effect.request.restoreFiles }),

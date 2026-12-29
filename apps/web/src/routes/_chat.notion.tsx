@@ -29,7 +29,7 @@ function NotionPage() {
             </WorkspaceBreadcrumbItem>
           </WorkspaceBreadcrumb>
         </WorkspacePageHeader>
-        <NotionView visible />
+        <NotionView visible page={null} />
       </div>
     </SidebarInset>
   );

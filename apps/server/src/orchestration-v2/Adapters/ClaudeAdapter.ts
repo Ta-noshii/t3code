@@ -42,6 +42,7 @@ import {
   claudeCompactionCutPoint,
   claudeCopyOf,
   claudeCursorInTranscript,
+  claudeMessageItemLocator,
   claudeTranscriptLines,
   claudeTranscriptReader,
   type ClaudeTranscriptReadOptions,
@@ -18066,6 +18067,26 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           Effect.orElseSucceed(() => undefined),
         );
 
+        const resolveItemCursor = Effect.fn("ClaudeAdapter.resolveItemCursor")(function* (
+          nativeThreadId: string,
+          nativeItemId: string,
+        ) {
+          const locate = claudeMessageItemLocator(nativeItemId);
+          if (locate === undefined) return yield* resolveCopiedCursor(nativeThreadId, nativeItemId);
+          const pending = [nativeThreadId];
+          const visited = new Set<string>();
+          for (let sessionId = pending.shift(); sessionId; sessionId = pending.shift()) {
+            if (visited.has(sessionId)) continue;
+            visited.add(sessionId);
+            const transcript = yield* readTranscript(sessionId);
+            const cursor = locate(transcript?.entries);
+            if (cursor !== undefined) return { nativeThreadId: sessionId, cursor };
+            // A copy starts at the compaction before it; older messages are where it came from.
+            pending.push(...claudeCursorInTranscript(transcript?.entries, nativeItemId).sources);
+          }
+          return undefined;
+        });
+
         const discardPreparedCompaction = Effect.fn("ClaudeAdapter.discardPreparedCompaction")(
           function* (prepared: ProviderAdapter.ProviderAdapterPreparedCompaction) {
             if (prepared.nativeThreadId === prepared.sourceNativeThreadId) return;
@@ -19099,14 +19120,29 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               // The rewound history may no longer hold the turns that carried app notes.
               deliveredAppContext.set(resolveAdoptedNativeThreadId(nativeThreadId), new Map());
               const now = yield* DateTime.now;
-              const recordedCursor = yield* resolveClaudeRollbackResumeSessionAt(rollbackInput);
+              const afterItem =
+                rollbackInput.target.type === "provider_turn"
+                  ? rollbackInput.target.afterItem
+                  : undefined;
+              const recordedCursor =
+                afterItem === undefined
+                  ? yield* resolveClaudeRollbackResumeSessionAt(rollbackInput)
+                  : null;
               const resumePoint =
-                recordedCursor === null
-                  ? undefined
-                  : ((yield* resolveCopiedCursor(nativeThreadId, recordedCursor)) ?? {
-                      nativeThreadId,
-                      cursor: recordedCursor,
-                    });
+                afterItem !== undefined
+                  ? yield* resolveItemCursor(nativeThreadId, afterItem.nativeItemId)
+                  : recordedCursor === null
+                    ? undefined
+                    : ((yield* resolveCopiedCursor(nativeThreadId, recordedCursor)) ?? {
+                        nativeThreadId,
+                        cursor: recordedCursor,
+                      });
+              if (afterItem !== undefined && resumePoint === undefined) {
+                return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+                  driver: CLAUDE_PROVIDER,
+                  detail: "This message is no longer in Claude's session history.",
+                });
+              }
               const resumeSessionAt = resumePoint?.cursor ?? null;
               // A turn rollback without a cursor has nothing native to remove.
               if (rollbackInput.target.type === "thread_start" || resumeSessionAt !== null) {
@@ -19148,15 +19184,20 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               const nativeThreadRef = rollbackInput.providerThread.nativeThreadRef;
               if (
                 resumePoint !== undefined &&
-                resumePoint.nativeThreadId !== nativeThreadId &&
+                (resumePoint.nativeThreadId !== nativeThreadId || afterItem !== undefined) &&
                 nativeThreadRef !== null &&
                 threadId !== null
               ) {
-                // The turn is only in a session this one was copied from. Others can come from
+                // Restarting from a message always takes a copy, so the original stays whole.
+                // Otherwise the turn is only in a session this one was copied from. Others can come from
                 // that session too, so continue in a new copy of it and leave it as it is.
                 const forked = yield* queryRunner.forkSession({
                   sessionId: resumePoint.nativeThreadId,
-                  options: { upToMessageId: resumePoint.cursor, fromLastCompaction: "prefer" },
+                  options: {
+                    upToMessageId: resumePoint.cursor,
+                    fromLastCompaction: "prefer",
+                    ...(afterItem?.text === undefined ? {} : { headText: afterItem.text }),
+                  },
                   environment: adapterOptions.environment,
                   threadId,
                   providerSessionId: input.providerSessionId,
@@ -19173,7 +19214,14 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                     nativeThreadRef: { ...nativeThreadRef, nativeId: forked.sessionId },
                     nativeMetadata: forkMetadata,
                     providerSessionId: input.providerSessionId,
-                    nativeConversationHeadRef: null,
+                    nativeConversationHeadRef:
+                      afterItem === undefined || forked.headMessageId === undefined
+                        ? null
+                        : {
+                            driver: CLAUDE_PROVIDER,
+                            nativeId: forked.headMessageId,
+                            strength: "weak" as const,
+                          },
                     status: "idle" as const,
                     lastRunOrdinal: rollbackInput.target.appRunOrdinal,
                     updatedAt: now,

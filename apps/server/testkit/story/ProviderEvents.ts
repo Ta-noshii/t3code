@@ -203,7 +203,7 @@ export const ProviderEvents = {
       }),
     ),
 
-  assistantMessage: (threadId: ThreadId, text: string) =>
+  assistantMessage: (threadId: ThreadId, text: string, nativeItemId?: string) =>
     builder(
       threadId,
       `assistant ${JSON.stringify(clip(text, 28))}`,
@@ -239,7 +239,10 @@ export const ProviderEvents = {
                 ...scope,
                 providerThreadId: turn.providerThreadId,
                 providerTurnId: turn.providerTurnId,
-                nativeItemRef: null,
+                nativeItemRef:
+                  nativeItemId === undefined
+                    ? null
+                    : { driver: turn.driver, nativeId: nativeItemId, strength: "strong" },
                 parentItemId: null,
                 ordinal:
                   turn.runOrdinal * 100 +

@@ -80,6 +80,13 @@ function metadataCommand(input: {
         threadId: input.threadId,
         regenerateTitle: true,
       };
+    case "set_notion_page":
+      return {
+        type: "thread.metadata.update",
+        commandId: input.commandId,
+        threadId: input.threadId,
+        notionPage: input.update.notionPage ?? null,
+      };
   }
 }
 
@@ -89,7 +96,7 @@ function resultFromThread(input: {
   readonly sequence: number;
   readonly thread: Pick<
     OrchestrationV2AppThread,
-    "id" | "title" | "titleRegeneration" | "linkedPullRequest" | "updatedAt"
+    "id" | "title" | "titleRegeneration" | "linkedPullRequest" | "notionPage" | "updatedAt"
   >;
 }): ThreadMetadataMcpUpdateResult {
   return {
@@ -106,6 +113,7 @@ function resultFromThread(input: {
             startedAt: DateTime.formatIso(input.thread.titleRegeneration.startedAt),
           },
     linkedPullRequest: input.thread.linkedPullRequest ?? null,
+    ...(input.thread.notionPage ? { notionPage: input.thread.notionPage } : {}),
     updatedAt: DateTime.formatIso(input.thread.updatedAt),
   };
 }

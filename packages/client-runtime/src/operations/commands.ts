@@ -16,6 +16,7 @@ import {
   type OrchestrationV2Command,
   type OrchestrationV2CreationSource,
   type OrchestrationV2GetThreadProjectionInput,
+  type OrchestrationV2RestartPoint,
   type PlanId,
   type ProjectId,
   type ProjectIconOverride,
@@ -155,6 +156,8 @@ export interface UpdateThreadMetadataInput extends ThreadCommandInput {
   readonly worktreePath?: string | null;
   readonly regenerateTitle?: boolean;
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null;
+  /** Needs `threadNotionPage`. */
+  readonly notionPage?: string | null;
   readonly expectedEmpty?: boolean;
 }
 
@@ -268,6 +271,8 @@ export interface RevertThreadCheckpointInput extends ThreadCommandInput {
   readonly checkpointId?: string;
   readonly scopeId?: string;
   readonly turnCount?: number;
+  /** Also discards what that turn did after this agent message. Needs `messageRestart`. */
+  readonly afterMessage?: OrchestrationV2RestartPoint;
 }
 
 export type StopThreadSessionInput = ThreadCommandInput;
@@ -839,6 +844,7 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
       input.worktreePath !== undefined ||
       input.regenerateTitle !== undefined ||
       input.linkedPullRequest !== undefined ||
+      input.notionPage !== undefined ||
       input.limitRecovery !== undefined
     ) {
       result = yield* dispatch({
@@ -854,6 +860,7 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
         ...(input.linkedPullRequest === undefined
           ? {}
           : { linkedPullRequest: input.linkedPullRequest }),
+        ...(input.notionPage === undefined ? {} : { notionPage: input.notionPage }),
       });
     }
     if (input.modelSelection !== undefined) {
@@ -1209,6 +1216,7 @@ export const revertThreadCheckpoint = Effect.fn("EnvironmentCommands.revertThrea
       return yield* dispatch({
         type: "checkpoint.rollback",
         ...(input.restoreFiles === undefined ? {} : { restoreFiles: input.restoreFiles }),
+        ...(input.afterMessage === undefined ? {} : { afterMessage: input.afterMessage }),
         commandId: yield* allocateCommandId(input),
         threadId: input.threadId,
         scopeId: CheckpointScopeId.make(input.scopeId),
@@ -1239,6 +1247,7 @@ export const revertThreadCheckpoint = Effect.fn("EnvironmentCommands.revertThrea
     return yield* dispatch({
       type: "checkpoint.rollback",
       ...(input.restoreFiles === undefined ? {} : { restoreFiles: input.restoreFiles }),
+      ...(input.afterMessage === undefined ? {} : { afterMessage: input.afterMessage }),
       commandId: yield* allocateCommandId(input),
       threadId: input.threadId,
       scopeId: checkpoint.scopeId,

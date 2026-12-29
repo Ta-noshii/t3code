@@ -335,6 +335,47 @@ export function canForkProjectedAssistantItem(input: {
   return providerCanForkRun(input.capabilities);
 }
 
+// A block of a Claude API message, or the transcript line itself. Other ids name no message.
+const CLAUDE_MESSAGE_ID =
+  /^(msg_[^:]+(:(text|thinking):\d+)?|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+
+/**
+ * How a thread can restart from an agent message: from the "message" itself, with its words
+ * editable, or by keeping its whole "turn". Null when there is no way back to it.
+ */
+export function messageRestartMode(input: {
+  readonly projectedItem: Projection["visibleTurnItems"][number];
+  readonly runs: ReadonlyArray<
+    Pick<Projection["runs"][number], "id" | "ordinal"> & { readonly status?: string }
+  >;
+  /** Whether the message ends its turn. */
+  readonly endsTurn: boolean;
+  readonly serverRestartsFromMessages: boolean;
+}): "message" | "turn" | null {
+  const { item, visibility } = input.projectedItem;
+  if (
+    item.type !== "assistant_message" ||
+    item.status === "running" ||
+    // Messages from before a fork belong to the other thread's turns.
+    visibility !== "local"
+  ) {
+    return null;
+  }
+  const run = input.runs.find((candidate) => candidate.id === item.runId);
+  if (run === undefined) return null;
+  if (
+    input.serverRestartsFromMessages &&
+    item.nativeItemRef?.driver === "claudeAgent" &&
+    CLAUDE_MESSAGE_ID.test(item.nativeItemRef.nativeId ?? "")
+  ) {
+    return "message";
+  }
+  const goesBack = input.runs.some(
+    (candidate) => candidate.ordinal > run.ordinal && candidate.status !== "rolled_back",
+  );
+  return input.endsTurn && goesBack ? "turn" : null;
+}
+
 /**
  * Whether a run of this provider can be forked, natively or by handing the new
  * thread a transcript of the conversation.
